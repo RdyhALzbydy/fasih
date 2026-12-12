@@ -14,7 +14,8 @@
  *
  * Protocol (stdin/stdout, little endian):
  *   start: the host writes uint32 1 when both models are loaded, or 0xFFFFFFFF and exits.
- *   'S' uint32 n, float pace, int32 speaker, float pitch_mul, float pitch_add, float denoise, float gain, int64 ids[n]
+ *   'S' uint32 n, float pace, int32 speaker, float pitch_mul, float pitch_add, float denoise, float gain, float tempo,
+ *       int64 ids[n]   (tempo > 1: WSOLA speeds the sound up further, pitch kept)
  *        -> blocks of uint32 count + int16 samples[count], ending with uint32 0 (0xFFFFFFFF: the request failed).
  *           The first block is short (56 frames), so speech starts while the rest is still being made.
  *   'C'  stop: the reply in progress ends at the next block with its uint32 0. Ignored when idle.
@@ -122,6 +123,108 @@ static int pending(void) {
 }
 static int stop_seen;
 
+/* WSOLA time-scale modification (2.2): speeds speech up beyond what the model's own pace does well, without changing
+ * its pitch. 30 ms Hann frames at 50% overlap; each frame is taken within +-8 ms of its nominal place where it best
+ * continues the previous one (cross-correlation), so periods line up and nothing is smeared. Streaming: input comes
+ * block by block, output is given as soon as it is final. */
+typedef struct {
+    double tempo;
+    int N, Hs, D;
+    float *win, *ola;
+    float *in; int64_t in_len, in_cap, in_base;   /* input samples [in_base, in_base+in_len) */
+    int64_t k;                                     /* next frame */
+    int64_t prev;                                  /* where the previous frame was taken (absolute), -1 at the start */
+} Wsola;
+static Wsola ws;
+
+static void ws_start(double tempo, int rate) {
+    ws.tempo = tempo;
+    ws.N = (int)(rate * 0.030) & ~1;
+    ws.Hs = ws.N / 2;
+    ws.D = (int)(rate * 0.008);
+    free(ws.win); free(ws.ola);
+    ws.win = malloc(sizeof(float) * ws.N);
+    ws.ola = calloc(ws.N, sizeof(float));
+    for (int i = 0; i < ws.N; i++) ws.win[i] = 0.5f - 0.5f * cosf(2.0f * 3.14159265f * i / ws.N);
+    ws.in_len = 0; ws.in_base = 0; ws.k = 0; ws.prev = -1;
+}
+static void ws_push(const float *x, int64_t n) {
+    if (ws.in_len + n > ws.in_cap) {
+        ws.in_cap = (ws.in_len + n) * 2 + 4096;
+        ws.in = realloc(ws.in, sizeof(float) * ws.in_cap);
+    }
+    memcpy(ws.in + ws.in_len, x, sizeof(float) * n);
+    ws.in_len += n;
+}
+static float ws_at(int64_t i) {
+    i -= ws.in_base;
+    return (i >= 0 && i < ws.in_len) ? ws.in[i] : 0.0f;
+}
+/* makes every frame whose input is all here (or all of it, at the end); out gets the final samples */
+static int64_t ws_run(float *out, int64_t cap, int final) {
+    int64_t made = 0;
+    for (;;) {
+        int64_t nominal = (int64_t)(ws.k * ws.Hs * ws.tempo);
+        int64_t need = nominal + ws.D + ws.N;
+        if (!final && need > ws.in_base + ws.in_len) break;
+        if (final && nominal >= ws.in_base + ws.in_len) break;
+        if (made + 2 * ws.Hs > cap) break;
+        int64_t best = nominal;
+        if (ws.prev >= 0) {
+            /* the frame that best continues the previous one: its natural next frame is prev + Hs */
+            int64_t nat = ws.prev + ws.Hs;
+            double bc = -1e30;
+            for (int64_t d = -ws.D; d <= ws.D; d += 2) {
+                int64_t c = nominal + d;
+                if (c < ws.in_base) continue;
+                double acc = 0;
+                for (int i = 0; i < ws.N; i += 2) acc += (double)ws_at(nat + i) * ws_at(c + i);
+                if (acc > bc) { bc = acc; best = c; }
+            }
+        }
+        for (int i = 0; i < ws.N; i++) ws.ola[i] += ws.win[i] * ws_at(best + i);
+        memcpy(out + made, ws.ola, sizeof(float) * ws.Hs);
+        made += ws.Hs;
+        memmove(ws.ola, ws.ola + ws.Hs, sizeof(float) * ws.Hs);
+        memset(ws.ola + ws.Hs, 0, sizeof(float) * ws.Hs);
+        ws.prev = best;
+        ws.k++;
+        /* input before what any later frame can use is dropped */
+        int64_t keep = (int64_t)(ws.k * ws.Hs * ws.tempo) - ws.D - 2;
+        if (ws.prev + ws.Hs < keep) keep = ws.prev + ws.Hs;
+        if (keep > ws.in_base) {
+            int64_t drop = keep - ws.in_base;
+            if (drop > ws.in_len) drop = ws.in_len;
+            memmove(ws.in, ws.in + drop, sizeof(float) * (ws.in_len - drop));
+            ws.in_len -= drop; ws.in_base += drop;
+        }
+    }
+    if (final && made + ws.Hs <= cap) {           /* the last half frame */
+        memcpy(out + made, ws.ola, sizeof(float) * ws.Hs);
+        made += ws.Hs;
+    }
+    return made;
+}
+
+static void emit(const float *w, int64_t len, float gain) {
+    if (len <= 0) return;
+    int16_t *pcm = malloc(sizeof(int16_t) * len);
+    for (int64_t i = 0; i < len; i++) {
+        /* the models peak above full scale now and then: a soft knee above 24000 instead of a hard clip */
+        float v = w[i] * 32000.0f * gain, av = fabsf(v);
+        if (av > 24000.0f) {
+            av = 24000.0f + 8700.0f * tanhf((av - 24000.0f) / 8700.0f);
+            v = v < 0 ? -av : av;
+        }
+        pcm[i] = (int16_t)v;
+    }
+    wr_u32((uint32_t)len);
+    fwrite(pcm, 2, len, out_f);
+    fflush(out_f);
+    free(pcm);
+}
+static double tempo_now = 1.0;
+
 /* runs the vocoder on mel frames [s, e) of a [80, T] mel and writes samples [(a-s)*hop, (b-s)*hop) */
 static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, int64_t b, float denoise, float gain,
                   int last) {
@@ -169,22 +272,14 @@ static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, 
         while (z > from && fabsf(w[z - 1]) < 0.004f) z--;
         if (z + keep < to) to = z + keep;
     }
-    if (to > from) {
-        int64_t len = to - from;
-        int16_t *pcm = malloc(sizeof(int16_t) * len);
-        for (int64_t i = 0; i < len; i++) {
-            /* the models peak above full scale now and then: a soft knee above 24000 instead of a hard clip */
-            float v = w[from + i] * 32000.0f * gain, av = fabsf(v);
-            if (av > 24000.0f) {
-                av = 24000.0f + 8700.0f * tanhf((av - 24000.0f) / 8700.0f);
-                v = v < 0 ? -av : av;
-            }
-            pcm[i] = (int16_t)v;
-        }
-        wr_u32((uint32_t)len);
-        fwrite(pcm, 2, len, out_f);
-        fflush(out_f);
-        free(pcm);
+    if (tempo_now == 1.0) {
+        emit(w + from, to - from, gain);
+    } else {
+        if (to > from) ws_push(w + from, to - from);
+        int64_t cap = (int64_t)((ws.in_len + ws.N * 2) / ws.tempo) + ws.N * 2;
+        float *o = malloc(sizeof(float) * cap);
+        emit(o, ws_run(o, cap, last), gain);
+        free(o);
     }
     ort->ReleaseValue(out);
     free(m);
@@ -193,9 +288,9 @@ static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, 
 
 static int speak(void) {
     uint32_t n;
-    float pace, pm, pa, dn, gain;
+    float pace, pm, pa, dn, gain, tempo;
     int32_t spk;
-    if (!rd(&n, 4) || !rd(&pace, 4) || !rd(&spk, 4) || !rd(&pm, 4) || !rd(&pa, 4) || !rd(&dn, 4) || !rd(&gain, 4))
+    if (!rd(&n, 4) || !rd(&pace, 4) || !rd(&spk, 4) || !rd(&pm, 4) || !rd(&pa, 4) || !rd(&dn, 4) || !rd(&gain, 4) || !rd(&tempo, 4))
         return -1;
     if (n == 0 || n > 100000) return -1;
     int64_t *ids = malloc(sizeof(int64_t) * n);
@@ -234,10 +329,12 @@ static int speak(void) {
     if (nd == 3) ort->GetDimensions(info, dims, 3);
     ort->ReleaseTensorTypeAndShapeInfo(info);
     int64_t T = dims[2];
+    tempo_now = (tempo > 1.01f && tempo < 4.0f) ? tempo : 1.0;
+    if (tempo_now != 1.0) ws_start(tempo_now, (int)(hop * 86.13 + 0.5));
     int ok = nd == 3 && dims[1] == 80;
-    /* blocks: 56 frames first (about 0.65 s of speech at 22 kHz), then 260; 32 frames of context on each side so
+    /* blocks: 32 frames first (about 0.37 s of speech), then 260; 32 frames of context on each side so
      * the seams sound as one pass */
-    const int64_t FIRST = 56, BLOCK = 260, CTX = 32;
+    const int64_t FIRST = 32, BLOCK = 260, CTX = 32;
     int64_t a = 0;
     while (ok && a < T) {
         if (pending()) {

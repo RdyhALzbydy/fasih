@@ -41,7 +41,9 @@ check("a vocoder in the list but not on disk: no neural voice", neural.voices(ba
 check("only ids that start with neural: are neural", neural.is_neural("neural:m:1") and not neural.is_neural("Riad")
       and not neural.is_neural("Neural Riad") and neural.parse("neural:mixer128:3") == ("mixer128", 3))
 p = neural.Engine.params(50, 50, 50)
-check("rate, pitch and volume at 50 leave the model as it is: %s" % (p,), p == (1.0, 1.0, 1.0))
+check("rate, pitch and volume at 50 leave the model as it is: %s" % (p,), p == (1.0, 1.0, 1.0, 1.0))
+p = neural.Engine.params(100, 50, 50, True)
+check("Rate boost at 100: the model at most 1.5x, the rest by WSOLA: %s" % (p,), p[0] == 1.5 and abs(p[0] * p[1] - 4.6) < 0.01)
 
 for src, want in (("بِٱللَّهِ", "بِللَّاهِ"), ("وَٱللَّهِ", "وَللَّاهِ"), ("لِلَّهِ", "لِلَّاهِ"), ("ٱللَّهُ أَكْبَرُ", "أَللَّاهُ أَكْبَرُ"),
                   ("سُبْحَانَ ٱللَّهِ", "سُبْحَانَ اللَّاهِ"), ("ذَهَبُوا.", "ذَهَبُو."), ("اذْهَبْ", "إِذْهَبْ"),

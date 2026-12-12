@@ -242,15 +242,15 @@ class Host:
         if self.proc is None or self.proc.poll() is not None:
             self._start()
 
-    def speak(self, ids, speaker=0, pace=1.0, pitch_mul=1.0, pitch_add=0.0, denoise=0.025, gain=1.0, cancel=None):
+    def speak(self, ids, speaker=0, pace=1.0, pitch_mul=1.0, pitch_add=0.0, denoise=0.025, gain=1.0, cancel=None, tempo=1.0):
         """Yields 16-bit mono PCM blocks at self.rate; a set cancel event ends it at the next block."""
         if not ids:
             return
         with self.lock:
             self.ensure()
             p = self.proc
-            req = b"S" + struct.pack("<Ififfff", len(ids), pace, speaker, pitch_mul, pitch_add,
-                                     denoise, gain) + struct.pack("<%dq" % len(ids), *ids)
+            req = b"S" + struct.pack("<Ififffff", len(ids), pace, speaker, pitch_mul, pitch_add,
+                                     denoise, gain, tempo) + struct.pack("<%dq" % len(ids), *ids)
             try:
                 p.stdin.write(req)
                 p.stdin.flush()
@@ -347,26 +347,34 @@ class Engine:
             h = self.hosts[key] = Host(exe, self.base, models[model], vocoders[vk])
         return h
 
-    @staticmethod
-    def params(rate, pitch, volume, boost=False):
-        """NVDA's 0..100 -> pace (higher is faster: 0.5..2, x1.6 with rate boost), pitch_mul 0.75..1.33, gain."""
-        pace = 2.0 ** ((rate - 50) / 50.0)
+    MAX_PACE = 1.5          # the models stay clear up to about this; faster is done by WSOLA in neural_host
+    BOOST = 2.3             # Rate boost, measured on Fasih's own voices (Aseel, Riad, Khaled Premium): 2.2 to 2.4x
+
+    @classmethod
+    def params(cls, rate, pitch, volume, boost=False):
+        """NVDA's 0..100 -> (pace, tempo, pitch_mul, gain). The speed is that of Fasih's other voices at the same rate:
+        measured, they take 1.95x as long at 0 and 0.52x at 100 as at 50 (2 ** ((rate - 50) / 50)), and Rate boost makes
+        them 2.3x faster again; at 50 the models already speak at Fasih's pace. The model's own pace goes up to 1.5x (it
+        slurs beyond), the rest is time-scaled by WSOLA, which keeps the pitch and the voice."""
+        speed = 2.0 ** ((rate - 50) / 50.0)
         if boost:
-            pace *= 1.6
+            speed *= cls.BOOST
+        pace = min(speed, cls.MAX_PACE)
+        tempo = speed / pace
         pitch_mul = 2.0 ** ((pitch - 50) / 120.0)
         gain = (volume / 50.0) ** 1.5 if volume < 50 else 1.0 + (volume - 50) / 100.0
-        return pace, pitch_mul, max(0.0, gain)
+        return pace, tempo, pitch_mul, max(0.0, gain)
 
     def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None, vocoder=None):
         h = self.host(voice, vocoder)
         _model, spk = parse(voice)
         ids = token_ids(self.base, text)
-        pace, pm, gain = self.params(rate, pitch, volume, boost)
+        pace, tempo, pm, gain = self.params(rate, pitch, volume, boost)
         # 2.2: as loud as Fasih's other voices (about -19.5 LUFS after the output filter): these models come out 6 to
         # 10 dB louder, by speaker, so each catalogue entry carries its speakers' measured gains
         gains = self.host_entry(voice).get("gain_db") or KNOWN_GAINS.get(parse(voice)[0], [])
         gain *= 10.0 ** ((gains[spk] if spk < len(gains) else DEFAULT_GAIN_DB) / 20.0)
-        for block in h.speak(ids, spk, pace, pm, 0.0, 0.025, gain, cancel):
+        for block in h.speak(ids, spk, pace, pm, 0.0, 0.025, gain, cancel, tempo):
             yield block
 
     def host_entry(self, voice):
