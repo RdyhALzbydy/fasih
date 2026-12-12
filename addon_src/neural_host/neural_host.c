@@ -36,6 +36,7 @@ typedef wchar_t pchar;
 #else
 #include <dlfcn.h>
 #include <poll.h>
+#include <time.h>
 #include <unistd.h>
 typedef char pchar;
 #define PSTR(s) s
@@ -234,6 +235,42 @@ static int16_t lim_step(float in) {
     return (int16_t)(y * 32767.0f);
 }
 
+
+/* Never a stop in the middle (2.2). Sound is held back at the start of a sentence until what is ready lasts longer
+ * than what is still to be made will take, at the speed this computer has shown so far; after that it is sent as it
+ * is made, and it can no longer run dry. On a fast computer that is after the first block (a few hundredths of a
+ * second); on a slow one speech starts later but then runs without a break. */
+static int16_t *held; static int64_t held_n, held_cap;
+static int started;
+static int64_t sent_samples;
+static void send_now(const int16_t *p, int64_t n) {
+    if (n <= 0) return;
+    wr_u32((uint32_t)n);
+    fwrite(p, 2, n, out_f);
+    fflush(out_f);
+    sent_samples += n;
+}
+static void out_pcm(const int16_t *p, int64_t n) {
+    if (started) { send_now(p, n); return; }
+    if (held_n + n > held_cap) { held_cap = (held_n + n) * 2; held = realloc(held, sizeof(int16_t) * held_cap); }
+    memcpy(held + held_n, p, sizeof(int16_t) * n);
+    held_n += n;
+}
+static void release_held(void) {
+    started = 1;
+    send_now(held, held_n);
+    held_n = 0;
+}
+static double now_s(void) {
+#ifdef _WIN32
+    LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+#else
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+#endif
+}
+
 static void emit(const float *w, int64_t len, float gain, int flush) {
     /* gain: the driver's level for this voice; x 32000/32767 x 2 keeps the level it was measured at (Fasih's output
      * filter added 6 dB) */
@@ -244,9 +281,7 @@ static void emit(const float *w, int64_t len, float gain, int flush) {
     int64_t m = 0;
     for (int64_t i = 0; i < len; i++) pcm[m++] = lim_step(w[i] * k);
     if (flush) for (int i = 0; i < lim.D; i++) pcm[m++] = lim_step(0.0f);
-    wr_u32((uint32_t)m);
-    fwrite(pcm, 2, m, out_f);
-    fflush(out_f);
+    out_pcm(pcm, m);
     free(pcm);
 }
 static double tempo_now = 1.0;
@@ -359,22 +394,52 @@ static int speak(void) {
     lim_start((int)(hop * 86.13 + 0.5));
     if (tempo_now != 1.0) ws_start(tempo_now, (int)(hop * 86.13 + 0.5));
     int ok = nd == 3 && dims[1] == 80;
-    /* blocks: 32 frames first (about 0.37 s of speech), then 260; 32 frames of context on each side so
-     * the seams sound as one pass */
-    const int64_t FIRST = 32, BLOCK = 260, CTX = 32;
-    int64_t a = 0;
+    /* blocks of 32, 64, 128, then 256 frames, with 32 frames of context on each side so the seams sound as one pass */
+    const int64_t CTX = 32;
+    const double rate = hop * 86.13, frame_s = hop / rate;
+    int64_t a = 0, size = 32;
+    double spent = 0;                /* seconds the vocoder took so far */
+    int64_t made = 0;                /* frames it made, context included */
+    started = 0; held_n = 0; sent_samples = 0;
     while (ok && a < T) {
         if (pending()) {
             int c = fgetc(in_f);
             if (c == 'C') { stop_seen = 1; break; }
             if (c == 'Q' || c == EOF) { stop_seen = 2; break; }
         }
-        int64_t b = a + (a == 0 ? FIRST : BLOCK);
-        if (b + 40 >= T) b = T;               /* no tiny last block */
+        int64_t b = a + size;
+        if (b + 24 >= T) b = T;               /* no tiny last block */
         int64_t s = a - CTX < 0 ? 0 : a - CTX, e = b + CTX > T ? T : b + CTX;
+        double t0 = now_s();
         ok = vocode(mel, T, s, e, a, b, dn, gain, b == T);
+        {
+            /* tests: FASIH_NEURAL_SLOW=k makes the vocoder k times slower, as on a slow computer */
+            static double slow = -1;
+            if (slow < 0) { const char *e2 = getenv("FASIH_NEURAL_SLOW"); slow = e2 ? atof(e2) : 0; }
+            if (slow > 1) {
+                double extra = (now_s() - t0) * (slow - 1);
+#ifdef _WIN32
+                Sleep((DWORD)(extra * 1000));
+#else
+                struct timespec ts = {(time_t)extra, (long)((extra - (time_t)extra) * 1e9)}; nanosleep(&ts, NULL);
+#endif
+            }
+        }
+        spent += now_s() - t0;
+        made += e - s;
         a = b;
+        if (size < 256) size *= 2;
+        if (!started && ok) {
+            /* the rest will take about spent/made per frame (its context included); the sound held back must last
+             * longer than that, with a margin */
+            double per = spent / (double)made;
+            int64_t left = T - a, blocks = (left + 255) / 256;
+            double need = per * (left + 2 * CTX * blocks) * 1.3 + 0.02;
+            double ready = held_n / rate;
+            if (a >= T || ready >= need) release_held();
+        }
     }
+    if (ok && !stop_seen && !started) release_held();
     ort->ReleaseValue(out);
     wr_u32(ok ? 0 : 0xFFFFFFFFu);
     fflush(out_f);
@@ -422,6 +487,32 @@ int main(int argc, char **argv) {
         wr_u32(0xFFFFFFFFu);
         fflush(out_f);
         return 1;
+    }
+    {
+        /* the block sizes speech uses (context included) run once now, so the first sentence does not pay for
+         * onnxruntime preparing each new size */
+        static const int sizes[] = {64, 96, 160, 288, 320};
+        for (int i = 0; i < 5; i++) {
+            float *z = malloc(sizeof(float) * 80 * sizes[i]);
+            for (int k = 0; k < 80 * sizes[i]; k++) z[k] = -8.0f;
+            FILE *keep = out_f;
+            out_f = fopen(
+#ifdef _WIN32
+                "NUL",
+#else
+                "/dev/null",
+#endif
+                "wb");
+            if (out_f) {
+                started = 1;
+                lim_start((int)(hop * 86.13 + 0.5));
+                vocode(z, sizes[i], 0, sizes[i], 0, sizes[i], 0.025f, 1.0f, 0);
+                fclose(out_f);
+            }
+            out_f = keep;
+            free(z);
+        }
+        started = 0;
     }
     wr_u32(1);
     fflush(out_f);
