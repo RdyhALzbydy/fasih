@@ -1700,3 +1700,78 @@ msgstr "النرويجية (بوكمول)"
 
 msgid "Training a {l} voice needs the {l} language. Install it from the Fasih menu, Download voices, then restart NVDA."
 msgstr "يحتاج تدريب صوت {l} إلى اللغة {l}. ثبّتها من قائمة فصيح، تنزيل الأصوات، ثم أعد تشغيل NVDA."
+
+msgid "neural"
+msgstr "عصبي"
+
+msgid "N&eural voices..."
+msgstr "الأصوات ال&عصبية..."
+
+msgid "Download optional neural voices (MixerTTS, FastPitch) with their vocoder"
+msgstr "تنزيل أصوات عصبية اختيارية (MixerTTS وFastPitch) مع المُرمِّز الصوتي الخاص بها"
+
+msgid "Neural voices"
+msgstr "الأصوات العصبية"
+
+msgid "Neural voices are optional and are not part of Fasih. A neural voice needs three downloads: the neural engine, a model (the voices) and a vocoder (the sound). Their Latin text is read by Fasih's English voice. They run in a separate program, never inside NVDA."
+msgstr "الأصوات العصبية اختيارية وليست جزءًا من فصيح. يحتاج الصوت العصبي إلى ثلاثة تنزيلات: المحرك العصبي، ونموذج (الأصوات)، ومُرمِّز صوتي (الصوت). يقرأ صوتُ فصيح الإنجليزي نصوصَها اللاتينية. وهي تعمل في برنامج مستقل، لا داخل NVDA أبدًا."
+
+msgid "&Components:"
+msgstr "الم&كونات:"
+
+msgid "&Vocoder used by neural voices:"
+msgstr "المُرمِّز الصوتي الذي تستخدمه الأصوات العصبية:"
+
+msgid "&Download checked"
+msgstr "&تنزيل المحدَّد"
+
+msgid "&Remove checked"
+msgstr "&إزالة المحدَّد"
+
+msgid "installed"
+msgstr "مثبَّت"
+
+msgid "Check the components to download first."
+msgstr "حدِّد المكونات المراد تنزيلها أولًا."
+
+msgid "A neural voice needs the engine, a model and a vocoder, so these will be downloaded too:\n\n{items}\n\nContinue?"
+msgstr "يحتاج الصوت العصبي إلى المحرك ونموذج ومُرمِّز صوتي، لذا ستُنزَّل هذه أيضًا:\n\n{items}\n\nهل تريد المتابعة؟"
+
+msgid "Downloading neural voices"
+msgstr "جارٍ تنزيل الأصوات العصبية"
+
+msgid "The neural voices could not be downloaded. {error}"
+msgstr "تعذَّر تنزيل الأصوات العصبية. {error}"
+
+msgid "The neural voices could not be installed. See NVDA's log for details."
+msgstr "تعذَّر تثبيت الأصوات العصبية. راجع سجل NVDA للتفاصيل."
+
+msgid "Neural voices are ready. Choose one in NVDA's Speech settings; their names end in neural."
+msgstr "الأصوات العصبية جاهزة. اختر أحدها من إعدادات الكلام في NVDA؛ تنتهي أسماؤها بكلمة عصبي."
+
+msgid "Check the installed components to remove first."
+msgstr "حدِّد المكونات المثبَّتة المراد إزالتها أولًا."
+
+msgid "Remove {n} component(s)? A neural voice in use is replaced by a Fasih voice the next time NVDA starts."
+msgstr "هل تريد إزالة {n} من المكونات؟ يُستبدَل الصوت العصبي المستخدَم بصوت من فصيح عند تشغيل NVDA في المرة القادمة."
+
+msgid "Removed"
+msgstr "أُزيل"
+
+msgid "Neural engine: ONNX Runtime 1.32 (Microsoft) and the Arabic text reader (nipponjo)"
+msgstr "المحرك العصبي: ONNX Runtime 1.32 (مايكروسوفت) وقارئ النص العربي (nipponjo)"
+
+msgid "Model: MixerTTS (4 speakers, best quality)"
+msgstr "نموذج: MixerTTS (4 متحدثين، أفضل جودة)"
+
+msgid "Model: MixerTTS Lite (4 speakers, smaller and faster)"
+msgstr "نموذج: MixerTTS الخفيف (4 متحدثين، أصغر وأسرع)"
+
+msgid "Model: FastPitch (4 speakers, large)"
+msgstr "نموذج: FastPitch (4 متحدثين، كبير الحجم)"
+
+msgid "Vocoder: Vocos, 22 kHz (needed by every neural voice; this one or the next)"
+msgstr "مُرمِّز صوتي: Vocos بتردد 22 كيلوهرتز (يحتاجه كل صوت عصبي؛ هذا أو التالي)"
+
+msgid "Vocoder: Vocos, 44 kHz (brighter, a little slower)"
+msgstr "مُرمِّز صوتي: Vocos بتردد 44 كيلوهرتز (أنصع، وأبطأ قليلًا)"

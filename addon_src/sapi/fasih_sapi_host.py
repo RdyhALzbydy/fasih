@@ -199,8 +199,12 @@ class _WavePlayer:
 			data = bytes(data[:size]) if not isinstance(data, bytes) else data[:size]
 		if data:
 			if self.rate != RATE_OUT:
-				import audioop
-				data, self.state = audioop.ratecv(bytes(data), 2, 1, self.rate, RATE_OUT, self.state)
+				try:
+					import audioop          # gone in Python 3.13: then Fasih's own resampler (the converter's)
+					data, self.state = audioop.ratecv(bytes(data), 2, 1, self.rate, RATE_OUT, self.state)
+				except ImportError:
+					from fasih.audio_out import resample
+					data, self.state = resample(bytes(data), self.rate, RATE_OUT, self.state)
 			if _host.live():
 				_host.audio += len(data)
 				send(b"A", bytes(data))

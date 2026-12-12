@@ -1034,6 +1034,238 @@ def _catalogue():
 	return data
 
 
+# --- Neural voices (2.2): optional downloads; nothing neural ships with Fasih ---
+# The models and the text front end are nipponjo's (github.com/nipponjo/tts_arabic, MIT; the phonetiser it adapts is
+# Nawar Halabi's, CC BY-NC 4.0); onnxruntime is Microsoft's (MIT). They are downloaded from where their authors publish
+# them, checked against these SHA-256 sums, and kept in the NVDA settings folder (Fasih-config\neural), outside any voice
+# pack, so RHVoice never sees them and they survive Fasih updates. A newer model of the same kind is a new entry here.
+_HF = "https://huggingface.co/nipponjo/tts-arabic-onnx/resolve/ab2743a274e5efbca8c2863dbe303ec18ee6593b/"
+_GH_TEXT = "https://raw.githubusercontent.com/nipponjo/tts_arabic/main/tts_arabic/text/"
+NEURAL_CATALOGUE = [
+	# (kind, key, label, size in MB, files: [(url, sha256, saved as, members to extract from a zip or None)], extra)
+	("runtime", "runtime", lambda: _("Neural engine: ONNX Runtime 1.32 (Microsoft) and the Arabic text reader (nipponjo)"), 17, [
+		("https://files.pythonhosted.org/packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl",
+		 "c7f9aa98036ba2a47aa041a4a8c6d0a1f7bfe1bde44c131dcd15ce334f2f148d", "",
+		 {"onnxruntime/capi/onnxruntime.dll": "onnxruntime.dll",
+		  "onnxruntime/capi/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll",
+		  "onnxruntime/LICENSE": "onnxruntime-LICENSE.txt"}),
+		(_GH_TEXT + "__init__.py", "d114c0f0b6040cfae056794e6adc801e01cdabf07c9459c7852ec616c36bf272", "text/__init__.py", None),
+		(_GH_TEXT + "phonetise_buckwalter.py", "f837d8303e4b76f3936b9dcdf2b354c48187a5d16b3033a14663cbb85d4b6182", "text/phonetise_buckwalter.py", None),
+		(_GH_TEXT + "symbols.py", "25c1a7d8c34844e3693be03c832184f5c922d262e5bd1faeb5b3edef9ff7648d", "text/symbols.py", None),
+	], {"library": "onnxruntime.dll"}),
+	("models", "mixer128", lambda: _("Model: MixerTTS (4 speakers, best quality)"), 14, [
+		(_HF + "mixer128.onnx", "505bc5c944d9963dd65238563edda65126b4fc09005ff3b949a78e16fbe69097", "models/mixer128.onnx", None),
+	], {"short": "Mixer", "speaker_count": 4, "order": 1}),
+	("models", "mixer80", lambda: _("Model: MixerTTS Lite (4 speakers, smaller and faster)"), 9, [
+		(_HF + "mixer80.onnx", "70d5789997f390b337ac78cf9763e085bc222e7431133e56206456b91c05314a", "models/mixer80.onnx", None),
+	], {"short": "Mixer Lite", "speaker_count": 4, "order": 2}),
+	("models", "fastpitch", lambda: _("Model: FastPitch (4 speakers, large)"), 187, [
+		(_HF + "fp_ms.onnx", "0b39f82763dfc4c99a468e8d51ecc73e6fc02a70ef8dc0d5ed25bf18b917a1ce", "models/fp_ms.onnx", None),
+	], {"short": "FastPitch", "speaker_count": 4, "order": 3}),
+	("vocoders", "vocos22", lambda: _("Vocoder: Vocos, 22 kHz (needed by every neural voice; this one or the next)"), 59, [
+		(_HF + "vocos22.onnx", "c623ade03ef026870e2df1225e3865b3352af2feaa093bc7c941ad29f9aebe65", "vocoders/vocos22.onnx", None),
+	], {"rate": 22050, "hop": 256, "order": 1}),
+	("vocoders", "vocos44", lambda: _("Vocoder: Vocos, 44 kHz (brighter, a little slower)"), 74, [
+		(_HF + "vocos44.onnx", "17b1eca6df57f5fcd72faef3f3a22e03b7dd9291758a80a2a658e452ddf97c25", "vocoders/vocos44.onnx", None),
+	], {"rate": 44100, "hop": 512, "order": 2}),
+]
+
+
+def _neural_module():
+	import sys
+	for name, mod in list(sys.modules.items()):
+		if name.endswith("synthDrivers.fasih.neural") and mod is not None:
+			return mod
+	import importlib.util
+	path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "synthDrivers", "fasih", "neural.py")
+	spec = importlib.util.spec_from_file_location("fasih_neural_gui", path)
+	mod = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(mod)
+	return mod
+
+
+def _neural_place(entry, downloaded, base):
+	"""Puts one component's downloaded files in the neural folder; returns its manifest entry."""
+	kind, key, _label, _mb, files, extra = entry
+	saved = []
+	for i, (url, _sha, dest, members) in enumerate(files):
+		src = downloaded["%s-%d" % (key, i)]
+		if members:
+			with zipfile.ZipFile(src) as z:
+				for member, name in members.items():
+					target = os.path.join(base, name)
+					with z.open(member) as f_in, open(target + ".part", "wb") as f_out:
+						shutil.copyfileobj(f_in, f_out)
+					os.replace(target + ".part", target)
+					saved.append(name)
+		else:
+			target = os.path.join(base, *dest.split("/"))
+			os.makedirs(os.path.dirname(target), exist_ok=True)
+			shutil.move(src, target + ".part")
+			os.replace(target + ".part", target)
+			saved.append(dest)
+	e = dict(extra)
+	e["files"] = [f for f in saved if not f.endswith(".txt")]
+	return kind, key, e
+
+
+class NeuralVoicesDialog(wx.Dialog):
+	"""Fasih menu > Neural voices: download or remove the neural engine, models and vocoders. Neural voices appear in
+	the voice list, tagged "neural", once the engine, a model and a vocoder are all here."""
+
+	def __init__(self, parent):
+		super().__init__(parent, title=_("Neural voices"))
+		self.nm = _neural_module()
+		self.base = self.nm.folder()
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		intro = wx.StaticText(self, label=_(
+			"Neural voices are optional and are not part of Fasih. A neural voice needs three downloads: the neural engine, "
+			"a model (the voices) and a vocoder (the sound). Their Latin text is read by Fasih's English voice. They run in a "
+			"separate program, never inside NVDA."))
+		intro.Wrap(520)
+		sizer.Add(intro, flag=wx.ALL, border=8)
+		sizer.Add(wx.StaticText(self, label=_("&Components:")), flag=wx.LEFT | wx.RIGHT, border=8)
+		self.list = wx.CheckListBox(self, size=(520, 170))
+		sizer.Add(self.list, flag=wx.EXPAND | wx.ALL, border=8)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		row.Add(wx.StaticText(self, label=_("&Vocoder used by neural voices:")), flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+		self.vocoder = wx.Choice(self)
+		row.Add(self.vocoder, proportion=1)
+		sizer.Add(row, flag=wx.EXPAND | wx.ALL, border=8)
+		buttons = wx.BoxSizer(wx.HORIZONTAL)
+		self.installButton = wx.Button(self, label=_("&Download checked"))
+		self.removeButton = wx.Button(self, label=_("&Remove checked"))
+		close = wx.Button(self, wx.ID_CLOSE, _("&Close"))
+		for b in (self.installButton, self.removeButton, close):
+			buttons.Add(b, flag=wx.RIGHT, border=6)
+		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
+		self.Bind(wx.EVT_BUTTON, self.onInstall, self.installButton)
+		self.Bind(wx.EVT_BUTTON, self.onRemove, self.removeButton)
+		self.Bind(wx.EVT_BUTTON, lambda e: self.Close(), close)
+		self.Bind(wx.EVT_CHOICE, self.onVocoder, self.vocoder)
+		self.Bind(wx.EVT_CLOSE, lambda e: self.Destroy())
+		self.SetEscapeId(wx.ID_CLOSE)
+		self.SetSizerAndFit(sizer)
+		self.refresh()
+		self.CentreOnScreen()
+		self.list.SetFocus()
+
+	def _installed(self, m, entry):
+		kind, key = entry[0], entry[1]
+		e = m["runtime"] if kind == "runtime" else m[kind].get(key)
+		return bool(e) and all(os.path.isfile(os.path.join(self.base, f)) for f in e.get("files", []))
+
+	def refresh(self):
+		m = self.nm.read_manifest(self.base)
+		self.list.Clear()
+		for entry in NEURAL_CATALOGUE:
+			state = _("installed") if self._installed(m, entry) else _size(entry[3] * 1024 * 1024)
+			self.list.Append("%s (%s)" % (entry[2](), state))
+		self.vocoders = [e for e in NEURAL_CATALOGUE if e[0] == "vocoders" and self._installed(m, e)]
+		self.vocoder.Clear()
+		for e in self.vocoders:
+			self.vocoder.Append(e[2]().split(" (")[0])
+		want = m.get("vocoder")
+		keys = [e[1] for e in self.vocoders]
+		self.vocoder.SetSelection(keys.index(want) if want in keys else 0 if keys else wx.NOT_FOUND)
+		self.vocoder.Enable(len(keys) > 1)
+
+	def onVocoder(self, evt):
+		i = self.vocoder.GetSelection()
+		if 0 <= i < len(self.vocoders):
+			m = self.nm.read_manifest(self.base)
+			m["vocoder"] = self.vocoders[i][1]
+			self.nm.write_manifest(self.base, m)
+
+	def onInstall(self, evt):
+		m = self.nm.read_manifest(self.base)
+		chosen = [NEURAL_CATALOGUE[i] for i in self.list.GetCheckedItems() if not self._installed(m, NEURAL_CATALOGUE[i])]
+		if not chosen:
+			messageBox(_("Check the components to download first."), _("Neural voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
+			return
+		have = lambda kind: any(e[0] == kind for e in chosen) or any(self._installed(m, e) for e in NEURAL_CATALOGUE if e[0] == kind)
+		added = []
+		for kind, default in (("runtime", "runtime"), ("models", "mixer128"), ("vocoders", "vocos22")):
+			if not have(kind):
+				e = next(e for e in NEURAL_CATALOGUE if e[1] == default)
+				chosen.append(e)
+				added.append(e[2]())
+		if added and messageBox(_("A neural voice needs the engine, a model and a vocoder, so these will be downloaded too:\n\n{items}\n\nContinue?").format(
+				items="\n".join(added)), _("Neural voices"), wx.YES_NO | wx.ICON_QUESTION, parent=self) != wx.YES:
+			return
+		chosen.sort(key=lambda e: NEURAL_CATALOGUE.index(e))
+		try:
+			os.makedirs(self.base, exist_ok=True)
+			tmp = tempfile.mkdtemp(dir=self.base)
+		except OSError:
+			messageBox(_("Fasih could not write to its settings folder. Check that the disk is not full, then try again."),
+				_("Error"), style=wx.OK | wx.ICON_ERROR, parent=self)
+			return
+		items = [("%s-%d" % (e[1], i), url, None, sha) for e in chosen for i, (url, sha, _d, _m) in enumerate(e[4])]
+		dlg = DownloadDialog(self, _("Downloading neural voices"), items, tmp)
+		result = dlg.ShowModal()
+		worker = dlg.worker
+		dlg.Destroy()
+		if result == wx.ID_CANCEL:
+			threading.Thread(target=lambda: (worker.join(60), shutil.rmtree(tmp, ignore_errors=True)), daemon=True).start()
+			return
+		if result != wx.ID_OK:
+			shutil.rmtree(tmp, ignore_errors=True)
+			messageBox(_("The neural voices could not be downloaded. {error}").format(error=worker.error), _("Error"),
+				style=wx.OK | wx.ICON_ERROR, parent=self)
+			return
+		try:
+			m = self.nm.read_manifest(self.base)
+			for e in chosen:
+				kind, key, entry = _neural_place(e, worker.paths, self.base)
+				if kind == "runtime":
+					m["runtime"] = entry
+				else:
+					m[kind][key] = entry
+			self.nm.write_manifest(self.base, m)
+		except Exception:
+			log.error("Fasih: neural voices could not be installed", exc_info=True)
+			messageBox(_("The neural voices could not be installed. See NVDA's log for details."), _("Error"), wx.OK | wx.ICON_ERROR, parent=self)
+		finally:
+			shutil.rmtree(tmp, ignore_errors=True)
+		self.refresh()
+		if self.nm.voices(self.base):
+			ui.message(_("Neural voices are ready. Choose one in NVDA's Speech settings; their names end in neural."))
+
+	def onRemove(self, evt):
+		m = self.nm.read_manifest(self.base)
+		chosen = [NEURAL_CATALOGUE[i] for i in self.list.GetCheckedItems() if self._installed(m, NEURAL_CATALOGUE[i])]
+		if not chosen:
+			messageBox(_("Check the installed components to remove first."), _("Neural voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
+			return
+		if messageBox(_("Remove {n} component(s)? A neural voice in use is replaced by a Fasih voice the next time NVDA starts.").format(n=len(chosen)),
+				_("Neural voices"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent=self) != wx.YES:
+			return
+		try:
+			import synthDriverHandler
+			synth = synthDriverHandler.getSynth()
+			if synth is not None and synth.name == "fasih" and getattr(synth, "_neural", None) is not None:
+				synth._neural.close()              # the files of a running model cannot be deleted on Windows
+		except Exception:
+			pass
+		for e in chosen:
+			kind, key = e[0], e[1]
+			entry = m["runtime"] if kind == "runtime" else m[kind].get(key, {})
+			for f in entry.get("files", []) + (["onnxruntime_providers_shared.dll", "onnxruntime-LICENSE.txt"] if kind == "runtime" else []):
+				try:
+					os.remove(os.path.join(self.base, f))
+				except OSError:
+					pass
+			if kind == "runtime":
+				m["runtime"] = {}
+				shutil.rmtree(os.path.join(self.base, "text"), ignore_errors=True)
+			else:
+				m[kind].pop(key, None)
+		self.nm.write_manifest(self.base, m)
+		self.refresh()
+		ui.message(_("Removed"))
+
+
 # --- Pronunciation dictionary (Tools > Fasih > Pronunciation dictionary) ---
 # Entries are kept in Fasih-config/user-dic.json, which the driver reads; a word
 # matches whatever diacritics it is written with, and only as a whole word.
@@ -2300,6 +2532,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self.menu = wx.Menu()
 		item = self.menu.Append(wx.ID_ANY, _("&Download voices..."), _("Download more Fasih voices and voices in other languages"))
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onVoices, item)
+		item = self.menu.Append(wx.ID_ANY, _("N&eural voices..."), _("Download optional neural voices (MixerTTS, FastPitch) with their vocoder"))
+		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onNeural, item)
 		item = self.menu.Append(wx.ID_ANY, _("Voice &networks..."), _("Choose which Premium voices use their neural network to join their recordings more naturally"))
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onNetworks, item)
 		item = self.menu.Append(wx.ID_ANY, _("&Pronunciation dictionary..."), _("Words Fasih should say differently"))
@@ -2457,6 +2691,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				_trainer()._monitor.start()
 		except Exception:
 			log.error("Fasih: trainer monitor", exc_info=True)
+
+	def onNeural(self, evt=None):
+		gui.mainFrame.prePopup()
+		try:
+			NeuralVoicesDialog(gui.mainFrame).Show()
+		except Exception:
+			log.error("Fasih: neural voices", exc_info=True)
+		finally:
+			gui.mainFrame.postPopup()
 
 	def onNetworks(self, evt=None):
 		gui.mainFrame.prePopup()

@@ -29,6 +29,10 @@ jobs:
         run: python tests/test_trainer.py
       - name: Convert text to audio (books, documents, WAV)
         run: python tests/test_convert.py
+      - name: Neural voices (nothing offered until downloaded; the runner compiles)
+        run: |
+          python tests/test_neural.py
+          gcc -std=c99 -O2 -Wall -Wno-unused-result -Iunit/src/ort -o /tmp/neural_host addon_src/neural_host/neural_host.c -lm -ldl
       - name: The engine patches apply, in order, to a fresh RHVoice checkout
         run: |
           git clone -q https://github.com/RHVoice/RHVoice /tmp/rhv && git -C /tmp/rhv checkout -q "$(cat engine/RHVOICE_BASE_COMMIT)"

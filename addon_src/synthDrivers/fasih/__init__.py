@@ -995,6 +995,23 @@ def _en_bilingual_breaks(t, longest=11):
 _AR_SCRIPT = re.compile("[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
 
 
+def _neural_pieces(text, limit=400):
+    """2.2: a neural voice's text in pieces it reads well: whole sentences, and long ones cut at a comma or a space."""
+    out = []
+    for sent in re.split("(?<=[.!?؟۔])\\s+", text):
+        while len(sent) > limit:
+            cut = max(sent.rfind("،", 0, limit), sent.rfind(",", 0, limit))
+            if cut < limit // 3:
+                cut = sent.rfind(" ", 0, limit)
+            if cut <= 0:
+                cut = limit
+            out.append(sent[:cut + 1])
+            sent = sent[cut + 1:]
+        if sent.strip():
+            out.append(sent)
+    return out
+
+
 def _split_by_script(text):
     # (is_arabic, chunk) runs, after ClaritySynth. Spaces and punctuation ride with the current
     # run; marks (tashkeel) always belong to Arabic. A number placed between Arabic and Latin text
@@ -1458,7 +1475,86 @@ class SynthDriver(SynthDriver):
         log.info("Using RHVoice version {}".format(self.__lib.RHVoice_get_version().decode()))
         arabic_pipeline.init_dictionaries(config_path)
         arabic_pipeline.preload()
+        # 2.2: optional neural voices (downloaded; voice ids "neural:<model>:<speaker>"), run in neural_host
+        try:
+            from . import neural as _neural_mod
+            self._neural = _neural_mod.Engine(module_dir)
+        except Exception:
+            log.error("Fasih: neural voices unavailable", exc_info=True)
+            self._neural = None
+        self._neural_seen = (0.0, [])
         self._warm(*[v for v in (self.__profile, self._secondary_profile()) if v])
+
+    def _neural_voices(self):
+        """[(id, label)] of the downloaded neural voices, looked at again every few seconds (so a download or a removal
+        in Fasih menu > Neural voices shows without reloading Fasih)."""
+        t, lst = self._neural_seen
+        if self._neural is None:
+            return []
+        if time.time() - t > 3.0:
+            from . import neural as _neural_mod
+            try:
+                lst = _neural_mod.voices(self._neural.base)
+            except Exception:
+                lst = []
+            self._neural_seen = (time.time(), lst)
+        return lst
+
+    def _is_neural(self, voice):
+        return bool(voice) and voice.startswith("neural:") and any(v == voice for v, _l in self._neural_voices())
+
+    def _neural_say(self, voice, items, final, rate, pitch, volume, boost):
+        """2.2: a neural voice's segment: its Arabic text through neural_host (only voices whose id starts with
+        "neural:" ever come here), index marks reported as their text is reached, done at the end like the engine."""
+        player, cancel = self.__player, self.__cancel_flag
+        if cancel.is_set():
+            return
+        player.final = final
+        player.on_new_message()
+        try:
+            player.set_sample_rate(self._neural.sample_rate(voice))
+        except Exception:
+            log.error("Fasih: the neural voice could not start", exc_info=True)
+            player.skip_message(b"", final)
+            return
+        _busy[:] = ["neural", voice, b"", _busy[3] or time.time()]
+        text = []
+
+        def flush():
+            t = "".join(text).strip()
+            del text[:]
+            if not t:
+                return
+            for piece in _neural_pieces(t):
+                if cancel.is_set():
+                    return
+                try:
+                    for block in self._neural.speak(voice, piece, rate, pitch, volume, boost, cancel):
+                        if cancel.is_set():
+                            break
+                        player.play(block)
+                except Exception:
+                    log.error("Fasih: the neural voice failed on a piece of %d characters" % len(piece), exc_info=True)
+        try:
+            for x in items:
+                if cancel.is_set():
+                    return
+                if isinstance(x, str):
+                    text.append(x)
+                elif isinstance(x, IndexCommand):
+                    flush()
+                    player.on_index(x.index)
+            flush()
+            if cancel.is_set():
+                return
+            player.on_done()
+            if final:
+                player.idle()
+                if not cancel.is_set():
+                    synthDoneSpeaking.notify(synth=self)
+        finally:
+            _busy[0] = None
+            _busy[3] = 0.0
 
     # quality settings: rewrite voice files, then reload this synth so the engine reads them
     def _quality_set(self, key, value):
@@ -1616,6 +1712,8 @@ class SynthDriver(SynthDriver):
                 log.error("Fasih: speech thread did not stop; leaving the engine to it")
                 return
             self.__player.close()
+            if getattr(self, "_neural", None) is not None:
+                self._neural.close()
             self.__lib.RHVoice_delete_tts_engine(self.__tts_engine)
             self.__tts_engine = None
         finally:
@@ -1659,6 +1757,10 @@ class SynthDriver(SynthDriver):
 
             def say(voice, items, final):
                 if cancel.is_set():
+                    return
+                if self._is_neural(voice):
+                    self._neural_say(voice, items, final, rate, pitch, volume, boost)
+                    spoke[0] = True
                     return
                 items = [_engine_tidy(x) if isinstance(x, str) else x for x in items]
                 # each segment starts speech anew (after another voice, or a pause): a wasl alif at its start is spoken
@@ -1853,7 +1955,11 @@ class SynthDriver(SynthDriver):
 
     def _get_availableVoices(self):
         ar = self._arabic_voices() or self.__profiles
-        return OrderedDict((p, VoiceInfo(p, self._voice_label(p), self.__voice_languages[p])) for p in ar)
+        out = OrderedDict((p, VoiceInfo(p, self._voice_label(p), self.__voice_languages[p])) for p in ar)
+        for v, label in self._neural_voices():
+            # 2.2: downloaded neural voices, tagged like compact and premium ones
+            out[v] = VoiceInfo(v, "%s, %s" % (label, _("neural")), "ar")
+        return out
 
     def _voice_label(self, p):
         """2.2: "Riad, male, compact" rather than the bare name, from the voice's own files (cached)."""
@@ -1942,6 +2048,12 @@ class SynthDriver(SynthDriver):
             for v in voices:
                 if self.__cancel_flag.is_set():
                     break
+                if self._is_neural(v):
+                    try:
+                        self._neural.host(v).ensure()        # loads the model and vocoder before the first word
+                    except Exception:
+                        log.debugWarning("Fasih: neural voice %s could not start" % v, exc_info=True)
+                    continue
                 player.mute = True
                 try:
                     lang = self.__voice_languages.get(v, "ar")
@@ -1957,6 +2069,8 @@ class SynthDriver(SynthDriver):
         self.__tts_queue.put(job)
 
     def _get_language(self):
+        if self.__profile and self.__profile.startswith("neural:"):
+            return "ar"
         return self.__voice_languages[self.__profile.split("+")[0]]
 
     def _get_rate(self):
@@ -1982,7 +2096,12 @@ class SynthDriver(SynthDriver):
 
     def _set_voice(self, voice):
         voice = voice.split("+")[0]          # profiles saved by earlier builds, e.g. "Jamal+SLT"
-        if voice in self.__profiles:
+        if self._is_neural(voice):
+            changed = voice != self.__profile
+            self.__profile = voice
+            if changed:
+                self._warm(voice)
+        elif voice in self.__profiles:
             changed = voice != self.__profile
             self.__profile = voice
             if changed:
