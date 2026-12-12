@@ -206,20 +206,46 @@ static int64_t ws_run(float *out, int64_t cap, int final) {
     return made;
 }
 
-static void emit(const float *w, int64_t len, float gain) {
-    if (len <= 0) return;
-    int16_t *pcm = malloc(sizeof(int16_t) * len);
-    for (int64_t i = 0; i < len; i++) {
-        /* the models peak above full scale now and then: a soft knee above 24000 instead of a hard clip */
-        float v = w[i] * 32000.0f * gain, av = fabsf(v);
-        if (av > 24000.0f) {
-            av = 24000.0f + 8700.0f * tanhf((av - 24000.0f) / 8700.0f);
-            v = v < 0 ? -av : av;
-        }
-        pcm[i] = (int16_t)v;
-    }
-    wr_u32((uint32_t)len);
-    fwrite(pcm, 2, len, out_f);
+/* Output level (2.2): a look-ahead limiter instead of Fasih's output filter, whose 2 ms gain steps clicked on these
+ * voices (their peaks stand higher above their loudness than RHVoice's). The gain is lowered smoothly, starting 10 ms
+ * before a peak that would pass 97% of full scale, and comes back over about 80 ms; the waveform is never cut. */
+#define LA_MAX 1024
+static struct { int D, pos, fill; float ring[LA_MAX], req[LA_MAX]; double g, att, rel; } lim;
+static void lim_start(int rate) {
+    lim.D = (int)(rate * 0.010); if (lim.D > LA_MAX) lim.D = LA_MAX; if (lim.D < 8) lim.D = 8;
+    lim.pos = 0; lim.fill = lim.D; lim.g = 1.0;      /* starts full of silence: 10 ms of it lead the sound */
+    for (int k = 0; k < LA_MAX; k++) { lim.ring[k] = 0.0f; lim.req[k] = 1.0f; }
+    lim.att = 1.0 - exp(-4.0 / lim.D);               /* about 2.5 ms: down before the peak, without a step */
+    lim.rel = 1.0 - exp(-1.0 / (rate * 0.08));
+}
+/* one sample in (already scaled, 1.0 = full scale), the sample from 10 ms earlier out, at a gain that is down in time
+ * for any peak now in the look-ahead */
+static int16_t lim_step(float in) {
+    const float C = 0.97f;
+    float delayed = lim.ring[lim.pos], a = fabsf(in);
+    lim.ring[lim.pos] = in;
+    lim.req[lim.pos] = a > C ? C / a : 1.0f;
+    lim.pos = (lim.pos + 1) % lim.D;
+    float target = 1.0f;
+    for (int k = 0; k < lim.D; k++) if (lim.req[k] < target) target = lim.req[k];
+    lim.g += (target - lim.g) * (target < lim.g ? lim.att : lim.rel);
+    float y = delayed * (float)lim.g;
+    if (y > C) y = C; else if (y < -C) y = -C;       /* only where the look-ahead fell short; rare */
+    return (int16_t)(y * 32767.0f);
+}
+
+static void emit(const float *w, int64_t len, float gain, int flush) {
+    /* gain: the driver's level for this voice; x 32000/32767 x 2 keeps the level it was measured at (Fasih's output
+     * filter added 6 dB) */
+    const float k = gain * (32000.0f / 32767.0f) * 2.0f;
+    int64_t total = (len > 0 ? len : 0) + (flush ? lim.D : 0);
+    if (total <= 0) return;
+    int16_t *pcm = malloc(sizeof(int16_t) * total);
+    int64_t m = 0;
+    for (int64_t i = 0; i < len; i++) pcm[m++] = lim_step(w[i] * k);
+    if (flush) for (int i = 0; i < lim.D; i++) pcm[m++] = lim_step(0.0f);
+    wr_u32((uint32_t)m);
+    fwrite(pcm, 2, m, out_f);
     fflush(out_f);
     free(pcm);
 }
@@ -273,12 +299,12 @@ static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, 
         if (z + keep < to) to = z + keep;
     }
     if (tempo_now == 1.0) {
-        emit(w + from, to - from, gain);
+        emit(w + from, to - from, gain, last);
     } else {
         if (to > from) ws_push(w + from, to - from);
         int64_t cap = (int64_t)((ws.in_len + ws.N * 2) / ws.tempo) + ws.N * 2;
         float *o = malloc(sizeof(float) * cap);
-        emit(o, ws_run(o, cap, last), gain);
+        emit(o, ws_run(o, cap, last), gain, last);
         free(o);
     }
     ort->ReleaseValue(out);
@@ -330,6 +356,7 @@ static int speak(void) {
     ort->ReleaseTensorTypeAndShapeInfo(info);
     int64_t T = dims[2];
     tempo_now = (tempo > 1.01f && tempo < 4.0f) ? tempo : 1.0;
+    lim_start((int)(hop * 86.13 + 0.5));
     if (tempo_now != 1.0) ws_start(tempo_now, (int)(hop * 86.13 + 0.5));
     int ok = nd == 3 && dims[1] == 80;
     /* blocks: 32 frames first (about 0.37 s of speech), then 260; 32 frames of context on each side so

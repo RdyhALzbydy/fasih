@@ -281,8 +281,12 @@ class AudioPlayer:
         self.__lock = threading.Lock()
         self.__closed = False
 
+    raw = False          # 2.2: a neural voice's sound is already levelled and limited in neural_host: no output filter
+
     def _pf(self):
         # 2.2: the converter's driver instance has an output filter of its own, so its state never mixes with NVDA's speech
+        if self.raw:
+            return None
         return getattr(self.__synth, "__dict__", {}).get("_post_filter", _post_filter)
 
     def do_get_player(self):
@@ -652,6 +656,7 @@ class SpeakText:
                 return
             log.warning("Fasih: the engine refused a message; read without its symbols")
         self.__player.final = final
+        self.__player.raw = False
         self.__player.on_new_message()
         vp = self.__synth_params.voice_profile
         _busy[:] = ["engine", vp.decode("utf-8", "replace") if vp else None, self.__text, _busy[3] or time.time()]
@@ -1510,6 +1515,7 @@ class SynthDriver(SynthDriver):
         if cancel.is_set():
             return
         player.final = final
+        player.raw = True
         player.on_new_message()
         player_rate = [22050]
         try:
