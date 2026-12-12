@@ -1055,13 +1055,13 @@ NEURAL_CATALOGUE = [
 	], {"library": "onnxruntime.dll"}),
 	("models", "mixer128", lambda: _("Model: MixerTTS (4 speakers, best quality)"), 14, [
 		(_HF + "mixer128.onnx", "505bc5c944d9963dd65238563edda65126b4fc09005ff3b949a78e16fbe69097", "models/mixer128.onnx", None),
-	], {"short": "Mixer", "speaker_count": 4, "order": 1}),
+	], {"short": "Mixer", "speaker_count": 4, "order": 1, "gain_db": [-11.7, -6.7, -6.5, -8.2]}),
 	("models", "mixer80", lambda: _("Model: MixerTTS Lite (4 speakers, smaller and faster)"), 9, [
 		(_HF + "mixer80.onnx", "70d5789997f390b337ac78cf9763e085bc222e7431133e56206456b91c05314a", "models/mixer80.onnx", None),
-	], {"short": "Mixer Lite", "speaker_count": 4, "order": 2}),
+	], {"short": "Mixer Lite", "speaker_count": 4, "order": 2, "gain_db": [-11.7, -6.9, -6.3, -8.0]}),
 	("models", "fastpitch", lambda: _("Model: FastPitch (4 speakers, large)"), 187, [
 		(_HF + "fp_ms.onnx", "0b39f82763dfc4c99a468e8d51ecc73e6fc02a70ef8dc0d5ed25bf18b917a1ce", "models/fp_ms.onnx", None),
-	], {"short": "FastPitch", "speaker_count": 4, "order": 3}),
+	], {"short": "FastPitch", "speaker_count": 4, "order": 3, "gain_db": [-11.8, -7.1, -6.7, -7.7]}),
 	("vocoders", "vocos22", lambda: _("Vocoder: Vocos, 22 kHz (needed by every neural voice; this one or the next)"), 59, [
 		(_HF + "vocos22.onnx", "c623ade03ef026870e2df1225e3865b3352af2feaa093bc7c941ad29f9aebe65", "vocoders/vocos22.onnx", None),
 	], {"rate": 22050, "hop": 256, "order": 1}),

@@ -24,6 +24,9 @@ import time
 import importlib.util
 
 PREFIX = "neural:"
+DEFAULT_GAIN_DB = -7.0         # a model without measured gains
+# measured gains of the catalogue's models, for a folder installed before its manifest carried them
+KNOWN_GAINS = {"mixer128": [-11.7, -6.7, -6.5, -8.2], "mixer80": [-11.7, -6.9, -6.3, -8.0], "fastpitch": [-11.8, -7.1, -6.7, -7.7]}
 MANIFEST = "neural.json"
 
 
@@ -302,8 +305,16 @@ class Engine:
         _model, spk = parse(voice)
         ids = token_ids(self.base, text)
         pace, pm, gain = self.params(rate, pitch, volume, boost)
+        # 2.2: as loud as Fasih's other voices (about -19.5 LUFS after the output filter): these models come out 6 to
+        # 10 dB louder, by speaker, so each catalogue entry carries its speakers' measured gains
+        gains = self.host_entry(voice).get("gain_db") or KNOWN_GAINS.get(parse(voice)[0], [])
+        gain *= 10.0 ** ((gains[spk] if spk < len(gains) else DEFAULT_GAIN_DB) / 20.0)
         for block in h.speak(ids, spk, pace, pm, 0.0, 0.025, gain, cancel):
             yield block
+
+    def host_entry(self, voice):
+        r = ready(self.base)
+        return (r[1].get(parse(voice)[0]) if r else None) or {}
 
     def sample_rate(self, voice, vocoder=None):
         return self.host(voice, vocoder).rate
