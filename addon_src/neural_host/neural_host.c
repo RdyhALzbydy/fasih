@@ -21,6 +21,9 @@
  *   'C'  stop: the reply in progress ends at the next block with its uint32 0. Ignored when idle.
  *   'Q'  quit.
  * Plain C99; built with zig cc for Windows and Linux (build.sh). Riad Assoum (رياض أَسُّوم), PlanetBlindTech. */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L     /* clock_gettime, nanosleep, poll with -std=c99 */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -295,7 +298,7 @@ static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, 
     for (int c = 0; c < 80; c++) memcpy(m + c * n, mel + c * T + s, sizeof(float) * n);
     int64_t shape[3] = {1, 80, n};
     OrtValue *ins[8] = {0};
-    const char *names[8];
+    const char *names[8] = {0};
     double bufs[8];
     size_t k = 0;
     OrtStatus *st = NULL;
@@ -358,7 +361,7 @@ static int speak(void) {
     if (!ids || !rd(ids, sizeof(int64_t) * n)) return -1;
     int64_t shape[2] = {1, n};
     OrtValue *ins[8] = {0};
-    const char *names[8];
+    const char *names[8] = {0};
     double bufs[8];
     size_t k = 0;
     OrtStatus *st = NULL;
@@ -396,7 +399,7 @@ static int speak(void) {
     int ok = nd == 3 && dims[1] == 80;
     /* blocks of 32, 64, 128, then 256 frames, with 32 frames of context on each side so the seams sound as one pass */
     const int64_t CTX = 32;
-    const double rate = hop * 86.13, frame_s = hop / rate;
+    const double rate = hop * 86.13;
     int64_t a = 0, size = 32;
     double spent = 0;                /* seconds the vocoder took so far */
     int64_t made = 0;                /* frames it made, context included */
