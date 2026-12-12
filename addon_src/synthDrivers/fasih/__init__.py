@@ -1511,8 +1511,10 @@ class SynthDriver(SynthDriver):
             return
         player.final = final
         player.on_new_message()
+        player_rate = [22050]
         try:
-            player.set_sample_rate(self._neural.sample_rate(voice))
+            player_rate[0] = self._neural.sample_rate(voice)
+            player.set_sample_rate(player_rate[0])
         except Exception:
             log.error("Fasih: the neural voice could not start", exc_info=True)
             player.skip_message(b"", final)
@@ -1525,9 +1527,16 @@ class SynthDriver(SynthDriver):
             del text[:]
             if not t:
                 return
-            for piece in _neural_pieces(t):
+            pieces = _neural_pieces(t)
+            for k, piece in enumerate(pieces):
                 if cancel.is_set():
                     return
+                if k:
+                    # the model's own pause is trimmed with its trailing silence: between sentences, a pause as long as
+                    # the other voices make (shorter after a piece cut at a comma)
+                    end = pieces[k - 1].rstrip()[-1:]
+                    ms = 380 if end in ".!?؟۔" else 160
+                    player.play(bytes(2 * (player_rate[0] * ms // 1000)))
                 try:
                     for block in self._neural.speak(voice, piece, rate, pitch, volume, boost, cancel):
                         if cancel.is_set():

@@ -142,8 +142,7 @@ def token_ids(base, text):
     global _AR_LETTER
     if _AR_LETTER is None:
         _AR_LETTER = re.compile("[ء-ي][ً-ْٰ]*\\s*$")
-    t = text.replace("ٱ", "ا")                  # wasla: the front end knows plain alif
-    t = t.replace("ًا", "ً")              # -an written fathatan + alif: the alif is not read
+    t = fix_text(text)
     t = re.sub("[^ء-ْٰ .,;:!?،؛؟\n]", " ", t)
     t = re.sub("[،؛;:]", ",", t).replace("؟", "?")
     t = re.sub("\\s+", " ", t).strip()
@@ -157,6 +156,64 @@ def token_ids(base, text):
     except Exception:
         return []
     return [fe.phon_to_id[p] for p in tokens if p in fe.phon_to_id]
+
+
+_P = "[.,!?،؛؟;:]"
+_ALLAH = None
+
+
+def _allah(word, first):
+    """The name of God in any of its written forms -> a spelling the front end reads right: its phonetiser knows only
+    the bare word, and read بِٱللَّهِ without its bi- and وَٱللَّهِ with a short a."""
+    global _ALLAH
+    import re
+    if _ALLAH is None:
+        _ALLAH = re.compile("^([وفتب][َِ]?)?(لِ?)?[ٱا]?"
+                            "لل?[َّٰ]*ا?ه([ً-ْ]*)$")
+    m = _ALLAH.match(word)
+    if not m:
+        return word
+    pre, lam, end = m.group(1) or "", m.group(2), m.group(3)
+    core = word[len(pre) + len(lam or ""):]
+    if lam is None and "لل" not in core:
+        return word
+    if lam:                                           # لِلَّهِ, وَلِلَّهِ
+        return pre + "لِلَّاه" + end
+    if pre:                                           # بِٱللَّهِ, وَٱللَّهِ, تَٱللَّهِ, فَٱللَّهُ
+        return pre + "للَّاه" + end
+    # alone: hamzat al-wasl is said only at the start of speech
+    return ("أَ" if first else "ٱ") + "للَّاه" + end
+
+
+def fix_text(text):
+    """Fasih's diacritized text -> what the neural front end reads correctly (2.2):
+    - the name of God with a prefix (bi-, wa-, fa-, ta-, li-) keeps its prefix and its long a;
+    - hamzat al-wasl at the start of speech, or after a pause, is said (أَل / إِ); elsewhere it is silent as written;
+    - the silent alif after waw al-jama'a (ذَهَبُوا) and after fathatan (كِتَابًا) is not read;
+    - -an on alif maqsura (مُسْتَشْفًى) is read as a pause would (mustashfā)."""
+    import re
+    t = re.sub("ُوْ?ا(?=$|\\s|" + _P + ")", "ُو", text)
+    t = t.replace("ًا", "ً").replace("اً", "ً")
+    t = re.sub("ًى(?=$|\\s|" + _P + ")", "َى", t)
+    out = []
+    first = True
+    for tok in re.split("(\\s+)", t):
+        if not tok.strip():
+            out.append(tok)
+            continue
+        m = re.match("^(" + _P + "*)(.*?)(" + _P + "*)$", tok)
+        a, w, z = m.group(1), m.group(2), m.group(3)
+        if a:
+            first = True
+        w = _allah(w, first)
+        if first and w[:1] in ("ٱ", "ا") and len(w) > 2:
+            if w[1] == "ل":
+                w = "أَ" + w[1:]            # ٱلْ at the start of speech: أَلْ
+            elif w[2] == "ْ":
+                w = "إِ" + w[1:]            # ٱذْهَبُوا at the start of speech: إِذْهَبُوا
+        out.append(a + w.replace("ٱ", "ا") + z)
+        first = bool(z)
+    return "".join(out)
 
 
 class Host:

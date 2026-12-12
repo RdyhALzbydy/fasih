@@ -43,6 +43,12 @@ check("only ids that start with neural: are neural", neural.is_neural("neural:m:
 p = neural.Engine.params(50, 50, 50)
 check("rate, pitch and volume at 50 leave the model as it is: %s" % (p,), p == (1.0, 1.0, 1.0))
 
+for src, want in (("بِٱللَّهِ", "بِللَّاهِ"), ("وَٱللَّهِ", "وَللَّاهِ"), ("لِلَّهِ", "لِلَّاهِ"), ("ٱللَّهُ أَكْبَرُ", "أَللَّاهُ أَكْبَرُ"),
+                  ("سُبْحَانَ ٱللَّهِ", "سُبْحَانَ اللَّاهِ"), ("ذَهَبُوا.", "ذَهَبُو."), ("اذْهَبْ", "إِذْهَبْ"),
+                  ("قَالَ، ٱلْوَلَدُ", "قَالَ، أَلْوَلَدُ"), ("مُسْتَشْفًى", "مُسْتَشْفَى"), ("اللهو", "أَللهو")):
+    got = neural.fix_text(src)
+    nfc = lambda x: __import__("unicodedata").normalize("NFC", x)
+    check("front end fix: %s -> %s" % (src, want), nfc(got) == nfc(want), got)
 nb = os.environ.get("FASIH_TEST_NEURAL")
 if nb:
     ids = neural.token_ids(nb, "مَرحَبًا بِكُم")
