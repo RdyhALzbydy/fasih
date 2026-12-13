@@ -20,8 +20,10 @@ sys.modules["globalVars"] = types.SimpleNamespace(appArgs=types.SimpleNamespace(
 sys.path.insert(0, SAPI)
 import fasih_sapi_setup as st
 cmds = st._reg_commands(True)
-check("install: folder first, then only administrators may change it", cmds[0].startswith("mkdir") and "/inheritance:r" in cmds[1]
-      and "S-1-5-32-545:(OI)(CI)RX" in cmds[1] and ":(OI)(CI)M" not in cmds[1])
+check("install: only Python itself is copied, not the trainer's libraries",
+      any(c.startswith("robocopy") and "/XD Lib" in c for c in cmds) or not st.python_exe())
+check("install: folder first, a running host stopped, then only administrators may change it", cmds[0].startswith("mkdir") and cmds[1].startswith("powershell") and "/inheritance:r" in cmds[2]
+      and "S-1-5-32-545:(OI)(CI)RX" in cmds[2] and ":(OI)(CI)M" not in cmds[2])
 check("install: the DLLs are copied with administrator rights", sum(1 for c in cmds if c.startswith("copy /y")) == 2)
 check("install: both classes in both views", sum(1 for c in cmds if "InprocServer32\" /ve" in c) == 4 and any("x86.dll" in c and "/reg:32" in c for c in cmds))
 check("install: TokenEnums in both views", sum(1 for c in cmds if "TokenEnums\\Fasih" in c) == 2)

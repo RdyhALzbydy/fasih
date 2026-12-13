@@ -282,7 +282,9 @@ def _reg_commands(install):
 		# from before 2.2, writable by every user, loses that right here. Then the DLLs: one a program has loaded cannot be
 		# overwritten but can be renamed, so the new one is used by the programs started from now on.
 		head = ['mkdir "%s"' % SHARED,
-		        'icacls "%s" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /T /Q' % SHARED]
+		        # a host still running from an earlier setup (a program speaking with Fasih) would keep its files locked
+		        'powershell -NoProfile -Command "Get-Process | Where-Object { $_.Path -like \'%s\\*\' } | Stop-Process -Force"' % RUNTIME,
+		        'icacls "%s" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /T /Q /C' % SHARED]
 		for dll in ("fasih_sapi_x64.dll", "fasih_sapi_x86.dll"):
 			dst = os.path.join(SHARED, dll)
 			head.append('if exist "%s" move /y "%s" "%s.%%RANDOM%%.old"' % (dst, dst, dst))
@@ -292,7 +294,9 @@ def _reg_commands(install):
 		head.append('robocopy "%s" "%s" /MIR /R:1 /W:1' % (os.path.join(ADDON, "synthDrivers"), os.path.join(RUNTIME, "addon", "synthDrivers")))
 		head.append('robocopy "%s" "%s" fasih_sapi_host.py /R:1 /W:1' % (HERE, os.path.join(RUNTIME, "addon", "sapi")))
 		if py:
-			head.append('robocopy "%s" "%s" /MIR /R:1 /W:1' % (os.path.dirname(py), os.path.join(RUNTIME, "python")))
+			# Python itself only: the voice trainer's Python (used when it is there) also holds hundreds of megabytes of
+			# libraries the host never loads, and copying them made setting up take longer than Fasih waited
+			head.append('robocopy "%s" "%s" /MIR /XD Lib Scripts share include libs /R:1 /W:1' % (os.path.dirname(py), os.path.join(RUNTIME, "python")))
 		head.append('(echo %s)> "%s"' % (_stamp(), os.path.join(RUNTIME, "stamp.txt")))
 		head.append('reg add "HKLM\\SOFTWARE\\Fasih\\SAPI" /v Python /d "%s" /f /reg:64' % os.path.join(RUNTIME, "python", "python.exe"))
 		head.append('reg add "HKLM\\SOFTWARE\\Fasih\\SAPI" /v Host /d "%s" /f /reg:64' % os.path.join(RUNTIME, "addon", "sapi", "fasih_sapi_host.py"))
@@ -310,20 +314,36 @@ class _SHELLEXECUTEINFO(ctypes.Structure):
 		("dwHotKey", ctypes.c_ulong), ("hIconOrMonitor", ctypes.c_void_p), ("hProcess", ctypes.c_void_p)]
 
 
+last_error = ""     # the step of the last run_elevated that failed, for the message
+
+
+def _step_name(cmd):
+	"""A short name of a setup command, for the error message."""
+	if cmd.startswith("robocopy"):
+		return "copying " + cmd.split('"')[1].rstrip("\\").split("\\")[-1]
+	if cmd.startswith("copy"):
+		return "copying " + cmd.split('"')[1].split("\\")[-1]
+	if cmd.startswith("reg"):
+		return "registry"
+	return cmd.split()[0]
+
+
 def run_elevated(install):
 	"""Runs the registry and folder commands as administrator (Windows asks the user). True when they all succeeded:
 	2.2, judged by the script's exit code once it has really finished, not only by a file it leaves."""
 	work = tempfile.mkdtemp(prefix="fasih_sapi_")       # a fresh folder of this user's, not a fixed name in %TEMP%
 	script = os.path.join(work, "fasih_sapi_%s.cmd" % ("install" if install else "remove"))
 	done = script + ".ok"
+	failed = script + ".failed"
 	lines = ["@echo off", "chcp 65001 >nul"]
 	for c in _reg_commands(install):
 		if c.startswith("robocopy"):
 			lines.append(c + " >nul 2>&1")
-			lines.append("if errorlevel 8 exit /b 1")        # robocopy: 0 to 7 mean success
+			lines.append('if errorlevel 8 (echo %s> "%s" & exit /b 1)' % (_step_name(c), failed))   # robocopy: 0 to 7 mean success
 			continue
-		ok_only = c.startswith(("mkdir", "if exist")) or not install    # a folder already there, or a key already gone, is fine
-		lines.append(c + " >nul 2>&1" + ("" if ok_only else " || exit /b 1"))
+		# a folder already there, a key already gone, no host to stop, or permissions only partly tightened, is fine
+		ok_only = c.startswith(("mkdir", "if exist", "powershell", "icacls")) or not install
+		lines.append(c + " >nul 2>&1" + ("" if ok_only else ' || (echo %s> "%s" & exit /b 1)' % (_step_name(c), failed)))
 	lines.append('echo ok> "%s"' % done)
 	lines.append("exit /b 0")
 	with open(script, "w", encoding="utf-8") as f:
@@ -337,12 +357,21 @@ def run_elevated(install):
 	info.nShow = 0
 	if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
 		return False          # the user said no
-	finished = ctypes.windll.kernel32.WaitForSingleObject(ctypes.c_void_p(info.hProcess), 120000) == 0
+	global last_error
+	last_error = ""
+	# 2.2: up to 15 minutes (copying the driver to a slow disk, or one an antivirus scans, can take minutes)
+	finished = ctypes.windll.kernel32.WaitForSingleObject(ctypes.c_void_p(info.hProcess), 900000) == 0
 	code = ctypes.c_ulong(1)
 	if finished:
 		ctypes.windll.kernel32.GetExitCodeProcess(ctypes.c_void_p(info.hProcess), ctypes.byref(code))
 	ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(info.hProcess))
 	ok = finished and code.value == 0 and os.path.exists(done)
+	if not ok:
+		try:
+			with open(failed, encoding="utf-8", errors="replace") as f:
+				last_error = f.read().strip()
+		except OSError:
+			last_error = "" if finished else "timed out"
 	shutil.rmtree(work, ignore_errors=True)
 	return ok
 
