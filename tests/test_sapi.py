@@ -42,8 +42,10 @@ _job = {"install": True, "here": _here, "addon": os.path.join(_w, "addon"), "sha
         "runtime": os.path.join(_w, "Shared", "host"), "python_dir": os.path.join(_w, "py"), "stamp": "abc",
         "clsid_voice": st.CLSID_VOICE, "clsid_list": st.CLSID_LIST, "enum_key": st.ENUM_KEY}
 def _run_job(j):
-    path = os.path.join(_w, "job.json"); json.dump(j, open(path, "w")); sys.argv = ["x", path]
-    el.step = "starting"; el.main(); return json.load(open(path + ".result"))
+    import base64
+    j = dict(j, result=os.path.join(_w, "res.json"))
+    sys.argv = ["x", base64.b64encode(json.dumps(j).encode()).decode()]
+    el.step = "starting"; el.main(); return json.load(open(j["result"]))
 _res = _run_job(_job)
 _rt = _job["runtime"]
 check("elevated install: succeeds", _res == {"ok": True})

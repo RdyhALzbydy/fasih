@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import zipfile
 
 import winreg
@@ -276,51 +277,68 @@ class _SHELLEXECUTEINFO(ctypes.Structure):
 last_error = ""     # the step and reason of the last run_elevated that failed, for the message
 
 
+RESULT = os.path.join(SHARED, "last-setup.json")     # written by the elevated part; users may read it
+RESULT_FALLBACK = os.path.join(os.path.dirname(SHARED), "last-setup.json")
+
+
 def run_elevated(install):
 	"""Does the part that needs administrator rights (Windows asks the user). True when it all succeeded; otherwise
 	last_error names the step and Windows' reason. 2.2: done by fasih_sapi_elevated.py in Fasih's own Python, step by
-	step, which reports exactly what failed (a batch file stopped by cmd.exe said nothing)."""
+	step. Its instructions go on its command line and its result into ProgramData, never through a folder of this
+	user's: Python 3.13 locks the folders tempfile makes to the user who made them, so the elevated program could not
+	open them on some computers and stopped at once."""
+	import base64
 	global last_error
 	last_error = ""
 	py = python_exe()
 	if not py:
 		last_error = "Python is missing"
 		return False
-	work = tempfile.mkdtemp(prefix="fasih_sapi_")
-	job = os.path.join(work, "job.json")
-	with open(job, "w", encoding="utf-8") as f:
-		json.dump({"install": bool(install), "here": HERE, "addon": ADDON, "shared": SHARED, "runtime": RUNTIME,
-		           "python_dir": os.path.dirname(py), "stamp": _stamp(), "clsid_voice": CLSID_VOICE,
-		           "clsid_list": CLSID_LIST, "enum_key": ENUM_KEY}, f)
+	job = {"install": bool(install), "here": HERE, "addon": ADDON, "shared": SHARED, "runtime": RUNTIME,
+	       "python_dir": os.path.dirname(py), "stamp": _stamp(), "clsid_voice": CLSID_VOICE,
+	       "clsid_list": CLSID_LIST, "enum_key": ENUM_KEY, "result": RESULT, "result_fallback": RESULT_FALLBACK}
+	arg = base64.b64encode(json.dumps(job).encode("utf-8")).decode("ascii")
+	for r in (RESULT, RESULT_FALLBACK):
+		try:
+			os.remove(r)          # a result from an earlier run is not this one's (fails harmlessly when not allowed)
+		except OSError:
+			pass
+	started = time.time()
 	info = _SHELLEXECUTEINFO()
 	info.cbSize = ctypes.sizeof(info)
 	info.fMask = 0x40        # SEE_MASK_NOCLOSEPROCESS
 	info.lpVerb = "runas"
 	info.lpFile = py
-	info.lpParameters = '-I -X utf8 "%s" "%s"' % (os.path.join(HERE, "fasih_sapi_elevated.py"), job)
-	info.lpDirectory = work
+	info.lpParameters = '-I -X utf8 "%s" %s' % (os.path.join(HERE, "fasih_sapi_elevated.py"), arg)
+	info.lpDirectory = os.path.dirname(py)
 	info.nShow = 0
-	try:
-		if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
-			err = ctypes.GetLastError()
-			last_error = "" if err == 1223 else "Windows error %d" % err      # 1223: the user said no
-			return False
-		# up to 15 minutes (copying the driver to a slow disk, or one an antivirus scans, can take minutes)
-		finished = ctypes.windll.kernel32.WaitForSingleObject(ctypes.c_void_p(info.hProcess), 900000) == 0
-		ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(info.hProcess))
-		try:
-			with open(job + ".result", encoding="utf-8") as f:
-				res = json.load(f)
-		except (OSError, ValueError):
-			last_error = "timed out" if not finished else "the setup program did not start"
-			return False
-		if res.get("ok"):
-			return True
-		last_error = "%s: %s" % (res.get("step", ""), res.get("error", ""))
-		log.error("Fasih: SAPI5 setup failed at %s\n%s" % (res.get("step"), res.get("trace", "")))
+	if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
+		err = ctypes.GetLastError()
+		last_error = "" if err == 1223 else "Windows error %d" % err      # 1223: the user said no
 		return False
-	finally:
-		shutil.rmtree(work, ignore_errors=True)
+	# up to 15 minutes (copying the driver to a slow disk, or one an antivirus scans, can take minutes)
+	finished = ctypes.windll.kernel32.WaitForSingleObject(ctypes.c_void_p(info.hProcess), 900000) == 0
+	code = ctypes.c_ulong(0)
+	if finished:
+		ctypes.windll.kernel32.GetExitCodeProcess(ctypes.c_void_p(info.hProcess), ctypes.byref(code))
+	ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(info.hProcess))
+	res = None
+	for r in (RESULT, RESULT_FALLBACK):
+		try:
+			if os.path.getmtime(r) >= started - 5:
+				with open(r, encoding="utf-8") as f:
+					res = json.load(f)
+				break
+		except (OSError, ValueError):
+			pass
+	if res is None:
+		last_error = "timed out" if not finished else "the setup program stopped with code %d and wrote no result" % code.value
+		return False
+	if res.get("ok"):
+		return True
+	last_error = "%s: %s" % (res.get("step", ""), res.get("error", ""))
+	log.error("Fasih: SAPI5 setup failed at %s\n%s" % (res.get("step"), res.get("trace", "")))
+	return False
 
 
 # ---------- Python ----------

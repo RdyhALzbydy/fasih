@@ -1,9 +1,9 @@
 """Fasih in other programs: the part that needs administrator rights (2.2).
 
 Run by fasih_sapi_setup.run_elevated with Windows' permission, by Fasih's own Python:
-    python.exe fasih_sapi_elevated.py JOB.json
-JOB.json says what to do; the result is written to JOB.json.result as {"ok": true} or
-{"ok": false, "step": ..., "error": ...}, so a failure is reported with its step and Windows' own reason.
+    python.exe fasih_sapi_elevated.py JOB
+JOB is the job in JSON, base64-encoded (or a path to a JSON file, for tests); the result is written to the job's
+"result" file in ProgramData as {"ok": true} or {"ok": false, "step": ..., "error": ...}, so a failure is reported with its step and Windows' own reason.
 Each step is done here in Python rather than by a batch file, so nothing depends on how cmd.exe parses a line."""
 
 import json
@@ -139,18 +139,30 @@ def remove(j):
 
 
 def main():
-    job = sys.argv[1]
+    import base64
+    arg = sys.argv[1]
     result = {"ok": False, "step": step, "error": "did not finish"}
+    j = {}
     try:
-        with open(job, encoding="utf-8") as f:
-            j = json.load(f)
+        if os.path.isfile(arg):
+            with open(arg, encoding="utf-8") as f:
+                j = json.load(f)
+        else:
+            j = json.loads(base64.b64decode(arg).decode("utf-8"))
         (install if j["install"] else remove)(j)
         result = {"ok": True}
     except BaseException as e:
-        err = "%s: %s" % (type(e).__name__, e)
-        result = {"ok": False, "step": step, "error": err, "trace": traceback.format_exc()}
-    with open(job + ".result", "w", encoding="utf-8") as f:
-        json.dump(result, f)
+        result = {"ok": False, "step": step, "error": "%s: %s" % (type(e).__name__, e), "trace": traceback.format_exc()}
+    for path in (j.get("result"), j.get("result_fallback")):
+        if not path:
+            continue
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(result, f)
+            break
+        except OSError:
+            pass
     return 0 if result["ok"] else 1
 
 
