@@ -117,7 +117,7 @@ def is_genuine_emoji_or_flag(cp):
     return False
 
 
-def build_flexible_regex(orig):
+def build_flexible_regex(orig, caps_exact=False):
     if not orig or not orig.strip():
         return None
     clean = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", orig.strip())
@@ -132,7 +132,8 @@ def build_flexible_regex(orig):
         sb.append(f"(?<!{AR_ANY_PRECEDING})")
         has_arabic = True
     elif first.isalnum() or first == '_':
-        sb.append(r"(?<![a-zA-Z0-9_])")
+        # 2.2: not inside a word joined by an apostrophe either (the "ai" of j'ai, the "s" of it's)
+        sb.append(r"(?<![a-zA-Z0-9_\u00C0-\u024F'\u2019])")
 
     for ch in clean:
         if ch == ' ':
@@ -169,9 +170,11 @@ def build_flexible_regex(orig):
     if (0x0600 <= last_code <= 0x06FF) or last in ('\u0670', '\u0671'):
         sb.append(f"(?!{TASHKEEL_PATTERN}{AR_LETTER})")
     elif last.isalnum() or last == '_':
-        sb.append(r"(?![a-zA-Z0-9_])")
+        sb.append(r"(?![a-zA-Z0-9_\u00C0-\u024F]|['\u2019][a-zA-Z])")
 
-    flags = 0 if has_arabic else re.IGNORECASE
+    # 2.2: a built-in Latin entry written in capitals (AI, HA, APK) is an abbreviation and matches capitals only, so the
+    # words ai (French j'ai), ha and la are read as words
+    flags = 0 if has_arabic or (caps_exact and clean.isupper() and re.search("[A-Z]", clean)) else re.IGNORECASE
     try:
         return re.compile("".join(sb), flags)
     except Exception:
@@ -260,6 +263,10 @@ def load_default():
                         tts = _fasih_entry(cp, tts)
                         if tts is None:
                             continue
+                        # 2.2: a Latin word given in Arabic letters (la = لا, boy, earth, manchester) is left to the
+                        # English or French voice; in Arabic letters it broke French "la" and English text
+                        if len(cp) > 1 and re.fullmatch(r"[A-Za-z][A-Za-z .'-]*", cp) and re.search(r"[\u0600-\u06FF]", tts):
+                            continue
                         _phrase_rules[cp] = tts
                         clean_cp = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", cp).strip()
                         if len(clean_cp) > 1 and cp != tts:
@@ -293,7 +300,7 @@ def load_default():
             rules_to_compile.sort(key=lambda x: len(x[0].strip()), reverse=True)
             _default_compiled_rules = []
             for cp, tts in rules_to_compile:
-                pat = build_flexible_regex(cp)
+                pat = build_flexible_regex(cp, caps_exact=True)
                 if pat:
                     _default_compiled_rules.append(CompiledRule(cp, tts, pat))
 
