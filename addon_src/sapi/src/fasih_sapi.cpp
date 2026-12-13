@@ -65,6 +65,7 @@ static const int RATE = 24000;
 // 2.2: the host says which protocol it speaks in its first frame; a DLL and a host of different versions refuse each other
 // instead of misreading frames (an add-on updated without the machine-wide DLLs, say)
 static const char* PROTOCOL = "\"protocol\":2";
+static const char* PROTOCOL_SPACED = "\"protocol\": 2";
 static const DWORD START_MS = 90000;    // loading the voices and the diacritizer the first time
 static const DWORD QUIET_MS = 60000;    // longest silence from the host in the middle of a request
 static LONG g_objects = 0, g_locks = 0;
@@ -99,6 +100,9 @@ static void log_line(const char* text) {
 	wchar_t dir[MAX_PATH];
 	DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH);
 	if (!n || n >= MAX_PATH) return;
+	// 2.2: the folder is made first; without it nothing was ever logged
+	CreateDirectoryW((std::wstring(dir) + L"\\Fasih").c_str(), nullptr);
+	CreateDirectoryW((std::wstring(dir) + L"\\Fasih\\sapi").c_str(), nullptr);
 	std::wstring path = std::wstring(dir) + L"\\Fasih\\sapi\\dll.log";
 	FILE* f = _wfopen(path.c_str(), L"a");
 	if (!f) return;
@@ -196,7 +200,8 @@ public:
 			stop();
 			return false;
 		}
-		if (payload.find(PROTOCOL) == std::string::npos) {
+		// 2.2: with or without a space after the colon
+		if (payload.find(PROTOCOL) == std::string::npos && payload.find(PROTOCOL_SPACED) == std::string::npos) {
 			log_line("the host is from another version of Fasih: restart NVDA, then turn Fasih in other programs off and on again");
 			stop();
 			return false;

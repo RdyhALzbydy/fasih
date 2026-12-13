@@ -54,6 +54,7 @@ def send(kind, payload=b""):
 def _log(*a):
 	try:
 		path = os.path.join(os.environ.get("LOCALAPPDATA") or CONFIG, "Fasih", "sapi", "host.log")
+		os.makedirs(os.path.dirname(path), exist_ok=True)     # 2.2: without the folder nothing was ever logged
 		try:
 			if os.path.getsize(path) > LOG_MAX:      # 2.2: the log never grows without end
 				os.replace(path, path + ".old")
@@ -394,7 +395,8 @@ def main():
 		_log("start failed", traceback.format_exc())
 		send(b"E", ("Fasih could not start: %s" % e).encode("utf-8"))
 		return 2
-	send(b"J", json.dumps({"ready": True, "protocol": PROTOCOL, "voices": _host.voices()}).encode("utf-8"))
+	# the DLL looks for "protocol":2 written without a space
+	send(b"J", json.dumps({"ready": True, "protocol": PROTOCOL, "voices": _host.voices()}, separators=(",", ":")).encode("utf-8"))
 	threading.Thread(target=_watch, daemon=True).start()
 	for line in sys.stdin.buffer:
 		_host.last = time.time()
