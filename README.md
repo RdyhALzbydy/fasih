@@ -1,6 +1,6 @@
 # Fasih (فصيح)
 
-Fasih is a set of Arabic voices for NVDA, with a French voice as a companion, built on the RHVoice engine: non-neural speech synthesis (statistical HTS models and the WORLD vocoder) with neural diacritization (Rawi). I made it because I wanted Arabic speech that is clear, responsive and light on the computer, without a neural model generating every sound and without relying on Festival. Everything is open source: the voices, the Arabic and French language rules for RHVoice, the training scripts, the engine changes and the add-on itself are all in this repository.
+Fasih is Arabic text-to-speech for NVDA and for other Windows programs (JAWS, book readers and anything that uses Windows' voices), built on the RHVoice engine. It has compact voices (non-neural speech synthesis: statistical HTS models and the WORLD vocoder) and premium voices made of real recorded speech, in Arabic, English and French, with bilingual voices that read Arabic and English in one breath, and optional neural voices for those who want them. Arabic text is diacritized by Rawi, Barq or both together. I made it because I wanted Arabic speech that is clear, responsive and light on the computer, without a neural model generating every sound and without relying on Festival. Everything is open source: the voices, the language rules, the training scripts and the voice trainer, the engine changes and the add-on itself are all in this repository.
 
 Developer: Riad Assoum ([github.com/riadassoum](https://github.com/riadassoum)).
 

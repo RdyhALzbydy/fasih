@@ -90,8 +90,8 @@ find "$B" -name "__pycache__" -prune -exec rm -rf {} +
 VOICES=$(for v in "$D"/data/voices/*/; do if grep -q '^language=Arabic' "$v/voice.info"; then basename "$v"; fi; done | paste -sd, - | sed 's/,/, /g')
 cat > "$B/manifest.ini" <<EOF
 name = fasih
-summary = "Fasih (فصيح): Arabic RHVoice voices"
-description = """Fasih (فصيح): Arabic voices for the RHVoice engine ($VOICES), plus Elise, the first French RHVoice voice, as a secondary voice; more Arabic voices can be downloaded from Tools > Fasih > Download voices: compact voices, and premium concatenative voices made of real recorded speech. Compact voices use non-neural synthesis (HTS models, WORLD vocoder); diacritization is neural (Rawi), or Barq, PlanetBlindTech's much faster diacritizer."""
+summary = "Fasih (فصيح): Arabic text-to-speech"
+description = """Fasih (فصيح): Arabic text-to-speech for NVDA and other Windows programs, built on the RHVoice engine. It comes with $VOICES, Elise (French) and BDL (English); more voices download from Tools > Fasih > Download voices: compact and premium Arabic voices (premium ones are real recorded speech), bilingual Arabic-English voices, English and French voices, and optional neural voices. Diacritization by Rawi, Barq (PlanetBlindTech) or both, a voice trainer, text-to-audio conversion, and German, Norwegian and Turkish reading rules for community voices."""
 author = "Riad Assoum"
 url = https://github.com/riadassoum/Fasih
 version = $VER
