@@ -5,7 +5,8 @@
  * Nothing neural ships with Fasih: onnxruntime, the acoustic model and the vocoder are all downloaded by the user
  * (Fasih menu > Neural voices), and this program only runs what it is given.
  *
- * usage: neural_host <onnxruntime library> <acoustic model.onnx> <vocoder.onnx> <hop> [threads]
+ * usage: neural_host <onnxruntime library> <acoustic model.onnx> <vocoder.onnx> <hop> [threads
+ *        [espeak library, its folder (holding espeak-ng-data), voice]]
  *
  * Any acoustic model that takes token_ids (int64 [1, N]) and gives a mel spectrogram [1, 80, frames] works; the
  * inputs it also has among pace, speaker, pitch_mul and pitch_add are filled in. Any vocoder that takes that mel
@@ -126,6 +127,36 @@ static int pending(void) {
 #endif
 }
 static int stop_seen;
+
+/* English and other languages (2.2): their text is turned into IPA by eSpeak NG (downloaded with them), here, outside
+ * NVDA. 'P' uint32 n, utf-8 text -> uint32 m, utf-8 IPA (0xFFFFFFFF when there is no eSpeak). */
+static char *(*esp_to_ph)(const void **, int, int);
+static int phonemes(void) {
+    uint32_t n;
+    if (!rd(&n, 4) || n > 1000000) return -1;
+    char *t = malloc(n + 1);
+    if (!t || (n && !rd(t, n))) return -1;
+    t[n] = 0;
+    if (!esp_to_ph) { free(t); wr_u32(0xFFFFFFFFu); fflush(out_f); return 1; }
+    size_t cap = 4 * n + 64, len = 0;
+    char *o = malloc(cap);
+    const void *p = t;
+    while (p && *(const char *)p) {
+        const char *r = esp_to_ph(&p, 1 /* utf-8 */, 0x02 /* IPA */);
+        if (!r) continue;
+        size_t l = strlen(r);
+        if (len + l + 2 > cap) { cap = (len + l) * 2 + 64; o = realloc(o, cap); }
+        if (len) o[len++] = ' ';
+        memcpy(o + len, r, l);
+        len += l;
+    }
+    wr_u32((uint32_t)len);
+    fwrite(o, 1, len, out_f);
+    fflush(out_f);
+    free(o);
+    free(t);
+    return 1;
+}
 
 /* WSOLA time-scale modification (2.2): speeds speech up beyond what the model's own pace does well, without changing
  * its pitch. 30 ms Hann frames at 50% overlap; each frame is taken within +-8 ms of its nominal place where it best
@@ -375,7 +406,7 @@ static int speak(void) {
         else if (!strcmp(nm, "speaker")) ins[k] = scalar(am.ty[i], spk, &bufs[k]);
         else if (!strcmp(nm, "pitch_mul")) ins[k] = scalar(am.ty[i], pm, &bufs[k]);
         else if (!strcmp(nm, "pitch_add")) ins[k] = scalar(am.ty[i], pa, &bufs[k]);
-        else continue;
+        else ins[k] = scalar(am.ty[i], 0, &bufs[k]);     /* any other one-value input (emotion...): 0 */
         names[k++] = nm;
     }
     OrtValue *out = NULL;
@@ -491,6 +522,40 @@ int main(int argc, char **argv) {
         fflush(out_f);
         return 1;
     }
+    if (argc > 7) {
+        /* eSpeak NG: its data path is given relative to its own folder, which becomes the current one, so a user
+         * name in any script works (eSpeak takes a narrow path) */
+        int (*esp_init)(int, int, const char *, int) = NULL;
+        int (*esp_voice)(const char *) = NULL;
+#ifdef _WIN32
+        SetCurrentDirectoryW(argv[7]);
+        HMODULE el = LoadLibraryExW(argv[6], NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (el) {
+            esp_init = (int (*)(int, int, const char *, int))GetProcAddress(el, "espeak_Initialize");
+            esp_voice = (int (*)(const char *))GetProcAddress(el, "espeak_SetVoiceByName");
+            esp_to_ph = (char *(*)(const void **, int, int))GetProcAddress(el, "espeak_TextToPhonemes");
+        }
+        char vname[64] = "en-us";
+        if (argc > 8) WideCharToMultiByte(CP_UTF8, 0, argv[8], -1, vname, sizeof vname, NULL, NULL);
+#else
+        if (chdir(argv[7]) != 0) fprintf(stderr, "neural_host: no folder %s\n", argv[7]);
+        void *el = dlopen(argv[6], RTLD_NOW | RTLD_LOCAL);
+        if (el) {
+            esp_init = (int (*)(int, int, const char *, int))dlsym(el, "espeak_Initialize");
+            esp_voice = (int (*)(const char *))dlsym(el, "espeak_SetVoiceByName");
+            esp_to_ph = (char *(*)(const void **, int, int))dlsym(el, "espeak_TextToPhonemes");
+        }
+        const char *vname = argc > 8 ? argv[8] : "en-us";
+#endif
+        if (!esp_init || !esp_voice || !esp_to_ph || esp_init(2 /* synchronous */, 0, "espeak-ng-data", 0) <= 0
+            || esp_voice(vname) != 0) {
+            fprintf(stderr, "neural_host: eSpeak NG could not be loaded\n");
+            esp_to_ph = NULL;
+            wr_u32(0xFFFFFFFFu);
+            fflush(out_f);
+            return 1;
+        }
+    }
     {
         /* the block sizes speech uses (context included) run once now, so the first sentence does not pay for
          * onnxruntime preparing each new size */
@@ -523,6 +588,7 @@ int main(int argc, char **argv) {
         int c = fgetc(in_f);
         if (c == EOF || c == 'Q') break;
         if (c == 'C') continue;                  /* a stop that came after the reply ended */
+        if (c == 'P') { if (phonemes() < 0) break; continue; }
         if (c != 'S') break;
         stop_seen = 0;
         if (speak() < 0) break;

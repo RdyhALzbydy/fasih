@@ -25,8 +25,10 @@ import importlib.util
 
 PREFIX = "neural:"
 DEFAULT_GAIN_DB = -7.0         # a model without measured gains
+# measured: the English models (LJ Speech) at pace 1 take 1.14x as long as Fasih's English voice (Bdl)
+KNOWN_PACE = {"en-mixer128": 1.14, "en-mixer80": 1.15, "en-mixer384": 1.15}
 # measured gains of the catalogue's models, for a folder installed before its manifest carried them
-KNOWN_GAINS = {"mixer128": [-11.7, -6.7, -6.5, -8.2], "mixer80": [-11.7, -6.9, -6.3, -8.0], "fastpitch": [-11.8, -7.1, -6.7, -7.7]}
+KNOWN_GAINS = {"en-mixer128": [-1.1], "en-mixer80": [-0.6], "en-mixer384": [-0.1], "mixer128": [-11.7, -6.7, -6.5, -8.2], "mixer80": [-11.7, -6.9, -6.3, -8.0], "fastpitch": [-11.8, -7.1, -6.7, -7.7]}
 MANIFEST = "neural.json"
 
 
@@ -74,12 +76,20 @@ def runtime_library(base, m=None):
     return os.path.join(base, rt.get("library", "onnxruntime.dll" if os.name == "nt" else "libonnxruntime.so"))
 
 
+def espeak_ready(base, m=None):
+    """eSpeak NG, which turns English (and any other non-Arabic) text into IPA for those models, is downloaded."""
+    m = m or read_manifest(base)
+    return _present(base, m.get("espeak") or {})
+
+
 def ready(base):
-    """(manifest, installed models, installed vocoders), or None when neural voices cannot be offered yet."""
+    """(manifest, installed models, installed vocoders), or None when neural voices cannot be offered yet. A model of
+    a language other than Arabic counts only once eSpeak NG is there too."""
     m = read_manifest(base)
     if not runtime_library(base, m) or not os.path.isdir(os.path.join(base, "text")):
         return None
-    models = {k: v for k, v in m["models"].items() if _present(base, v)}
+    esp = espeak_ready(base, m)
+    models = {k: v for k, v in m["models"].items() if _present(base, v) and (v.get("lang", "ar") == "ar" or esp)}
     vocoders = {k: v for k, v in m["vocoders"].items() if _present(base, v)}
     if not models or not vocoders:
         return None
@@ -87,7 +97,8 @@ def ready(base):
 
 
 def voices(base):
-    """[(id, label)]: one voice per speaker of each installed model, e.g. ("neural:mixer128:0", "Mixer 1, neural")."""
+    """[(id, label, language)]: one voice per speaker of each installed model, e.g. ("neural:mixer128:0", "Mixer 1",
+    "ar"). Arabic ones are main voices; the others (English) serve as secondary voices."""
     r = ready(base)
     if not r:
         return []
@@ -96,7 +107,7 @@ def voices(base):
     for key, e in sorted(models.items(), key=lambda kv: kv[1].get("order", 50)):
         names = e.get("speakers") or ["%d" % (i + 1) for i in range(int(e.get("speaker_count", 1)))]
         for i, n in enumerate(names):
-            out.append(("%s%s:%d" % (PREFIX, key, i), "%s %s" % (e.get("short", key), n)))
+            out.append(("%s%s:%d" % (PREFIX, key, i), "%s %s" % (e.get("short", key), n), e.get("lang", "ar")))
     return out
 
 
@@ -155,7 +166,67 @@ def token_ids(base, text):
         tokens = fe.arabic_to_tokens(t)
     except Exception:
         return []
+    tokens = _long_after_ka_wa(t, tokens)
+    tokens = _long_final_naa(tokens)
     return [fe.phon_to_id[p] for p in tokens if p in fe.phon_to_id]
+
+
+def _long_final_naa(tokens):
+    """-nā at the end of a word inside a sentence (لَنَا، إِنَّنَا، يُحَدِّثُنَا، وَطَنَنَا، أَخْبَرَنَا) came out so short
+    that it sounded like -an or was lost (ASR heard وطنى، إن، يحدث، أخبرًا); its long vowel is given twice, which
+    brought them all back for the speakers tested. At a pause it is left alone."""
+    out = []
+    for k, tk in enumerate(tokens):
+        out.append(tk)
+        if tk == "aa" and k > 0 and tokens[k - 1] == "n" and k + 1 < len(tokens) and tokens[k + 1] == "_+_" \
+                and k + 2 < len(tokens) and tokens[k + 2] != "_eos_":
+            out.append("aa")
+    return out
+
+
+def _long_after_ka_wa(text, tokens):
+    """The phonetiser takes a word that starts with ka- or wa- and an alif for ka-/wa- + the article's silent alif, and
+    so reads كَانَ, كَاتِبٌ, وَاحِدٌ with a short a (kana, katib, wahid). Where the alif is a real long vowel (the
+    letter after it has a vowel of its own, not a sukun), the word's first vowel is made long again."""
+    import re
+    words = [w for w in text.split(" ") if w and not re.fullmatch("[.,!?]+", w)]
+    groups, cur = [], []
+    for tk in tokens:
+        if tk == "_+_":
+            groups.append(cur)
+            cur = []
+        else:
+            cur.append(tk)
+    if cur:
+        groups.append(cur)
+    groups = [g for g in groups if [x for x in g if x not in (".", ",", "?", "!", "_eos_")]]
+    if len(groups) != len(words):
+        return tokens                       # not aligned: leave it as the front end made it
+    fix = set()
+    for k, w in enumerate(words):
+        if re.match("^[كو]َ?ا[ء-ي](?![ْ])[ً-ّ]", w):
+            g = groups[k]
+            if len(g) > 1 and g[1] == "a":
+                fix.add(k)
+    if not fix:
+        return tokens
+    out, k, first = [], 0, True
+    for tk in tokens:
+        if tk == "_+_":
+            out.append(tk)
+            if any(x not in (".", ",", "?", "!", "_eos_") for x in seg):
+                k += 1
+            first = True
+            seg = []
+            continue
+        if first:
+            seg = []
+            first = False
+        seg.append(tk)
+        if k in fix and len(seg) == 2 and tk == "a":
+            tk = "aa"
+        out.append(tk)
+    return out
 
 
 _P = "[.,!?،؛؟;:]"
@@ -185,19 +256,101 @@ def _allah(word, first):
     return ("أَ" if first else "ٱ") + "للَّاه" + end
 
 
+_HARAKAT = "ًٌٍَُِّْٰ"
+# Words whose written form hides a long vowel (or shows a letter that is not said); the neural voices' text reader
+# reads them as written. Key: the bare letters (alif wasla as alif); value: the word as it is said, with its
+# case ending; at a pause the ending is dropped. Prefixes (wa-, fa-, bi-, ka-, li-) are kept.
+_SAID = {
+    "هذا": "هَاذَا",                                  # هذا
+    "هذ": "هَاذَ",                                              # هذ (هذا before al-)
+    "هذه": "هَاذِهِ",                            # هذه
+    "هذان": "هَاذَانِ",                # هذان
+    "هذين": "هَاذَيْنِ",          # هذين
+    "هؤلاء": "هَاؤُلَاءِ",  # هؤلاء
+    "ذلك": "ذَالِكَ",                            # ذلك
+    "ذلكم": "ذَالِكُمْ",          # ذلكم
+    "ذلكما": "ذَالِكُمَا",  # ذلكما
+    "أولئك": "أُلَائِكَ",    # أولئك
+    "أولو": "أُلُو",                                  # أولو
+    "أولي": "أُلِي",                                  # أولي
+    "الرحمن": "الرَّحْمَانِ",  # الرحمن
+    "رحمن": "رَحْمَانُ",          # رحمن
+    "إله": "إِلَاهٌ",                            # إله
+    "الإله": "الْإِلَاهُ",  # الإله
+    "اللهم": "اللَّاهُمَّ",  # اللهم
+    "طه": "طَاهَا",                                        # طه
+    "داود": "دَاوُودُ",                # داود
+    "عمرو": "عَمْرٌ",                            # عمرو
+    "مائة": "مِئَةٌ",                            # مائة
+}
+_PREFIX = "وفبكل"
+
+
+def _bare(w):
+    import re
+    return re.sub("[" + _HARAKAT + "]", "", w).replace("ٱ", "ا")
+
+
+def _ending_dropped(w):
+    """The word at a pause: its last short vowel or nunation goes (ta marbuta then reads as -a)."""
+    import re
+    return re.sub("[ً-ِ]+$", "", w)
+
+
+def _said(w, pause):
+    """A word from _SAID, with up to two one-letter prefixes, as it is said; else the word unchanged."""
+    import re
+    bare = _bare(w)
+    hit = _SAID.get(bare)
+    pre = ""
+    # up to two prefixes (wa-, fa-, bi-, ka-, li-: wa-li-dhalika), each with its own vowel as written, else its usual one
+    k = 0
+    for n_pre in (1, 2):
+        if hit is not None or len(bare) <= n_pre + 1 or bare[n_pre - 1] not in _PREFIX:
+            break
+        k += 1
+        while k < len(w) and w[k] in _HARAKAT:
+            k += 1
+        hit = _SAID.get(bare[n_pre:])
+        if hit is not None:
+            pre = ""
+            for ch, rest in re.findall("([^" + _HARAKAT + "])([" + _HARAKAT + "]*)", w[:k]):
+                pre += ch + (rest or ("ِ" if ch in "بل" else "َ"))
+    if hit is None:
+        # لكن and its forms (لكنّ، لكنه، ولكن...): a long a after the lam
+        import re
+        m = re.match("^([وف][" + _HARAKAT + "]*)?(ل)[" + _HARAKAT + "]*(ك.*)$", w)
+        if m and _bare(m.group(3)).startswith("كن"):
+            return (m.group(1) or "") + "لَا" + m.group(3)
+        return w
+    out = pre + hit
+    if pause and not hit.endswith("ا"):
+        out = _ending_dropped(out)
+    return out
+
+
 def fix_text(text):
-    """Fasih's diacritized text -> what the neural front end reads correctly (2.2):
+    """Fasih's diacritized text -> what the neural front end reads correctly (2.2); only neural voices use this:
     - the name of God with a prefix (bi-, wa-, fa-, ta-, li-) keeps its prefix and its long a;
     - hamzat al-wasl at the start of speech, or after a pause, is said (أَل / إِ); elsewhere it is silent as written;
     - the silent alif after waw al-jama'a (ذَهَبُوا) and after fathatan (كِتَابًا) is not read;
-    - -an on alif maqsura (مُسْتَشْفًى) is read as a pause would (mustashfā)."""
+    - -an on alif maqsura (مُسْتَشْفًى) is -an inside a sentence and -ā at a pause;
+    - the dagger alif (ٱلرَّحْمَٰنُ) is a long a;
+    - words whose spelling hides a long vowel or shows a silent letter (هذا، ذلك، لكن، أولئك، هؤلاء، الرحمن، إله،
+      طه، داود، عمرو، مائة...) are read as they are said."""
     import re
+    text = re.sub("([\u064b-\u0650])\u0651", "\u0651\\1", text)     # shadda first, as the front end expects
     t = re.sub("ُوْ?ا(?=$|\\s|" + _P + ")", "ُو", text)
-    t = t.replace("ًا", "ً").replace("اً", "ً")
-    t = re.sub("ًى(?=$|\\s|" + _P + ")", "َى", t)
+    t = re.sub("(?:\u064b\u0627|\u0627\u064b)(?=$|" + _P + ")", "\u064e\u0627", t)    # -an at a pause: -ā
+    t = t.replace("ًا", "ً").replace("اً", "ً")                       # inside: -an
+    t = re.sub("(?:ًى|ىً)(?=$|" + _P + ")", "َى", t)       # at a pause: -ā
+    t = re.sub("(?:ًى|ىً)", "ً", t)                              # inside: -an
+    t = re.sub("َ?ٰ", "َا", t)                                         # dagger alif
+    toks = re.split("(\\s+)", t)
+    words = [k for k, tok in enumerate(toks) if tok.strip()]
     out = []
     first = True
-    for tok in re.split("(\\s+)", t):
+    for k, tok in enumerate(toks):
         if not tok.strip():
             out.append(tok)
             continue
@@ -205,7 +358,9 @@ def fix_text(text):
         a, w, z = m.group(1), m.group(2), m.group(3)
         if a:
             first = True
+        pause = bool(z) or k == words[-1]
         w = _allah(w, first)
+        w = _said(w, pause)
         if first and w[:1] in ("ٱ", "ا") and len(w) > 2:
             if w[1] == "ل":
                 w = "أَ" + w[1:]            # ٱلْ at the start of speech: أَلْ
@@ -230,7 +385,8 @@ class Host:
         threads = max(1, min(4, (os.cpu_count() or 2) - 1))
         p = subprocess.Popen(
             [self.exe, runtime_library(self.base), os.path.join(self.base, self.model["files"][0]),
-             os.path.join(self.base, self.vocoder["files"][0]), str(int(self.vocoder.get("hop", 256))), str(threads)],
+             os.path.join(self.base, self.vocoder["files"][0]), str(int(self.vocoder.get("hop", 256))), str(threads)]
+            + self._espeak_args(),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags, bufsize=0)
         head = _read(p.stdout, 4)
         if struct.unpack("<I", head)[0] != 1:
@@ -238,9 +394,34 @@ class Host:
             raise RuntimeError("the neural voice could not be loaded")
         self.proc = p
 
+    def _espeak_args(self):
+        if self.model.get("lang", "ar") == "ar":
+            return []
+        e = read_manifest(self.base).get("espeak") or {}
+        return [os.path.join(self.base, e.get("library", "espeak/espeak-ng.dll")),
+                os.path.join(self.base, e.get("folder", "espeak")), self.model.get("espeak_voice", "en-us")]
+
     def ensure(self):
         if self.proc is None or self.proc.poll() is not None:
             self._start()
+
+    def phonemes(self, text):
+        """IPA for a piece of text, from eSpeak NG in neural_host."""
+        data = text.encode("utf-8")
+        with self.lock:
+            self.ensure()
+            p = self.proc
+            try:
+                p.stdin.write(b"P" + struct.pack("<I", len(data)) + data)
+                p.stdin.flush()
+                (n,) = struct.unpack("<I", _read(p.stdout, 4))
+                if n == 0xFFFFFFFF:
+                    return ""
+                return _read(p.stdout, n).decode("utf-8", "replace") if n else ""
+            except (OSError, EOFError, struct.error):
+                _stop(p)
+                self.proc = None
+                raise
 
     def speak(self, ids, speaker=0, pace=1.0, pitch_mul=1.0, pitch_add=0.0, denoise=0.025, gain=1.0, cancel=None, tempo=1.0):
         """Yields 16-bit mono PCM blocks at self.rate; a set cancel event ends it at the next block."""
@@ -339,8 +520,10 @@ class Engine:
         key = (model, vk)
         h = self.hosts.get(key)
         if h is None:
+            lang = models[model].get("lang", "ar")
             for other in list(self.hosts):
-                self.hosts.pop(other).close()            # one model in memory at a time
+                if self.hosts[other].model.get("lang", "ar") == lang:
+                    self.hosts.pop(other).close()    # one model per language in memory (Arabic + its English)
             exe = host_exe(self.module_dir)
             if not exe:
                 raise RuntimeError("neural_host is missing")
@@ -368,14 +551,51 @@ class Engine:
     def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None, vocoder=None):
         h = self.host(voice, vocoder)
         _model, spk = parse(voice)
-        ids = token_ids(self.base, text)
+        entry = self.host_entry(voice)
+        if entry.get("lang", "ar") == "ar":
+            ids = token_ids(self.base, text)
+        else:
+            ids = self.ipa_ids(h, entry, text)
         pace, tempo, pm, gain = self.params(rate, pitch, volume, boost)
+        # a model's own speed at pace 1 against Fasih's voices of its language (measured: the English one is slower
+        # than Fasih's English voice)
+        pace *= float(entry.get("pace_scale", KNOWN_PACE.get(parse(voice)[0], 1.0)))
+        if pace > self.MAX_PACE:
+            tempo *= pace / self.MAX_PACE
+            pace = self.MAX_PACE
         # 2.2: as loud as Fasih's other voices (about -19.5 LUFS after the output filter): these models come out 6 to
         # 10 dB louder, by speaker, so each catalogue entry carries its speakers' measured gains
         gains = self.host_entry(voice).get("gain_db") or KNOWN_GAINS.get(parse(voice)[0], [])
         gain *= 10.0 ** ((gains[spk] if spk < len(gains) else DEFAULT_GAIN_DB) / 20.0)
         for block in h.speak(ids, spk, pace, pm, 0.0, 0.025, gain, cancel, tempo):
             yield block
+
+    _maps = {}
+
+    def ipa_ids(self, h, entry, text):
+        """Non-Arabic text -> IPA from eSpeak NG, clause by clause so its punctuation (which eSpeak drops) is kept for the
+        model's pauses and tunes -> the model's symbol ids (its config's phoneme_id_map)."""
+        import re
+        path = os.path.join(self.base, entry.get("symbols", ""))
+        idmap = self._maps.get(path)
+        if idmap is None:
+            with open(path, encoding="utf-8") as f:
+                idmap = self._maps[path] = json.load(f).get("phoneme_id_map", {})
+        out = []
+        for part in re.split(r"([.,!?;:]+)", text):
+            if not part.strip():
+                continue
+            if re.fullmatch(r"[.,!?;:]+", part):
+                if out:
+                    out[-1] += part[0]
+                continue
+            ph = h.phonemes(part.strip())
+            if ph:
+                out.append(ph)
+        s = " ".join(out).strip()
+        if s and s[-1] not in ".!?":
+            s += "."                              # a clean ending, as for Arabic
+        return [idmap[c] for c in s if c in idmap]
 
     def host_entry(self, voice):
         r = ready(self.base)

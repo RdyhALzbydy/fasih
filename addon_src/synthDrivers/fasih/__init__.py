@@ -1506,7 +1506,7 @@ class SynthDriver(SynthDriver):
         return lst
 
     def _is_neural(self, voice):
-        return bool(voice) and voice.startswith("neural:") and any(v == voice for v, _l in self._neural_voices())
+        return bool(voice) and voice.startswith("neural:") and any(v[0] == voice for v in self._neural_voices())
 
     def _neural_say(self, voice, items, final, rate, pitch, volume, boost):
         """2.2: a neural voice's segment: its Arabic text through neural_host (only voices whose id starts with
@@ -1826,6 +1826,13 @@ class SynthDriver(SynthDriver):
                 tagged = explicit[0] is not None and v == explicit[0]
                 bi = bilingual and not tagged          # an explicit tag wins over the bilingual voice's own English
                 fr = bool(v) and not bi and self.__voice_languages.get(v, "").lower().startswith("fr")
+                if v and not bi and self._is_neural(v):
+                    # 2.2: an English neural secondary voice: eSpeak NG reads the text (numbers, abbreviations) as
+                    # written; a spelled letter is given its English name
+                    if char_mode and chunk.strip():
+                        chunk = " ".join(_EN_LETTERS.get(c.lower(), c) for c in chunk if not c.isspace())
+                    emit(v, chunk)
+                    return
                 if char_mode:
                     # 2.1: the French language has no letter names (it said « caractère soixante-cinq »):
                     # the letter is named here and read as a word
@@ -1971,7 +1978,9 @@ class SynthDriver(SynthDriver):
     def _get_availableVoices(self):
         ar = self._arabic_voices() or self.__profiles
         out = OrderedDict((p, VoiceInfo(p, self._voice_label(p), self.__voice_languages[p])) for p in ar)
-        for v, label in self._neural_voices():
+        for v, label, lang in self._neural_voices():
+            if lang != "ar":
+                continue                     # English neural voices are secondary voices
             # 2.2: downloaded neural voices, tagged like compact and premium ones
             out[v] = VoiceInfo(v, "%s, %s" % (label, _("neural")), "ar")
         return out
@@ -2005,6 +2014,9 @@ class SynthDriver(SynthDriver):
         if not code or code == "ar":
             return None
         sec = self._secondary_profile()
+        for v, _l, lang_n in self._neural_secondaries():
+            if v == sec and lang_n.lower()[:2] == code:
+                return v                          # the chosen neural secondary voice, for its language
         others = [p for p in self.__profiles if p not in self._arabic_voices()]
         others.sort(key=lambda p: p != sec)       # the chosen secondary voice first, when it fits
         if "_" in full:
@@ -2016,9 +2028,15 @@ class SynthDriver(SynthDriver):
                 return p
         return None
 
+    def _neural_secondaries(self):
+        """2.2: downloaded neural voices of other languages (English), offered as secondary voices."""
+        return [(v, label, lang) for v, label, lang in self._neural_voices() if lang != "ar"]
+
     def _secondary_profile(self):
         sv = getattr(self, "_secondary", "auto")
         if sv in self.__profiles and sv not in self._arabic_voices():
+            return sv
+        if sv.startswith("neural:") and any(v == sv for v, _l, _g in self._neural_secondaries()):
             return sv
         # automatic (or a saved voice that is no longer installed): a voice in NVDA's own language
         # (French NVDA -> a French voice), then an English voice, then the first non-Arabic voice found
@@ -2042,6 +2060,8 @@ class SynthDriver(SynthDriver):
         for p in self.__profiles:
             if p not in self._arabic_voices():
                 out[p] = StringParameterInfo(p, "%s (%s)" % (p, self.__voice_languages[p]))
+        for v, label, lang in self._neural_secondaries():
+            out[v] = StringParameterInfo(v, "%s, %s (%s)" % (label, _("neural"), lang))
         return out
 
     def _get_secondaryVoice(self):

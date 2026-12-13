@@ -47,15 +47,26 @@ check("Rate boost at 100: the model at most 1.5x, the rest by WSOLA: %s" % (p,),
 
 for src, want in (("بِٱللَّهِ", "بِللَّاهِ"), ("وَٱللَّهِ", "وَللَّاهِ"), ("لِلَّهِ", "لِلَّاهِ"), ("ٱللَّهُ أَكْبَرُ", "أَللَّاهُ أَكْبَرُ"),
                   ("سُبْحَانَ ٱللَّهِ", "سُبْحَانَ اللَّاهِ"), ("ذَهَبُوا.", "ذَهَبُو."), ("اذْهَبْ", "إِذْهَبْ"),
-                  ("قَالَ، ٱلْوَلَدُ", "قَالَ، أَلْوَلَدُ"), ("مُسْتَشْفًى", "مُسْتَشْفَى"), ("اللهو", "أَللهو")):
+                  ("قَالَ، ٱلْوَلَدُ", "قَالَ، أَلْوَلَدُ"), ("مُسْتَشْفًى", "مُسْتَشْفَى"), ("اللهو", "أَللهو"),
+                  ("رَأَيْتُ مُسْتَشْفًى كَبِيرًا", "رَأَيْتُ مُسْتَشْفً كَبِيرَا"), ("وَٱلرَّحْمَٰنُ", "وَالرَّحْمَانُ"),
+                  ("قَالَ هَذَا ٱلرَّجُلُ", "قَالَ هَاذَا الرَّجُلُ"), ("وَلِذَلِكَ نَجَحْنَا", "وَلِذَالِكَ نَجَحْنَا"),
+                  ("وَلَكِنَّهُ", "وَلَاكِنَّهُ"), ("جَاءَ عَمْرٌو", "جَاءَ عَمْر"), ("عَمْرٌو جَاءَ", "عَمْرٌ جَاءَ"), ("أُولَئِكَ هُمْ", "أُلَائِكَ هُمْ"),
+                  ("ذَهَبْنَا إِلَى ٱلسُّوقِ", "ذَهَبْنَا إِلَى السُّوقِ")):
     got = neural.fix_text(src)
     nfc = lambda x: __import__("unicodedata").normalize("NFC", x)
     check("front end fix: %s -> %s" % (src, want), nfc(got) == nfc(want), got)
+t = neural._long_final_naa("l a n aa _+_ m u E a l _dbl_ i m _+_ < i n _dbl_ a n aa . _+_ _eos_".split())
+check("-nā inside a sentence is lengthened, at a pause it is not: %s" % " ".join(t),
+      " ".join(t) == "l a n aa aa _+_ m u E a l _dbl_ i m _+_ < i n _dbl_ a n aa . _+_ _eos_")
 nb = os.environ.get("FASIH_TEST_NEURAL")
 if nb:
     ids = neural.token_ids(nb, "مَرحَبًا بِكُم")
     check("token ids for diacritized Arabic (%d)" % len(ids), len(ids) > 8)
     check("text with no Arabic gives no ids", neural.token_ids(nb, "Hello 123") == [])
+    fe = neural.front_end(nb)
+    sym = lambda t: " ".join(fe.symbols[i] for i in neural.token_ids(nb, t))
+    check("كَانَ and وَاحِدٌ keep their long a; وَٱسْتَمَعَ does not get one: " + sym("كَانَ وَاحِدٌ وَاسْتَمَعَ"),
+          sym("كَانَ وَاحِدٌ وَاسْتَمَعَ").startswith("k aa n a _+_ w aa H i d u n _+_ w a s t"))
 
 rl, ad = os.environ.get("FASIH_TEST_RHVOICE_LIB"), os.environ.get("FASIH_TEST_ADDON")
 if nb and rl and ad and os.environ.get("FASIH_NEURAL_HOST"):
@@ -87,6 +98,9 @@ if nb and rl and ad and os.environ.get("FASIH_NEURAL_HOST"):
     vs = s._get_availableVoices()
     nv = [v for v in vs if v.startswith("neural:")]
     check("the driver lists the neural voices: %s" % nv[:4], len(nv) >= 4)
+    en = [v for v in s._get_availableSecondaryvoices() if v.startswith("neural:")]
+    check("English neural voices are secondary voices, not main ones: %s" % en,
+          all(neural.voices(nb) and v not in vs for v in en) and (not os.path.isfile(os.path.join(nb, "models", "en-mixer128.json")) or en))
     check("each neural voice is tagged neural, and no other voice is",
           all(vs[v].displayName.endswith(", neural") for v in nv)
           and not any("neural" in vs[v].displayName for v in vs if v not in nv), [vs[v].displayName for v in vs])

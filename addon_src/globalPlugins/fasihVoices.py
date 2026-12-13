@@ -1041,6 +1041,7 @@ def _catalogue():
 # pack, so RHVoice never sees them and they survive Fasih updates. A newer model of the same kind is a new entry here.
 _HF = "https://huggingface.co/nipponjo/tts-arabic-onnx/resolve/ab2743a274e5efbca8c2863dbe303ec18ee6593b/"
 _GH_TEXT = "https://raw.githubusercontent.com/nipponjo/tts_arabic/main/tts_arabic/text/"
+_PH = "https://huggingface.co/Phoonnx/phoonnx-mixertts/resolve/1dea7b69a8429dc1b7b51d51ccbc86ee6a9473f5/"
 NEURAL_CATALOGUE = [
 	# (kind, key, label, size in MB, files: [(url, sha256, saved as, members to extract from a zip or None)], extra)
 	("runtime", "runtime", lambda: _("Neural engine: ONNX Runtime 1.32 (Microsoft) and the Arabic text reader (nipponjo)"), 17, [
@@ -1049,10 +1050,25 @@ NEURAL_CATALOGUE = [
 		 {"onnxruntime/capi/onnxruntime.dll": "onnxruntime.dll",
 		  "onnxruntime/capi/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll",
 		  "onnxruntime/LICENSE": "onnxruntime-LICENSE.txt"}),
+		# the Microsoft C++ runtime onnxruntime and eSpeak NG need, beside them, for computers that lack it
+		("https://files.pythonhosted.org/packages/c2/6e/7ba5696e9d8c1bcb01352f06e441497c308e84f75aba598400646ab31ca7/msvc_runtime-14.51.36231-cp313-cp313-win_amd64.whl",
+		 "f3c3ac4f733a774f6ae209567e533bfde6f72dc1c10977733bfe09ce01e5b624", "",
+		 {"msvc_runtime-14.51.36231.data/data/Scripts/msvcp140.dll": "msvcp140.dll",
+		  "msvc_runtime-14.51.36231.data/data/Scripts/msvcp140_1.dll": "msvcp140_1.dll",
+		  "msvc_runtime-14.51.36231.data/data/Scripts/vcruntime140.dll": "vcruntime140.dll",
+		  "msvc_runtime-14.51.36231.data/data/Scripts/vcruntime140_1.dll": "vcruntime140_1.dll"}),
 		(_GH_TEXT + "__init__.py", "d114c0f0b6040cfae056794e6adc801e01cdabf07c9459c7852ec616c36bf272", "text/__init__.py", None),
 		(_GH_TEXT + "phonetise_buckwalter.py", "f837d8303e4b76f3936b9dcdf2b354c48187a5d16b3033a14663cbb85d4b6182", "text/phonetise_buckwalter.py", None),
 		(_GH_TEXT + "symbols.py", "25c1a7d8c34844e3693be03c832184f5c922d262e5bd1faeb5b3edef9ff7648d", "text/symbols.py", None),
 	], {"library": "onnxruntime.dll"}),
+	# English (2.2): the LJ Speech MixerTTS models by nipponjo (github.com/nipponjo/mixer-tts-pytorch), from the phoonnx
+	# mirror; they read IPA, which eSpeak NG makes from the text. They serve as secondary voices of the Arabic voices.
+	("espeak", "espeak", lambda: _("English text reader: eSpeak NG (needed by the English neural voices)"), 9, [
+		("https://files.pythonhosted.org/packages/9d/ed/a3d872fbad4f3a3f3db0e8c31768ab14e77cd77306de16b8b20b1e1df7ea/espeakng_loader-0.2.4-py3-none-win_amd64.whl",
+		 "41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7", "",
+		 {"espeakng_loader/espeak-ng.dll": "espeak/espeak-ng.dll",
+		  "espeakng_loader/espeak-ng-data/": "espeak/espeak-ng-data/"}),
+	], {"library": "espeak/espeak-ng.dll", "folder": "espeak", "files_only": ["espeak/espeak-ng.dll", "espeak/espeak-ng-data/phontab"]}),
 	("models", "mixer128", lambda: _("Model: MixerTTS (4 speakers, best quality)"), 14, [
 		(_HF + "mixer128.onnx", "505bc5c944d9963dd65238563edda65126b4fc09005ff3b949a78e16fbe69097", "models/mixer128.onnx", None),
 	], {"short": "Mixer", "speaker_count": 4, "order": 1, "gain_db": [-11.7, -6.7, -6.5, -8.2]}),
@@ -1062,6 +1078,21 @@ NEURAL_CATALOGUE = [
 	("models", "fastpitch", lambda: _("Model: FastPitch (4 speakers, large)"), 187, [
 		(_HF + "fp_ms.onnx", "0b39f82763dfc4c99a468e8d51ecc73e6fc02a70ef8dc0d5ed25bf18b917a1ce", "models/fp_ms.onnx", None),
 	], {"short": "FastPitch", "speaker_count": 4, "order": 3, "gain_db": [-11.8, -7.1, -6.7, -7.7]}),
+	("models", "en-mixer128", lambda: _("English model: MixerTTS (1 speaker, secondary voice)"), 12, [
+		(_PH + "ljspeech-128/model.onnx", "5d030f321369454374b325c8383823f2139115c2b723fd02f89b0191f3aa7686", "models/en-mixer128.onnx", None),
+		(_PH + "ljspeech-128/config.json", "02d9c77ec03e63f1a15772bd753da0989120c7afda68966f436124c8d66eb365", "models/en-mixer128.json", None),
+	], {"short": "Mixer English", "speakers": ["LJ"], "order": 11, "lang": "en", "symbols": "models/en-mixer128.json",
+		"espeak_voice": "en-us", "gain_db": [-1.1], "pace_scale": 1.14}),
+	("models", "en-mixer80", lambda: _("English model: MixerTTS Lite (1 speaker, secondary voice)"), 7, [
+		(_PH + "ljspeech-80/model.onnx", "862054dc265070b5b9c01760bb6f14c317bfdeec81341a54123c6cf8ea2b98f3", "models/en-mixer80.onnx", None),
+		(_PH + "ljspeech-80/config.json", "02d9c77ec03e63f1a15772bd753da0989120c7afda68966f436124c8d66eb365", "models/en-mixer80.json", None),
+	], {"short": "Mixer English Lite", "speakers": ["LJ"], "order": 12, "lang": "en", "symbols": "models/en-mixer80.json",
+		"espeak_voice": "en-us", "gain_db": [-0.6], "pace_scale": 1.15}),
+	("models", "en-mixer384", lambda: _("English model: MixerTTS Large (1 speaker, secondary voice)"), 79, [
+		(_PH + "ljspeech-384/model.onnx", "29205fc6f8cca8f4e481b40acf992054bfb5c36d2df74042ae509fc4bc6036c7", "models/en-mixer384.onnx", None),
+		(_PH + "ljspeech-384/config.json", "02d9c77ec03e63f1a15772bd753da0989120c7afda68966f436124c8d66eb365", "models/en-mixer384.json", None),
+	], {"short": "Mixer English Large", "speakers": ["LJ"], "order": 13, "lang": "en", "symbols": "models/en-mixer384.json",
+		"espeak_voice": "en-us", "gain_db": [-0.1], "pace_scale": 1.15}),
 	("vocoders", "vocos22", lambda: _("Vocoder: Vocos, 22 kHz (needed by every neural voice; this one or the next)"), 59, [
 		(_HF + "vocos22.onnx", "c623ade03ef026870e2df1225e3865b3352af2feaa093bc7c941ad29f9aebe65", "vocoders/vocos22.onnx", None),
 	], {"rate": 22050, "hop": 256, "order": 1}),
@@ -1092,8 +1123,21 @@ def _neural_place(entry, downloaded, base):
 		src = downloaded["%s-%d" % (key, i)]
 		if members:
 			with zipfile.ZipFile(src) as z:
+				pairs = []
 				for member, name in members.items():
-					target = os.path.join(base, name)
+					if member.endswith("/"):
+						# a whole folder (eSpeak NG's data): every file under it, but of its dictionaries only English's
+						for zn in z.namelist():
+							if zn.startswith(member) and not zn.endswith("/"):
+								rel = zn[len(member):]
+								if rel.endswith("_dict") and rel != "en_dict":
+									continue
+								pairs.append((zn, name + rel))
+					else:
+						pairs.append((member, name))
+				for member, name in pairs:
+					target = os.path.join(base, *name.split("/"))
+					os.makedirs(os.path.dirname(target), exist_ok=True)
 					with z.open(member) as f_in, open(target + ".part", "wb") as f_out:
 						shutil.copyfileobj(f_in, f_out)
 					os.replace(target + ".part", target)
@@ -1105,7 +1149,7 @@ def _neural_place(entry, downloaded, base):
 			os.replace(target + ".part", target)
 			saved.append(dest)
 	e = dict(extra)
-	e["files"] = [f for f in saved if not f.endswith(".txt")]
+	e["files"] = e.pop("files_only", None) or [f for f in saved if not f.endswith(".txt")]
 	return kind, key, e
 
 
@@ -1120,7 +1164,8 @@ class NeuralVoicesDialog(wx.Dialog):
 		sizer = wx.BoxSizer(wx.VERTICAL)
 		intro = wx.StaticText(self, label=_(
 			"Neural voices are optional and are not part of Fasih. A neural voice needs three downloads: the neural engine, "
-			"a model (the voices) and a vocoder (the sound). Their Latin text is read by Fasih's English voice. They run in a "
+			"a model (the voices) and a vocoder (the sound). Their Latin text is read by Fasih's English voice, or by an English "
+			"neural voice, which needs the English text reader too and is chosen as the secondary voice. They run in a "
 			"separate program, never inside NVDA."))
 		intro.Wrap(520)
 		sizer.Add(intro, flag=wx.ALL, border=8)
@@ -1143,6 +1188,7 @@ class NeuralVoicesDialog(wx.Dialog):
 		self.Bind(wx.EVT_BUTTON, self.onRemove, self.removeButton)
 		self.Bind(wx.EVT_BUTTON, lambda e: self.Close(), close)
 		self.Bind(wx.EVT_CHOICE, self.onVocoder, self.vocoder)
+		self.Bind(wx.EVT_CHECKLISTBOX, self.onToggle, self.list)
 		self.Bind(wx.EVT_CLOSE, lambda e: self.Destroy())
 		self.SetEscapeId(wx.ID_CLOSE)
 		self.SetSizerAndFit(sizer)
@@ -1152,7 +1198,7 @@ class NeuralVoicesDialog(wx.Dialog):
 
 	def _installed(self, m, entry):
 		kind, key = entry[0], entry[1]
-		e = m["runtime"] if kind == "runtime" else m[kind].get(key)
+		e = m.get(kind) if kind in ("runtime", "espeak") else m[kind].get(key)
 		return bool(e) and all(os.path.isfile(os.path.join(self.base, f)) for f in e.get("files", []))
 
 	def refresh(self):
@@ -1169,6 +1215,11 @@ class NeuralVoicesDialog(wx.Dialog):
 		keys = [e[1] for e in self.vocoders]
 		self.vocoder.SetSelection(keys.index(want) if want in keys else 0 if keys else wx.NOT_FOUND)
 		self.vocoder.Enable(len(keys) > 1)
+
+	def onToggle(self, evt):
+		# Space on an item: its new state is said (the list does not report it)
+		i = evt.GetInt()
+		ui.message(_("checked") if self.list.IsChecked(i) else _("not checked"))
 
 	def onVocoder(self, evt):
 		i = self.vocoder.GetSelection()
@@ -1190,6 +1241,10 @@ class NeuralVoicesDialog(wx.Dialog):
 				e = next(e for e in NEURAL_CATALOGUE if e[1] == default)
 				chosen.append(e)
 				added.append(e[2]())
+		if any(e[0] == "models" and e[5].get("lang", "ar") != "ar" for e in chosen) and not have("espeak"):
+			e = next(e for e in NEURAL_CATALOGUE if e[0] == "espeak")
+			chosen.append(e)
+			added.append(e[2]())
 		if added and messageBox(_("A neural voice needs the engine, a model and a vocoder, so these will be downloaded too:\n\n{items}\n\nContinue?").format(
 				items="\n".join(added)), _("Neural voices"), wx.YES_NO | wx.ICON_QUESTION, parent=self) != wx.YES:
 			return
@@ -1218,8 +1273,8 @@ class NeuralVoicesDialog(wx.Dialog):
 			m = self.nm.read_manifest(self.base)
 			for e in chosen:
 				kind, key, entry = _neural_place(e, worker.paths, self.base)
-				if kind == "runtime":
-					m["runtime"] = entry
+				if kind in ("runtime", "espeak"):
+					m[kind] = entry
 				else:
 					m[kind][key] = entry
 			self.nm.write_manifest(self.base, m)
@@ -1250,7 +1305,7 @@ class NeuralVoicesDialog(wx.Dialog):
 			pass
 		for e in chosen:
 			kind, key = e[0], e[1]
-			entry = m["runtime"] if kind == "runtime" else m[kind].get(key, {})
+			entry = (m.get(kind) or {}) if kind in ("runtime", "espeak") else m[kind].get(key, {})
 			for f in entry.get("files", []) + (["onnxruntime_providers_shared.dll", "onnxruntime-LICENSE.txt"] if kind == "runtime" else []):
 				try:
 					os.remove(os.path.join(self.base, f))
@@ -1259,6 +1314,14 @@ class NeuralVoicesDialog(wx.Dialog):
 			if kind == "runtime":
 				m["runtime"] = {}
 				shutil.rmtree(os.path.join(self.base, "text"), ignore_errors=True)
+				for f in ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+					try:
+						os.remove(os.path.join(self.base, f))
+					except OSError:
+						pass
+			elif kind == "espeak":
+				m["espeak"] = {}
+				shutil.rmtree(os.path.join(self.base, "espeak"), ignore_errors=True)
 			else:
 				m[kind].pop(key, None)
 		self.nm.write_manifest(self.base, m)
