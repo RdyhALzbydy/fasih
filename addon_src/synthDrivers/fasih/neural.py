@@ -254,7 +254,7 @@ def _long_after_ka_wa(text, tokens):
                 fix.add(k)
     if not fix:
         return tokens
-    out, k, first = [], 0, True
+    out, k, first, seg = [], 0, True, []
     for tk in tokens:
         if tk == "_+_":
             out.append(tk)
