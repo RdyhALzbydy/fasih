@@ -19,18 +19,44 @@ sys.modules["winreg"] = types.SimpleNamespace()
 sys.modules["globalVars"] = types.SimpleNamespace(appArgs=types.SimpleNamespace(configPath="C:\\cfg"))
 sys.path.insert(0, SAPI)
 import fasih_sapi_setup as st
-cmds = st._reg_commands(True)
-check("install: only Python itself is copied, not the trainer's libraries",
-      any(c.startswith("robocopy") and "/XD Lib" in c for c in cmds) or not st.python_exe())
-check("install: folder first, a running host stopped, then only administrators may change it", cmds[0].startswith("mkdir") and cmds[1].startswith("powershell") and "/inheritance:r" in cmds[2]
-      and "S-1-5-32-545:(OI)(CI)RX" in cmds[2] and ":(OI)(CI)M" not in cmds[2])
-check("install: the DLLs are copied with administrator rights", sum(1 for c in cmds if c.startswith("copy /y")) == 2)
-check("install: both classes in both views", sum(1 for c in cmds if "InprocServer32\" /ve" in c) == 4 and any("x86.dll" in c and "/reg:32" in c for c in cmds))
-check("install: TokenEnums in both views", sum(1 for c in cmds if "TokenEnums\\Fasih" in c) == 2)
-check("remove: deletes what install added", sum(1 for c in st._reg_commands(False) if c.startswith("reg delete")) == 7)
-check("install: the host, the driver and Python copied where only administrators write", sum(1 for c in cmds if c.startswith("robocopy")) >= 2
-      and any("HKLM" in c and "/v Host" in c for c in cmds) and any("HKLM" in c and "/v Python" in c for c in cmds))
-check("remove: the host copy goes too", any(c.startswith("rmdir") and "host" in c for c in st._reg_commands(False)))
+check("Python: Fasih's own, never the trainer's", "Trainer" not in (st.python_exe() or ""))
+# the elevated part, run with a stand-in registry: every step done, and a failure reported with its step and reason
+_reg = {}
+class _Key:
+    def __init__(s, path, view): s.path, s.view = path, view
+    def __enter__(s): return s
+    def __exit__(s, *a): pass
+_fake = types.SimpleNamespace(HKEY_LOCAL_MACHINE=1, KEY_WRITE=2, KEY_ALL_ACCESS=4, KEY_READ=8, KEY_WOW64_64KEY=256,
+    KEY_WOW64_32KEY=512, REG_SZ=1, CreateKeyEx=lambda root, path, r, acc: _Key(path, acc & 768),
+    SetValueEx=lambda k, n, r, t, v: _reg.__setitem__((k.view, k.path, n), v))
+sys.modules["winreg"] = _fake
+import importlib, fasih_sapi_elevated as el
+importlib.reload(el)
+_w = tempfile.mkdtemp()
+_here = os.path.join(_w, "addon", "sapi"); os.makedirs(_here)
+for n in ("fasih_sapi_x64.dll", "fasih_sapi_x86.dll", "fasih_sapi_host.py"):
+    open(os.path.join(_here, n), "w").write(n)
+os.makedirs(os.path.join(_w, "addon", "synthDrivers", "fasih")); open(os.path.join(_w, "addon", "synthDrivers", "fasih", "__init__.py"), "w").write("x")
+os.makedirs(os.path.join(_w, "py")); open(os.path.join(_w, "py", "python.exe"), "w").write("py")
+_job = {"install": True, "here": _here, "addon": os.path.join(_w, "addon"), "shared": os.path.join(_w, "Shared"),
+        "runtime": os.path.join(_w, "Shared", "host"), "python_dir": os.path.join(_w, "py"), "stamp": "abc",
+        "clsid_voice": st.CLSID_VOICE, "clsid_list": st.CLSID_LIST, "enum_key": st.ENUM_KEY}
+def _run_job(j):
+    path = os.path.join(_w, "job.json"); json.dump(j, open(path, "w")); sys.argv = ["x", path]
+    el.step = "starting"; el.main(); return json.load(open(path + ".result"))
+_res = _run_job(_job)
+_rt = _job["runtime"]
+check("elevated install: succeeds", _res == {"ok": True})
+check("elevated install: DLLs, driver, host and Python copied", all(os.path.isfile(os.path.join(_job["shared"], n)) for n in ("fasih_sapi_x64.dll", "fasih_sapi_x86.dll"))
+      and os.path.isfile(os.path.join(_rt, "addon", "synthDrivers", "fasih", "__init__.py")) and os.path.isfile(os.path.join(_rt, "python", "python.exe"))
+      and os.path.isfile(os.path.join(_rt, "addon", "sapi", "fasih_sapi_host.py")) and open(os.path.join(_rt, "stamp.txt")).read().strip() == "abc")
+check("elevated install: both classes in both views, and TokenEnums", sum(1 for k in _reg if k[1].endswith("InprocServer32") and k[2] == "") == 4
+      and any(k[0] == 512 and v.endswith("x86.dll") for k, v in _reg.items()) and sum(1 for k in _reg if k[2] == "CLSID") == 2)
+check("elevated install: runs again over an earlier setup", _run_job(_job) == {"ok": True})
+os.remove(os.path.join(_here, "fasih_sapi_x86.dll"))
+_res = _run_job(_job)
+check("elevated install: a failure names its step and reason", not _res["ok"] and _res["step"] == "copying fasih_sapi_x86.dll" and "No such file" in _res["error"])
+shutil.rmtree(_w, ignore_errors=True)
 root = tempfile.mkdtemp()
 addon = os.path.join(root, "addons", "fasih")
 for d, info in (("synthDrivers/fasih/data/voices/Riad", "name=Riad\nlanguage=Arabic\ngender=male\n"),

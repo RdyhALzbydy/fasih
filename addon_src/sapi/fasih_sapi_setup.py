@@ -32,11 +32,16 @@ import zipfile
 
 import winreg
 
+try:
+	from logHandler import log
+except ImportError:          # outside NVDA (tests)
+	import logging
+	log = logging.getLogger("fasih")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.dirname(HERE)
 LOCAL = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Fasih")
 PYDIR = os.path.join(LOCAL, "Python")
-TRAINER_PY = os.path.join(LOCAL, "Trainer", "python", "python.exe")
 SHARED = os.path.join(os.environ.get("ProgramData") or "C:\\ProgramData", "Fasih", "SAPI")
 RUNTIME = os.path.join(SHARED, "host")          # 2.2: the administrator-owned copy the DLL starts
 KEY = r"Software\Fasih\SAPI"
@@ -115,10 +120,10 @@ def enabled():
 
 
 def python_exe():
-	for p in (os.path.join(PYDIR, "python.exe"), TRAINER_PY):
-		if os.path.isfile(p):
-			return p
-	return None
+	"""Fasih's own small Python for other programs. 2.2: never the voice trainer's, whose standard library is in a
+	folder of hundreds of megabytes; the embeddable one carries it in one zip and is copied whole."""
+	p = os.path.join(PYDIR, "python.exe")
+	return p if os.path.isfile(p) else None
 
 
 # ---------- the voices ----------
@@ -261,52 +266,6 @@ def refresh():
 
 # ---------- the part that needs administrator rights ----------
 
-def _reg_commands(install):
-	cmds = []
-	views = (("64", "fasih_sapi_x64.dll"), ("32", "fasih_sapi_x86.dll"))
-	for view, dll in views:
-		for clsid in (CLSID_VOICE, CLSID_LIST):
-			base = r"HKLM\SOFTWARE\Classes\CLSID\%s" % clsid
-			if install:
-				cmds.append('reg add "%s" /ve /d "Fasih" /f /reg:%s' % (base, view))
-				cmds.append('reg add "%s\\InprocServer32" /ve /d "%s" /f /reg:%s' % (base, os.path.join(SHARED, dll), view))
-				cmds.append('reg add "%s\\InprocServer32" /v ThreadingModel /d Both /f /reg:%s' % (base, view))
-			else:
-				cmds.append('reg delete "%s" /f /reg:%s' % (base, view))
-		if install:
-			cmds.append('reg add "HKLM\\%s" /v CLSID /d "%s" /f /reg:%s' % (ENUM_KEY, CLSID_LIST, view))
-		else:
-			cmds.append('reg delete "HKLM\\%s" /f /reg:%s' % (ENUM_KEY, view))
-	if install:
-		# 2.2: only administrators and the system may change the folder (users and programs read and run it); a folder
-		# from before 2.2, writable by every user, loses that right here. Then the DLLs: one a program has loaded cannot be
-		# overwritten but can be renamed, so the new one is used by the programs started from now on.
-		head = ['mkdir "%s"' % SHARED,
-		        # a host still running from an earlier setup (a program speaking with Fasih) would keep its files locked
-		        'powershell -NoProfile -Command "Get-Process | Where-Object { $_.Path -like \'%s\\*\' } | Stop-Process -Force"' % RUNTIME,
-		        'icacls "%s" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /T /Q /C' % SHARED]
-		for dll in ("fasih_sapi_x64.dll", "fasih_sapi_x86.dll"):
-			dst = os.path.join(SHARED, dll)
-			head.append('if exist "%s" move /y "%s" "%s.%%RANDOM%%.old"' % (dst, dst, dst))
-			head.append('copy /y "%s" "%s"' % (os.path.join(HERE, dll), dst))
-		# 2.2: the host, the driver and Python, copied where only administrators can change them, then pointed at
-		py = python_exe()
-		head.append('robocopy "%s" "%s" /MIR /R:1 /W:1' % (os.path.join(ADDON, "synthDrivers"), os.path.join(RUNTIME, "addon", "synthDrivers")))
-		head.append('robocopy "%s" "%s" fasih_sapi_host.py /R:1 /W:1' % (HERE, os.path.join(RUNTIME, "addon", "sapi")))
-		if py:
-			# Python itself only: the voice trainer's Python (used when it is there) also holds hundreds of megabytes of
-			# libraries the host never loads, and copying them made setting up take longer than Fasih waited
-			head.append('robocopy "%s" "%s" /MIR /XD Lib Scripts share include libs /R:1 /W:1' % (os.path.dirname(py), os.path.join(RUNTIME, "python")))
-		head.append('(echo %s)> "%s"' % (_stamp(), os.path.join(RUNTIME, "stamp.txt")))
-		head.append('reg add "HKLM\\SOFTWARE\\Fasih\\SAPI" /v Python /d "%s" /f /reg:64' % os.path.join(RUNTIME, "python", "python.exe"))
-		head.append('reg add "HKLM\\SOFTWARE\\Fasih\\SAPI" /v Host /d "%s" /f /reg:64' % os.path.join(RUNTIME, "addon", "sapi", "fasih_sapi_host.py"))
-		cmds = head + cmds
-	else:
-		cmds.append('rmdir /s /q "%s"' % RUNTIME)
-		cmds.append('reg delete "HKLM\\SOFTWARE\\Fasih\\SAPI" /f /reg:64')
-	return cmds
-
-
 class _SHELLEXECUTEINFO(ctypes.Structure):
 	_fields_ = [("cbSize", ctypes.c_ulong), ("fMask", ctypes.c_ulong), ("hwnd", ctypes.c_void_p), ("lpVerb", ctypes.c_wchar_p),
 		("lpFile", ctypes.c_wchar_p), ("lpParameters", ctypes.c_wchar_p), ("lpDirectory", ctypes.c_wchar_p), ("nShow", ctypes.c_int),
@@ -314,72 +273,60 @@ class _SHELLEXECUTEINFO(ctypes.Structure):
 		("dwHotKey", ctypes.c_ulong), ("hIconOrMonitor", ctypes.c_void_p), ("hProcess", ctypes.c_void_p)]
 
 
-last_error = ""     # the step of the last run_elevated that failed, for the message
-
-
-def _step_name(cmd):
-	"""A short name of a setup command, for the error message."""
-	if cmd.startswith("robocopy"):
-		return "copying " + cmd.split('"')[1].rstrip("\\").split("\\")[-1]
-	if cmd.startswith("copy"):
-		return "copying " + cmd.split('"')[1].split("\\")[-1]
-	if cmd.startswith("reg"):
-		return "registry"
-	return cmd.split()[0]
+last_error = ""     # the step and reason of the last run_elevated that failed, for the message
 
 
 def run_elevated(install):
-	"""Runs the registry and folder commands as administrator (Windows asks the user). True when they all succeeded:
-	2.2, judged by the script's exit code once it has really finished, not only by a file it leaves."""
-	work = tempfile.mkdtemp(prefix="fasih_sapi_")       # a fresh folder of this user's, not a fixed name in %TEMP%
-	script = os.path.join(work, "fasih_sapi_%s.cmd" % ("install" if install else "remove"))
-	done = script + ".ok"
-	failed = script + ".failed"
-	lines = ["@echo off", "chcp 65001 >nul"]
-	for c in _reg_commands(install):
-		if c.startswith("robocopy"):
-			lines.append(c + " >nul 2>&1")
-			lines.append('if errorlevel 8 (echo %s> "%s" & exit /b 1)' % (_step_name(c), failed))   # robocopy: 0 to 7 mean success
-			continue
-		# a folder already there, a key already gone, no host to stop, or permissions only partly tightened, is fine
-		ok_only = c.startswith(("mkdir", "if exist", "powershell", "icacls")) or not install
-		lines.append(c + " >nul 2>&1" + ("" if ok_only else ' || (echo %s> "%s" & exit /b 1)' % (_step_name(c), failed)))
-	lines.append('echo ok> "%s"' % done)
-	lines.append("exit /b 0")
-	with open(script, "w", encoding="utf-8") as f:
-		f.write("\r\n".join(lines) + "\r\n")
+	"""Does the part that needs administrator rights (Windows asks the user). True when it all succeeded; otherwise
+	last_error names the step and Windows' reason. 2.2: done by fasih_sapi_elevated.py in Fasih's own Python, step by
+	step, which reports exactly what failed (a batch file stopped by cmd.exe said nothing)."""
+	global last_error
+	last_error = ""
+	py = python_exe()
+	if not py:
+		last_error = "Python is missing"
+		return False
+	work = tempfile.mkdtemp(prefix="fasih_sapi_")
+	job = os.path.join(work, "job.json")
+	with open(job, "w", encoding="utf-8") as f:
+		json.dump({"install": bool(install), "here": HERE, "addon": ADDON, "shared": SHARED, "runtime": RUNTIME,
+		           "python_dir": os.path.dirname(py), "stamp": _stamp(), "clsid_voice": CLSID_VOICE,
+		           "clsid_list": CLSID_LIST, "enum_key": ENUM_KEY}, f)
 	info = _SHELLEXECUTEINFO()
 	info.cbSize = ctypes.sizeof(info)
 	info.fMask = 0x40        # SEE_MASK_NOCLOSEPROCESS
 	info.lpVerb = "runas"
-	info.lpFile = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "cmd.exe")
-	info.lpParameters = '/c "%s"' % script
+	info.lpFile = py
+	info.lpParameters = '-I -X utf8 "%s" "%s"' % (os.path.join(HERE, "fasih_sapi_elevated.py"), job)
+	info.lpDirectory = work
 	info.nShow = 0
-	if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
-		return False          # the user said no
-	global last_error
-	last_error = ""
-	# 2.2: up to 15 minutes (copying the driver to a slow disk, or one an antivirus scans, can take minutes)
-	finished = ctypes.windll.kernel32.WaitForSingleObject(ctypes.c_void_p(info.hProcess), 900000) == 0
-	code = ctypes.c_ulong(1)
-	if finished:
-		ctypes.windll.kernel32.GetExitCodeProcess(ctypes.c_void_p(info.hProcess), ctypes.byref(code))
-	ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(info.hProcess))
-	ok = finished and code.value == 0 and os.path.exists(done)
-	if not ok:
+	try:
+		if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
+			err = ctypes.GetLastError()
+			last_error = "" if err == 1223 else "Windows error %d" % err      # 1223: the user said no
+			return False
+		# up to 15 minutes (copying the driver to a slow disk, or one an antivirus scans, can take minutes)
+		finished = ctypes.windll.kernel32.WaitForSingleObject(ctypes.c_void_p(info.hProcess), 900000) == 0
+		ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(info.hProcess))
 		try:
-			with open(failed, encoding="utf-8", errors="replace") as f:
-				last_error = f.read().strip()
-		except OSError:
-			last_error = "" if finished else "timed out"
-	shutil.rmtree(work, ignore_errors=True)
-	return ok
+			with open(job + ".result", encoding="utf-8") as f:
+				res = json.load(f)
+		except (OSError, ValueError):
+			last_error = "timed out" if not finished else "the setup program did not start"
+			return False
+		if res.get("ok"):
+			return True
+		last_error = "%s: %s" % (res.get("step", ""), res.get("error", ""))
+		log.error("Fasih: SAPI5 setup failed at %s\n%s" % (res.get("step"), res.get("trace", "")))
+		return False
+	finally:
+		shutil.rmtree(work, ignore_errors=True)
 
 
 # ---------- Python ----------
 
 def get_python(progress, cancelled):
-	"""The embeddable Python, when neither it nor the trainer's is there."""
+	"""The embeddable Python, when it is not there yet."""
 	if python_exe():
 		return python_exe()
 	import requests
