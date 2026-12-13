@@ -56,14 +56,16 @@ for src, want in (("بِٱللَّهِ", "بِللَّاهِ"), ("وَٱللَّ
     nfc = lambda x: __import__("unicodedata").normalize("NFC", x)
     check("front end fix: %s -> %s" % (src, want), nfc(got) == nfc(want), got)
 t = neural._long_final_naa("l a n aa _+_ m u E a l _dbl_ i m _+_ < i n _dbl_ a n aa . _+_ _eos_".split())
-check("-nā inside a sentence is lengthened, at a pause it is not: %s" % " ".join(t),
-      " ".join(t) == "l a n aa aa _+_ m u E a l _dbl_ i m _+_ < i n _dbl_ a n aa . _+_ _eos_")
+check("-nā inside a sentence and a long a at a pause are lengthened: %s" % " ".join(t),
+      " ".join(t) == "l a n aa aa _+_ m u E a l _dbl_ i m _+_ < i n _dbl_ a n aa aa . _+_ _eos_")
 nb = os.environ.get("FASIH_TEST_NEURAL")
 if nb:
     ids = neural.token_ids(nb, "مَرحَبًا بِكُم")
     check("token ids for diacritized Arabic (%d)" % len(ids), len(ids) > 8)
     check("text with no Arabic gives no ids", neural.token_ids(nb, "Hello 123") == [])
     fe = neural.front_end(nb)
+    check("نَشَرَتْ is not read from the irregular-word table (it was English \"nit\")",
+          " ".join(fe.symbols[i] for i in neural.token_ids(nb, "نَشَرَتْ")).startswith("n a $ a r a t"))
     sym = lambda t: " ".join(fe.symbols[i] for i in neural.token_ids(nb, t))
     check("كَانَ and وَاحِدٌ keep their long a; وَٱسْتَمَعَ does not get one: " + sym("كَانَ وَاحِدٌ وَاسْتَمَعَ"),
           sym("كَانَ وَاحِدٌ وَاسْتَمَعَ").startswith("k aa n a _+_ w aa H i d u n _+_ w a s t"))

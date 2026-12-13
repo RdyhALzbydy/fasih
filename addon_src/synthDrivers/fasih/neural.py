@@ -139,8 +139,48 @@ def front_end(base):
         mod = importlib.util.module_from_spec(spec)
         sys.modules[name] = mod
         spec.loader.exec_module(mod)
+        _fix_fixed_words(sys.modules.get(name + ".phonetise_buckwalter"))
         _front[path] = mod
     return mod
+
+
+def _fix_fixed_words(pb):
+    """The phonetiser looks a word up in its table of irregular words (هذا، ذلك، لكن، الله...) after keeping only
+    some of its letters, so other words that thin down to a key took that key's reading: نَشَرَتْ (n-t) was read
+    as English "nit", نبت too. Here (in memory only; its file stays as downloaded) a word is looked up with all its
+    letters, so only the words the table means are read from it."""
+    if pb is None or getattr(pb, "_fasih_fixed", False):
+        return
+    import re
+
+    def isFixedWord(word, results, orthography, pronunciations):
+        last = word[-1:] if word else ""
+        if last == "a":
+            last = ["a", "A"]
+        elif last == "A":
+            last = ["aa"]
+        elif last == "u":
+            last = ["u0"]
+        elif last == "i":
+            last = ["i0"]
+        elif last in pb.unambiguousConsonantMap:
+            last = [pb.unambiguousConsonantMap[last]]
+        letters = re.sub("[aiuo~FNK`]", "", word)        # the vowel marks go; every letter stays
+        hit = pb.fixedWords.get(letters)
+        if hit is None:
+            return results
+        if isinstance(hit, list):
+            for pron in hit:
+                if pron.split(" ")[-1] in last:
+                    results += word + " " + pron + "\n"
+                    pronunciations.append(pron.split(" "))
+        else:
+            results += word + " " + hit + "\n"
+            pronunciations.append(hit.split(" "))
+        return results
+
+    pb.isFixedWord = isFixedWord
+    pb._fasih_fixed = True
 
 
 _AR_LETTER = None
@@ -174,13 +214,17 @@ def token_ids(base, text):
 def _long_final_naa(tokens):
     """-nā at the end of a word inside a sentence (لَنَا، إِنَّنَا، يُحَدِّثُنَا، وَطَنَنَا، أَخْبَرَنَا) came out so short
     that it sounded like -an or was lost (ASR heard وطنى، إن، يحدث، أخبرًا); its long vowel is given twice, which
-    brought them all back for the speakers tested. At a pause it is left alone."""
+    brought them all back for the speakers tested. A long a at a pause, which was heard as -a, is lengthened the same
+    way."""
     out = []
     for k, tk in enumerate(tokens):
         out.append(tk)
-        if tk == "aa" and k > 0 and tokens[k - 1] == "n" and k + 1 < len(tokens) and tokens[k + 1] == "_+_" \
+        nxt = tokens[k + 1] if k + 1 < len(tokens) else ""
+        if tk == "aa" and k > 0 and tokens[k - 1] == "n" and nxt == "_+_" \
                 and k + 2 < len(tokens) and tokens[k + 2] != "_eos_":
             out.append("aa")
+        elif tk == "aa" and nxt in (".", ",", "?", "!"):
+            out.append("aa")     # a long a at a pause (مَرِيضَا، كَثِيرَا، غَدَا) was heard as -a (مريضة)
     return out
 
 
@@ -364,8 +408,13 @@ def fix_text(text):
         if first and w[:1] in ("ٱ", "ا") and len(w) > 2:
             if w[1] == "ل":
                 w = "أَ" + w[1:]            # ٱلْ at the start of speech: أَلْ
-            elif w[2] == "ْ":
-                w = "إِ" + w[1:]            # ٱذْهَبُوا at the start of speech: إِذْهَبُوا
+            elif w[2] in ("ْ", "ّ"):
+                w = "إِ" + w[1:]            # ٱذْهَبُوا، ٱتَّصَلْتُ at the start of speech: إِذْهَبُوا، إِتَّصَلْتُ
+        if pause and len(w) > 2 and w.endswith("ة"):
+            w = w[:-1] + "ه"                     # ta marbuta at a pause: -ah (البيئة was heard البيئ)
+        elif not pause and len(w) > 2 and w[-1] == "ه" and _bare(w)[-2:] != "له":
+            # a final ha with no vowel inside a sentence (سَأَلْتُه): its vowel is said (سَأَلْتُهُ was heard سألتها)
+            w += "ِ" if w[-2] in ("ِ", "ي") else "ُ"
         out.append(a + w.replace("ٱ", "ا") + z)
         first = bool(z)
     return "".join(out)
