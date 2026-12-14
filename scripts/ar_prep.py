@@ -84,9 +84,10 @@ def light_case(text: str) -> str:
                 and not re.search("[\u0643\u062A][\u064F\u0650]$", w)):
             if re.search("[\u064C\u064D]$", w):
                 w = w[:-1]                                   # tanween damm/kasr
-            elif re.search("\u064B$", w) and not bare.endswith(("\u0627", "\u0649", "\u0627\u0621")):
-                # tanween fath without alif; after alif and hamza (binaa'an) the spelling has no room
-                # for the alif, and the -an is read as on an alif (shukran)
+            elif re.search("\u064B$", w) and not bare.endswith(("\u0627", "\u0649", "\u0627\u0621", "\u0623")):
+                # tanween fath without alif; after alif and hamza (binaa'an) and on a hamza over alif
+                # (khata'an, mabda'an) the spelling has no room for the alif, and the -an is read as on an
+                # alif (shukran)
                 w = w[:-1]
             elif re.search("\u0651?[\u064F\u0650]$", w) and not re.search("\u0651[\u064F\u0650]$", w):
                 w = w[:-1]                                   # final damma / kasra
