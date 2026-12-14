@@ -5,7 +5,7 @@ With FASIH_TEST_NEURAL (a neural folder laid out as the downloader leaves it, wi
 FASIH_NEURAL_HOST (addon_src/neural_host/neural_host), FASIH_TEST_RHVOICE_LIB and FASIH_TEST_ADDON: the driver lists
 the neural voices tagged "neural", one speaks Arabic with its Latin text read by Fasih's English voice, a stop ends
 it, and a compact voice never starts the neural host."""
-import json, os, shutil, sys, tempfile, threading, time, types, importlib, importlib.util
+import json, os, shutil, struct, sys, tempfile, threading, time, types, importlib, importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -58,6 +58,44 @@ for src, want in (("بِٱللَّهِ", "بِللَّاهِ"), ("وَٱللَّ
 t = neural._long_final_naa("l a n aa _+_ m u E a l _dbl_ i m _+_ < i n _dbl_ a n aa . _+_ _eos_".split())
 check("-nā inside a sentence and a long a at a pause are lengthened: %s" % " ".join(t),
       " ".join(t) == "l a n aa aa _+_ m u E a l _dbl_ i m _+_ < i n _dbl_ a n aa aa . _+_ _eos_")
+
+# ---------- a reply the driver stops reading (speech cancelled) does not reach the next sentence ----------
+# A stand-in for neural_host that speaks its protocol: one 2-sample block per token id (its samples are the id), a 'C'
+# ends the reply at the next block. The driver leaves the loop over the blocks when speech is cancelled; the rest of
+# that reply must not be played as the next sentence.
+FAKE_HOST = r"""
+import os, select, struct, sys, time
+i, o = sys.stdin.buffer, sys.stdout.buffer
+def rd(n):
+    b = b""
+    while len(b) < n:
+        c = os.read(i.fileno(), n - len(b))
+        if not c: sys.exit(0)
+        b += c
+    return b
+while True:
+    c = rd(1)
+    if c == b"Q": break
+    if c != b"S": continue
+    n = struct.unpack("<I", rd(4))[0]; rd(28); ids = struct.unpack("<%dq" % n, rd(8 * n))
+    for v in ids:
+        time.sleep(0.05)
+        if select.select([i.fileno()], [], [], 0)[0] and rd(1) == b"C": break
+        o.write(struct.pack("<I", 2) + struct.pack("<2h", v, v)); o.flush()
+    o.write(struct.pack("<I", 0)); o.flush()
+"""
+import subprocess
+if os.name != "nt":
+    hs = neural.Host("unused", tmp, {"files": ["m"]}, {"files": ["v"], "rate": 22050})
+    hs.proc = subprocess.Popen([sys.executable, "-c", FAKE_HOST], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+    stop = threading.Event()
+    for block in hs.speak([1, 2, 3, 4, 5], cancel=stop):
+        stop.set()                    # speech is cancelled while the first block plays
+        if stop.is_set():
+            break                     # as the driver does
+    got = [struct.unpack("<2h", b)[0] for b in hs.speak([9, 9, 9])]
+    check("after a cancelled sentence, the next one is heard, not the rest of the old one: %s" % got, got == [9, 9, 9])
+    hs.close()
 nb = os.environ.get("FASIH_TEST_NEURAL")
 if nb:
     ids = neural.token_ids(nb, "مَرحَبًا بِكُم")

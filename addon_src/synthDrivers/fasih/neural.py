@@ -481,10 +481,10 @@ class Host:
             p = self.proc
             req = b"S" + struct.pack("<Ififffff", len(ids), pace, speaker, pitch_mul, pitch_add,
                                      denoise, gain, tempo) + struct.pack("<%dq" % len(ids), *ids)
+            stopped = ended = False
             try:
                 p.stdin.write(req)
                 p.stdin.flush()
-                stopped = False
                 while True:
                     if cancel is not None and cancel.is_set() and not stopped:
                         p.stdin.write(b"C")
@@ -492,8 +492,10 @@ class Host:
                         stopped = True
                     (n,) = struct.unpack("<I", _read(p.stdout, 4))
                     if n == 0:
+                        ended = True
                         return
                     if n == 0xFFFFFFFF:
+                        ended = True
                         raise RuntimeError("the neural voice could not read this text")
                     data = _read(p.stdout, 2 * n)
                     if not stopped:
@@ -502,6 +504,22 @@ class Host:
                 _stop(p)
                 self.proc = None
                 raise
+            finally:
+                if not ended and self.proc is p:
+                    # the caller stopped reading (speech was cancelled): the rest of this reply is stopped and read
+                    # here, or the next sentence would be answered with it
+                    try:
+                        if not stopped:
+                            p.stdin.write(b"C")
+                            p.stdin.flush()
+                        while True:
+                            (n,) = struct.unpack("<I", _read(p.stdout, 4))
+                            if n in (0, 0xFFFFFFFF):
+                                break
+                            _read(p.stdout, 2 * n)
+                    except Exception:
+                        _stop(p)
+                        self.proc = None
 
     def close(self):
         p, self.proc = self.proc, None
