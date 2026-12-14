@@ -1729,6 +1729,8 @@ def _read_text_file(path):
 	if path.lower().endswith(".docx"):
 		with zipfile.ZipFile(path) as z:
 			xml = z.read("word/document.xml").decode("utf-8", "replace")
+		# deleted text of tracked changes, and the codes of Word's fields (TOC, PAGEREF, PAGE...), are not the document's text
+		xml = re.sub(r"<w:(delText|delInstrText|instrText)\b[^>]*>.*?</w:\1>", "", xml, flags=re.S)
 		xml = re.sub(r"</w:p>", "\n", xml)
 		xml = re.sub(r"<w:tab/>", "\t", xml)
 		xml = re.sub(r"<[^>]+>", "", xml)

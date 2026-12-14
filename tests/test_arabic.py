@@ -269,6 +269,14 @@ check("Fasih voices by language: no language means Arabic, bilingual voices are 
 check("Fasih voices by language: British and American English together", [v["name"] for v in _g[1]["voices"]], ["Arthur", "Evan"])
 check("Fasih voices by language: every group is Fasih's", all(g["fasih"] for g in _g), True)
 check("Fasih voices by language: a list without languages is all Arabic, as before", [g["lang2code"] for g in _fv["_fasih_groups"]([{"name": "Nour"}])], ["ar"])
+# Diacritize text: a Word file's field codes and deleted text are not part of its text
+import zipfile as _zf
+_docx = os.path.join(tempfile.mkdtemp(), "f.docx")
+with _zf.ZipFile(_docx, "w") as _z:
+    _z.writestr("word/document.xml", '<w:document><w:body><w:p><w:r><w:t>صفحة </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+                '<w:r><w:t>7</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:del><w:r><w:delText>محذوف</w:delText></w:r></w:del></w:p></w:body></w:document>')
+check("diacritize window: a .docx without its field codes or deleted text", _fv["_read_text_file"](_docx), "صفحة 7\n")
 _vb2 = _fv["FasihVoiceBundle"].__new__(_fv["FasihVoiceBundle"]); _vb2._voice = {"name": "Haytham", "sampleUrl": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-sample-Haytham.wav"}
 check("online sample used when none is bundled", _fv["_sample"](_vb2), _vb2._voice["sampleUrl"])
 # a problem report says why Fasih could not start (issue #8 came without the reason)

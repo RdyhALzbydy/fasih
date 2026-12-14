@@ -33,6 +33,13 @@ def make(name, files):
 docx = make("a.docx", {"word/document.xml": '<w:document><w:body><w:p><w:r><w:t>الفصل الأول</w:t></w:r></w:p><w:p><w:r><w:t>قال </w:t></w:r>'
                        '<w:del><w:r><w:delText>محذوف</w:delText></w:r></w:del><w:r><w:t>المعلم &amp; الطالب</w:t></w:r></w:p></w:body></w:document>'})
 check("docx: paragraphs, entities, deleted text left out", book_text.read(docx) == "الفصل الأول\nقال المعلم & الطالب", book_text.read(docx))
+# Word's fields (a table of contents, page numbers, links) keep their codes in w:instrText: only their result is text
+fld = lambda code, result: ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> %s </w:instrText></w:r>'
+                            '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>%s</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>' % (code, result))
+docx = make("toc.docx", {"word/document.xml": '<w:document><w:body><w:p><w:hyperlink w:anchor="_Toc1"><w:r><w:t>الفصل الأول</w:t></w:r>'
+                         '<w:r><w:tab/></w:r>' + fld('PAGEREF _Toc1 \\h', '3') + '</w:hyperlink></w:p><w:p><w:r><w:t>صفحة </w:t></w:r>'
+                         + fld('PAGE', '7') + '<w:del><w:r><w:delInstrText> HYPERLINK "x" </w:delInstrText></w:r></w:del></w:p></w:body></w:document>'})
+check("docx: field codes (table of contents, page numbers) are not read", book_text.read(docx) == "الفصل الأول\t3\nصفحة 7", repr(book_text.read(docx)))
 odt = make("a.odt", {"content.xml": '<office:text><text:h>عنوان</text:h><text:p>نص<text:tab/>بعد</text:p></office:text>'})
 check("odt", book_text.read(odt) == "عنوان\nنص\tبعد", repr(book_text.read(odt)))
 epub = make("a.epub", {"META-INF/container.xml": '<container><rootfiles><rootfile full-path="OEBPS/c.opf"/></rootfiles></container>',

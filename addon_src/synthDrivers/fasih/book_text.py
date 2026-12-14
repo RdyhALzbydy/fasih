@@ -68,6 +68,8 @@ def docx_text(path):
     with zipfile.ZipFile(path) as z:
         xml = z.read("word/document.xml").decode("utf-8", "replace")
     xml = re.sub(r"<w:delText[^>]*>.*?</w:delText>", "", xml, flags=re.S)       # deleted text of tracked changes
+    # the codes of Word's fields (TOC, PAGEREF, PAGE, HYPERLINK...): only the field's result is text
+    xml = re.sub(r"<w:(delInstrText|instrText)\b[^>]*>.*?</w:\1>", "", xml, flags=re.S)
     return _xml_paragraphs(xml, r"</w:p>")
 
 
