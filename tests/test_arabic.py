@@ -298,6 +298,23 @@ sys.modules["requests"].get = lambda *a, **k: _types.SimpleNamespace(json=lambda
     {"id": "nour", "name": "Nour", "version": "1.1"}, {"id": "german", "name": "German", "kind": "language", "version": "1.1"},
     {"id": "sami", "name": "Sami", "version": "2.0"}]})
 check("updates: newer voice and language packs found", sorted(n for n, _o, _v in _fv["_pack_updates"]()), ["German", "Nour"])
+# Download voices: one new Arabic voice is offered as Fasih's voice; an English or French one never is (it would read Arabic)
+def _install(voice):
+    _b = _fv["FasihVoiceBundle"].__new__(_fv["FasihVoiceBundle"]); _b._voice = voice
+    _asked = []
+    _fv["messageBox"] = lambda msg, title, style=0, parent=None: _asked.append((msg, style)) or 0
+    _self = _types.SimpleNamespace(bundles=[_b], targets=lambda: [(0, _b)], _installable=lambda b: True,
+                                   _installOne=lambda b, n, t: True, refresh=lambda i: None, voiceList=_types.SimpleNamespace(SetFocus=lambda: None))
+    _fv["VoicesDialog"].onInstall(_self, None)
+    return _asked
+_wx = sys.modules["wx"]
+for _k, _v in dict(YES_NO=1, ICON_QUESTION=2, OK=4, ICON_INFORMATION=8, YES=16).items():
+    setattr(_wx, _k, _v)
+check("one new Arabic voice: offered as Fasih's voice", [st for _m, st in _install({"name": "Nour", "id": "nour"})], [1 | 2])
+for _voice in ({"name": "Arthur", "id": "arthur", "language": "EnglishGB"}, {"name": "Gilles Premium", "id": "gilles-premium", "language": "French"}):
+    _a = _install(_voice)
+    check("one new %s voice: not offered as Fasih's voice, said to be for other languages" % _voice["language"],
+          [(st, "secondary" in m) for m, st in _a], [(4 | 8, True)])
 for _m, _v in _stubs.items():
     if _v is None: sys.modules.pop(_m, None)
     else: sys.modules[_m] = _v

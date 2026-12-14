@@ -70,14 +70,18 @@ FASIH_GROUPS = (("ar", _("Arabic: Fasih voices")), ("en", _("English: Fasih voic
 FASIH_LANG_CODES = {"English": "en", "French": "fr", "German": "de", "Norwegian": "nb", "Turkish": "tr"}
 
 
+def _fasih_lang_code(voice):
+	"""The language of one of voices.json's voices: "ar" for an Arabic or bilingual voice, or one without a language."""
+	lang = str(voice.get("language") or "Arabic")
+	return next((c for name, c in FASIH_LANG_CODES.items() if lang.startswith(name)), "ar")
+
+
 def _fasih_groups(voices):
 	"""voices.json's voices as languages of the download window, Arabic first. Bilingual voices (ArabicEnglish)
 	are Arabic, and so is a voice without a language (voices.json from before 2.2)."""
 	found = {}
 	for v in voices:
-		lang = str(v.get("language") or "Arabic")
-		code = next((c for name, c in FASIH_LANG_CODES.items() if lang.startswith(name)), "ar")
-		found.setdefault(code, []).append(v)
+		found.setdefault(_fasih_lang_code(v), []).append(v)
 	return [{"lang2code": code, "name": label, "fasih": True, "voices": found[code]} for code, label in FASIH_GROUPS if code in found]
 
 
@@ -736,8 +740,11 @@ class VoicesDialog(wx.Dialog):
 				done.append(bundle._voice["name"])
 		if done:
 			self.restart = True
-			fasih = any(isinstance(b, FasihVoiceBundle) for _i, b in todo)
-			if fasih and len(done) == 1 and todo[0][1]._voice.get("kind") != "language":
+			# Fasih's main voice is an Arabic one: an English or French Fasih voice (Arthur, Gilles Premium...) is a
+			# voice for other languages, never offered as the voice Fasih speaks with
+			arabic = [b for _i, b in todo if isinstance(b, FasihVoiceBundle) and b._voice.get("kind") != "language"
+			          and b._voice["name"] in done and _fasih_lang_code(b._voice) == "ar"]
+			if len(done) == 1 and arabic:
 				# 2.2: one new Fasih voice: offered at once, with the restart it needs
 				profile = done[0]
 				if messageBox(_("{voice} is installed. Restart NVDA now and speak with {voice}?").format(voice=profile), _("Voices installed"),
@@ -752,7 +759,7 @@ class VoicesDialog(wx.Dialog):
 					core.restart()
 					return
 			else:
-				msg = (_("Installed: {voices}. They will be available after NVDA restarts, among Fasih's voices.") if fasih
+				msg = (_("Installed: {voices}. They will be available after NVDA restarts, among Fasih's voices.") if arabic
 					else _("Installed: {voices}. They will be available after NVDA restarts, as secondary voices in Fasih."))
 				messageBox(msg.format(voices=", ".join(done)), _("Voices installed"), style=wx.OK | wx.ICON_INFORMATION, parent=self)
 		self.refresh(todo[0][0] if todo else 0)

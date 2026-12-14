@@ -2136,6 +2136,10 @@ class SynthDriver(SynthDriver):
             self.__profile = voice
             if changed:
                 self._warm(voice)
+        elif voice in self.__profiles and voice not in self._arabic_voices() and self._arabic_voices():
+            # an English or French voice (Bdl, Arthur, Gilles Premium...) reads text in other languages; Arabic is never
+            # read with it, even when it was saved as the voice (Download voices offered that before)
+            log.debugWarning("Fasih: %s is a voice for other languages, not Fasih's voice; keeping %s" % (voice, self.__profile))
         elif voice in self.__profiles:
             changed = voice != self.__profile
             self.__profile = voice

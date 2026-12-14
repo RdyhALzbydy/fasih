@@ -137,6 +137,12 @@ if rl and ad and os.path.isfile(os.environ["FASIH_AUDIO_LIB"]):
     s = pairs[0][0]
     voices = list(s._get_availableVoices())
     check("the converter's voices start and list voices: %s" % voices[:4], bool(voices))
+    others = [v for v in s._get_availableSecondaryvoices() if v != "auto" and not v.startswith("neural:")]
+    s._set_voice(voices[0])
+    for v in others:
+        s._set_voice(v)
+    check("a voice for other languages (%s) never becomes the voice Arabic is read with" % ", ".join(others),
+          bool(others) and s._get_voice() == voices[0] and s._get_language().startswith("ar"), (s._get_voice(), s._get_language()))
     for s_, _t in pairs:
         convert.configure(s_, voices[0], "auto", 60, 50, 80, boost=False)
     text = ("الفصل الأول\n\nذهب الطالب إلى المدرسة صباحا وقرأ 3 كتب. ثم عاد إلى البيت.\n\n"
