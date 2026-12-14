@@ -25,6 +25,9 @@ for src, want in [("مَرْحَبًا.", "مَرْحَبَا."), ("مَدْرَ
 # waqf with shadda in either mark order, and sukun on a sun-letter lam
 for src, want in [("ثُمَّ.", "ثُمّ."), ("حَقٌّ.", "حَقّ.")]:
     check("waqf shadda " + src, ar_prep.pausal_ending(src), want)
+# accusative -an on a hamza after alif is read, as on an alif; other mid-phrase tanween is dropped
+check("light case keeps -an after alif and hamza", ar_prep.light_case("فَبِنَاءً عَلَى طَلَبِكُمْ"), "فَبِنَاءً عَلَى طَلَبِكُمْ")
+check("light case drops mid-phrase tanween", ar_prep.light_case("كِتَابٌ جَدِيدٌ هُنَا"), "كِتَاب جَدِيد هُنَا")
 for src, want in [("الْسَّلَام", "السَّلَام"), ("لِلْتَّفَاعُل", "لِلتَّفَاعُل"), ("الْقَمَر", "الْقَمَر")]:
     check("sun lam " + src, ar_prep.normalize(src), want)
 
