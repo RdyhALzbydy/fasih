@@ -290,6 +290,14 @@ check("report: the reason, on one line, without the user's folder", _fv["_lastSt
       "OSError: cannot open %s voice.data" % os.path.join("%USERPROFILE%", "x"))
 os.remove(os.path.join(_cfg, "Fasih-config", "load_failed.txt")); _plug._startFailure = "RuntimeError: RHVoice: initialization error"
 check("report: the reason the start-up notice showed", _fv["_lastStartFailure"](_plug), "RuntimeError: RHVoice: initialization error")
+# Check for updates: newer voice packs and language packs (installed as RHVoice-language-fasih-<id>) are both found
+for _n in ("RHVoice-voice-fasih-nour", "RHVoice-language-fasih-german"):
+    os.makedirs(os.path.join(_cfg, "addons", _n))
+sys.modules["addonHandler"].Addon = lambda p: _types.SimpleNamespace(version="1.0")
+sys.modules["requests"].get = lambda *a, **k: _types.SimpleNamespace(json=lambda: {"voices": [
+    {"id": "nour", "name": "Nour", "version": "1.1"}, {"id": "german", "name": "German", "kind": "language", "version": "1.1"},
+    {"id": "sami", "name": "Sami", "version": "2.0"}]})
+check("updates: newer voice and language packs found", sorted(n for n, _o, _v in _fv["_pack_updates"]()), ["German", "Nour"])
 for _m, _v in _stubs.items():
     if _v is None: sys.modules.pop(_m, None)
     else: sys.modules[_m] = _v

@@ -2393,7 +2393,9 @@ def _pack_updates():
 		return out
 	base = os.path.join(globalVars.appArgs.configPath, "addons")
 	for v in fv.get("voices", []):
-		path = os.path.join(base, "RHVoice-voice-fasih-%s" % v.get("id", v.get("name")))
+		# a language pack (German, Norwegian, Turkish) is installed under its own name (FasihVoiceBundle)
+		prefix = "RHVoice-language-fasih-" if v.get("kind") == "language" else "RHVoice-voice-fasih-"
+		path = os.path.join(base, prefix + str(v.get("id", v.get("name"))))
 		if not os.path.isdir(path):
 			continue
 		try:
