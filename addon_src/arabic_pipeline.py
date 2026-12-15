@@ -780,6 +780,21 @@ def latin_to_arabic(text):
     return re.sub(r"[A-Za-zÀ-ÿ]+", lambda m: _latin_word(m.group(0)), text)
 
 
+# 2.22: what is said once about the diacritizer, fully vowelled (the voice reads it as it is)
+_NOTICES = {"rawi": "تَعَذَّرَ تَشْغِيلُ رَاوِي، فَيُشَكِّلُ بَرْق.",
+            "barq": "تَعَذَّرَ تَحْمِيلُ بَرْق، فَيُشَكِّلُ رَاوِي."}
+
+
+def take_notice():
+    """The line to say once about the diacritizer, or None."""
+    try:
+        from .arabic import ar_tashkeel
+        what = ar_tashkeel.take_notice() if ar_tashkeel._notices else None
+    except Exception:
+        return None
+    return _NOTICES.get(what)
+
+
 def set_diacritizer(name):
     """Switch the diacritizer; falls back to Rawi if the other one cannot load. 2.2: the loading is done on a thread of
     its own (the setting is changed on NVDA's main thread, which loading a model used to block); the previous
@@ -798,6 +813,10 @@ def _set_diacritizer_now(name):
         except Exception:
             _log_error("Fasih: diacritizer %s unavailable, using Rawi" % name)
             options["diacritizer"] = "rawi"
+            try:
+                ar_tashkeel.note("barq")    # 2.22: said once, so the change of diacritizer is not silent
+            except Exception:
+                pass
             try:
                 ar_tashkeel.set_backend("rawi")
             except Exception:

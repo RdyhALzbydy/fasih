@@ -204,6 +204,27 @@ for _t in ["كلمة " * 300, "ب" * 900 + " نص", "أ، " * 500]:
     check("splitter lossless", "".join(_o) == _t and max(map(len, _o)) <= 800, True)
 check("bundled models searched first", _s.index("cands = [os.path.join(_VOWELIZERS") < _s.index("data_paths.search_dirs(\"vowelizers\")"), True)
 
+# 2.22: when Rawi does not answer, Barq vowels the text instead of it being read bare, and a lasting failure is said once
+sys.path.insert(0, os.path.join(REPO, "addon_src", "arabic"))
+import ar_tashkeel as _att
+_r = object.__new__(_att._Rawi)
+_r._res_cache, _r._fails, _r._lex, _r.char_to_idx, _r._unk_id = None, 0, None, {}, 1
+_r._partner = lambda t: t.replace("كتب", "كَتَبَ")
+_r._classes = lambda ids, cb=None: None
+check("Rawi not answering: Barq vowels the text", _r("كتب"), "كَتَبَ")
+check("one missed answer is not announced", _att.take_notice(), None)
+_r._fails = 5
+_r("كتب"); _r("كتب")
+check("a lasting Rawi failure is said once", (_att.take_notice(), _att.take_notice()), ("rawi", None))
+_att._cancel.cb = lambda: True
+check("a stop gets no stand-in", _r("كتب"), "كتب")
+_att._cancel.cb = None
+_r._partner, _r._no_stand_in = None, True
+check("no Barq installed: the text as it is", _r("كتب"), "كتب")
+_ap4 = open(os.path.join(REPO, "addon_src", "arabic_pipeline.py"), encoding="utf-8").read()
+check("Barq not loading is said once", 'ar_tashkeel.note("barq")' in _ap4 and '"barq": "' in _ap4, True)
+check("the driver says the diacritizer notice", "arabic_pipeline.take_notice()" in open(os.path.join(REPO, "addon_src", "synthDrivers", "fasih", "__init__.py"), encoding="utf-8").read(), True)
+
 # voice settings: every patch applies in the driver's order, and the repair patch changes the voice
 def _apply(b, path):
     d = open(path, "rb").read(); assert d[:4] == b"FPAT"

@@ -5,6 +5,8 @@
 - **A main voice that cannot start**: when the neural or Cadence Pulse voice chosen as Fasih's main voice cannot start, an installed Arabic voice reads instead and Fasih says once which voice it is using, instead of NVDA staying silent.
 - **Mixed Arabic and English text**: a long run of numbers next to other text can no longer freeze NVDA, Arabic-Indic numbers before English text are read, the Arabic percent sign (٪) is read, and a number sent alone right after English text is read in English.
 - **Weekday names**: Monday to Sunday are said whole in the English voices and the bilingual voices; their last syllable, «day», came out as a strange sound, and the bilingual voices left the word out.
+- **Diacritizer**: when Rawi does not answer (on a slow start, or when it keeps failing), Barq adds the harakat instead of the text being read without them, and a lasting failure is said once; when Barq cannot load, Fasih says once that Rawi is used.
+- **English**: ordinals (21st), clock times (3:05 pm) and short weekday and month names in dates (Mon, 5 Jan; Mon-Fri) are said in full by the English and bilingual voices, and the English dictionary knows more words.
 - **Convert text to audio**: you choose how much silence comes between sentences and between paragraphs, from the voice's own short pauses, as when NVDA reads, to 3 seconds.
 - **Check for updates**: Fasih installs a downloaded update only when it is the version that was offered and its SHA-256 matches, a release without a SHA-256 is refused, the download goes to a folder of its own, and a second check while one is running says that Fasih is already checking.
 - **Fasih in other programs**: the step Windows asks the administrator to approve installs only the files that were checked before it asked.

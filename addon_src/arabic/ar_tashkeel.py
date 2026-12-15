@@ -332,6 +332,20 @@ def _restore_hamza(original, diacritized):
     return res
 
 
+# 2.22: what the user should hear once about the diacritizer ("rawi": Rawi is not answering and Barq stands in; "barq":
+# Barq could not load and Rawi is used). The driver takes it and says it before the next Arabic speech.
+_notices = []
+
+
+def note(what):
+    if what not in _notices:
+        _notices.append(what)
+
+
+def take_notice():
+    return _notices.pop(0) if _notices else None
+
+
 class _Rawi(object):
     """Rawi ensemble diacritizer, run in a separate process (rawi_host.exe).
 
@@ -452,7 +466,7 @@ class _Rawi(object):
                         self._fail_said = True      # 2.2: said once in the log, instead of a silent minute without harakat
                         try:
                             from logHandler import log
-                            log.warning("Fasih: Rawi failed five times in a row; text is read without added harakat for a minute, then Rawi is tried again")
+                            log.warning("Fasih: Rawi failed five times in a row; Barq vowels the text for a minute, then Rawi is tried again")
                         except Exception:
                             pass
                     if time.monotonic() - getattr(self, "_failed_at", 0) < 60:
@@ -471,8 +485,37 @@ class _Rawi(object):
             else:
                 self._fails = 0
                 self._fail_said = False
+                self._stand_in_said = False
                 self._warm = True
             return res
+
+    def _stand_in(self, text, stripped):
+        cb = getattr(_cancel, "cb", None)
+        try:
+            if cb is not None and cb():
+                return text
+        except Exception:
+            pass
+        fb = self._partner
+        if fb is None and not getattr(self, "_no_stand_in", False):
+            try:
+                fb = self._partner_fb = getattr(self, "_partner_fb", None) or (_Shams() if _Shams.available() else None)
+            except Exception:
+                fb = None
+            if fb is None:
+                self._no_stand_in = True
+        if fb is None:
+            return text
+        try:
+            out = fb(stripped)
+        except Exception:
+            return text
+        if not isinstance(out, str) or not out:
+            return text
+        if self._fails >= 5 and not getattr(self, "_stand_in_said", False):
+            self._stand_in_said = True              # said once until Rawi answers again
+            note("rawi")
+        return _restore_hamza(text, out)
 
     def _encode(self, text):
         ids = []
@@ -562,7 +605,9 @@ class _Rawi(object):
             return text
         got = self._classes(ids, getattr(_cancel, "cb", None))
         if got is None:
-            return text
+            # 2.22: Rawi did not answer (still loading, hung or failing): Barq vowels the text instead of it being read
+            # bare, which is a different text in Arabic. Nothing is done for a stop.
+            return self._stand_in(text, stripped)
         cls, conf = got
         decoded = None
         if self._partner is not None and conf is not None:

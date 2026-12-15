@@ -2008,6 +2008,11 @@ class SynthDriver(SynthDriver):
                     if not voice:
                         self.__player.skip_message(b"", final)
                         return
+                # 2.22: a change of diacritizer the user did not choose (Rawi not answering, Barq not loading) is said once
+                if not self._is_neural(voice) and voice in self._arabic_voices():
+                    note = arabic_pipeline.take_notice()
+                    if note:
+                        items = [note + " "] + list(items)
                 items = [_engine_tidy(x) if isinstance(x, str) else x for x in items]
                 # each segment starts speech anew (after another voice, or a pause): a wasl alif at its start is spoken
                 for i, x in enumerate(items):
