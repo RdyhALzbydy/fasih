@@ -118,6 +118,22 @@ check("tatweel alone named", _apn["_clean_invisible"]("ـ"), "تَطْوِيل")
 check("tatweels alone named", _apn["_clean_invisible"](" ـــ "), "تَطْوِيل")
 check("ZWNJ alone named", _apn["_clean_invisible"]("\u200c"), "مَانِعُ ٱلْوَصْل")
 check("only invisibles: nothing sent", _apn["_clean_invisible"]("\u200c\u200f").strip(), "")
+# 2.22 (audit H1, H3): Latin islands in mixed text
+import time as _tm
+_isl = {"re": re}; exec(_aps[_aps.index("_LAT_WORD = "):_aps.index("def _step")], _isl)
+_isl["_AR"] = re.compile("[\u0600-\u06FF]")
+for _tail in (",x", ", x", " \u0628", ""):
+    _s = "\u0628 " + ",".join("1" for _ in range(4000)) + _tail
+    _t0 = _tm.time(); _isl["_protect"](_s, "auto"); _isl["_protect"](_s, "secondary"); _el = _tm.time() - _t0
+    check("an 8 KB run of numbers joined by commas (then %r) is read in well under a second: %.3f s" % (_tail, _el), _el < 0.25, True)
+for _src, _want in [("\u0661\u0662:\u0663\u0660 PM", ["PM"]), ("\u0665 PM", ["PM"]), ("\u0663.\u0665 GB", ["GB"]),
+                     ("5 PM", ["5 PM"]), ("12:30 PM", ["12:30 PM"]), ("iPhone 15 Pro", ["iPhone 15 Pro"]), ("1,000 USD", ["1,000 USD"])]:
+    check("island of " + _src, [m.group(0) for m in _isl["_ISLAND"].finditer(_src)], _want)
+check("secondary first: an Arabic-Indic number stays with the Arabic voice", _isl["_protect"]("\u0639\u0646\u062f\u064a \u0664\u0665", "secondary")[1], [])
+check("secondary first: an ASCII number goes to the other voice", _isl["_protect"]("\u0639\u0646\u062f\u064a 45", "secondary")[1], ["45"])
+check("a time in Arabic-Indic digits keeps its PM in Arabic", _isl["_arabic_attached"]("\u0627\u0644\u0645\u0648\u0639\u062f \u0661\u0662:\u0663\u0660 PM"),
+      "\u0627\u0644\u0645\u0648\u0639\u062f \u0661\u0662:\u0663\u0660 \u0645\u0633\u0627\u0621\u064b")
+check("a bare ASCII 5 PM is left to the English voice", _isl["_arabic_attached"]("\u0627\u0644\u0645\u0648\u0639\u062f 5 PM"), "\u0627\u0644\u0645\u0648\u0639\u062f 5 PM")
 # full pipeline, with Rawi (optional)
 lib = os.environ.get("RAWI_ORT_LIB"); addon = os.environ.get("FASIH_ADDON_DIR")
 if lib and addon:

@@ -173,7 +173,10 @@ _LAT_WORD = r"[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F0-9@._+\-/'\u2019&#%]*"  
 # 2.2: a web address or an e-mail is one island with everything in it (? = # : and the rest), not cut at "=" with the
 # rest read in Arabic; trailing sentence punctuation stays outside
 _URL = r"(?:[A-Za-z][A-Za-z0-9+.\-]*://|www\.)[^\s<>\"'\u0600-\u06FF]*[^\s<>\"'.,;:!?)\]\u0600-\u06FF\u060C\u061F]"
-_ISLAND = re.compile(_URL + "|" + r"(?:\d+(?:[.,:]\d+)*[ \t]*)?" + _LAT_WORD + r"(?:[ \t]*[.,:;!?]?[ \t]+(?=[A-Za-z\u00C0-\u024F0-9])(?:\d+(?:[.,:]\d+)*|" + _LAT_WORD + r"))*")
+# 2.22: the number in front of an island is ASCII digits only (an Arabic-Indic number before Latin text is read in Arabic:
+# the English voice has no rule for ١٢٣ and said nothing), and it only starts where a number starts: inside a run such as
+# 1,2,3,... every position was tried again, which took time growing with the square of the run and froze NVDA
+_ISLAND = re.compile(_URL + "|" + r"(?:(?<![0-9])(?<![0-9][.,:])[0-9]+(?:[.,:][0-9]+)*[ \t]*)?" + _LAT_WORD + r"(?:[ \t]*[.,:;!?]?[ \t]+(?=[A-Za-z\u00C0-\u024F0-9])(?:[0-9]+(?:[.,:][0-9]+)*|" + _LAT_WORD + r"))*")
 _ROMAN_OK = re.compile(r"(?:X{0,2})(?:IX|IV|V?I{0,3})")
 _PUA = 0xE000
 
@@ -197,7 +200,7 @@ def _protect(text, mode):
         def num(m):
             keep.append(m.group(0))
             return chr(_PUA + len(keep) - 1)
-        out = re.sub(r"[0-9\u0660-\u0669]+(?:[.,:/][0-9\u0660-\u0669]+)*", num, out)
+        out = re.sub(r"[0-9]+(?:[.,:/][0-9]+)*", num, out)     # 2.22: Arabic-Indic numbers stay with the Arabic voice
     return out, keep
 
 
@@ -211,6 +214,8 @@ def _unprotect(text, keep):
 # sentence: «الساعة 5 PM» was read «خمسة» then an English "PM", and «الرسم 20 USD.» read the number in Arabic and the
 # code in English. They are put in Arabic words here, before the Latin islands are taken out.
 _CLOCK_AMPM = re.compile(r"((?:\u0627\u0644)?\u0633\u0627\u0639\u0629\s*\d{1,2}(?:[:.]\d{2})?)\s*([AaPp])\.?\s?[Mm]\.?(?![A-Za-z])")
+# 2.22: a time in Arabic-Indic digits is Arabic text: its AM/PM is read in Arabic too (١٢:٣٠ PM), with or without «الساعة»
+_CLOCK_AMPM_AR = re.compile(r"((?<![\u0660-\u0669])[\u0660-\u0669]{1,2}(?:[:.][\u0660-\u0669]{2})?)\s*([AaPp])\.?\s?[Mm]\.?(?![A-Za-z])")
 _CODES = {"USD": "دولار", "EUR": "يورو", "GBP": "جنيه إسترليني", "SAR": "ريال", "AED": "درهم", "EGP": "جنيه مصري",
           "KWD": "دينار كويتي", "QAR": "ريال قطري", "JOD": "دينار أردني", "LBP": "ليرة لبنانية", "BHD": "دينار بحريني",
           "OMR": "ريال عماني", "IQD": "دينار عراقي", "SYP": "ليرة سورية", "MAD": "درهم مغربي", "TND": "دينار تونسي",
@@ -219,7 +224,8 @@ _AMOUNT_CODE = re.compile(r"(?<=[\u0621-\u064A\u064B-\u0652]\s)(\d[\d,]*(?:\.\d+
 
 
 def _arabic_attached(text):
-    text = _CLOCK_AMPM.sub(lambda m: m.group(1) + (" \u0635\u0628\u0627\u062d\u064b\u0627" if m.group(2) in "Aa" else " \u0645\u0633\u0627\u0621\u064b"), text)
+    ampm = lambda m: m.group(1) + (" \u0635\u0628\u0627\u062d\u064b\u0627" if m.group(2) in "Aa" else " \u0645\u0633\u0627\u0621\u064b")
+    text = _CLOCK_AMPM_AR.sub(ampm, _CLOCK_AMPM.sub(ampm, text))
     return _AMOUNT_CODE.sub(lambda m: m.group(1) + " " + _CODES[m.group(2)], text)
 
 
