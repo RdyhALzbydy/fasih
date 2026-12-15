@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.21
+
+- **Cadence Pulse voices**: a new item in the Fasih menu, Cadence Pulse voices, downloads Cadence Pulse, a small offline speech engine by Zakaria Belhadi (Notex29), with its Arabic voices Tariq and Layla and its English voices Daniel and Claire (each also in its earlier «Legacy» tuning). A voice needs the engine (about 0.4 MB) and its language (Arabic about 0.15 MB, English about 2.8 MB), and the window adds the engine when it is missing. The files come from the author's own repository and each one is checked before it is installed; the engine's licence is saved beside them. Tariq and Layla appear in NVDA's voice list tagged Cadence Pulse and read Fasih's own text, with its diacritizer, numbers and pronunciation dictionary, at the speed and loudness of Aseel. Daniel and Claire are secondary voices for Latin text, at the speed and loudness of Bdl. Cadence Pulse is free to use but is not part of Fasih and is not open source.
+- **A downloaded voice removed while in use**: when you remove the Cadence Pulse or neural voice you are speaking with, a Fasih voice reads instead of silence.
+- **Hamzat al-wasl after two prefix letters**: words such as ووالله، وبالكتاب and فبالله are read, and the rest of their line is no longer lost; وَالِد and بَالِغ are read as before.
+- **Premium voices start faster**: the first sound of a long sentence comes as quickly as with compact voices, and a slower computer no longer pauses shortly after a sentence starts. The next sentence is diacritized while the current one is spoken.
+- **Voice networks**: a Premium voice with its network on chooses its recorded pieces faster, with the same result.
+- **Light case**: the -an of a word ending in alif and hamza (بناءً، مساءً) is read, as it is on an alif (contributed by a2hsh), and so is the -an on a hamza over alif (خطأً، مبدأً).
+- **English and French voices never read Arabic**: installing an English or French voice (Amy, Arthur, Evan, Gilles Premium) no longer offers to restart and speak with it, which made Arabic read by that voice or left Fasih unable to start. Only a new Arabic voice is offered, and if a voice for other languages was saved as Fasih's voice, Fasih goes back to an Arabic voice.
+- **Neural voices**: after speech is stopped, the next sentence is no longer heard as the end of the one that was stopped (every sentence after it came one behind).
+- **English neural voices**: when the chosen English neural voice cannot start, Fasih's own English voice reads the Latin text instead of leaving it out, and the neural voice is tried again a minute later; a word its text reader cannot handle no longer makes it hang. They use NVDA's own eSpeak NG when it can, so nothing more is downloaded for them. With only English neural voices installed, the Neural voices window says to choose one as the secondary voice.
+- **Word documents**: Convert text to audio and Diacritize text no longer read a document's field codes (a table of contents was read as «TOC \o 1-3 \h», page numbers as «PAGE»), and Diacritize text leaves out text that tracked changes deleted.
+- **Check for updates**: a newer German, Norwegian or Turkish language pack is found and offered too.
+- **Report a problem**: when Fasih could not start, the copied description says why.
+
 ## 2.2
 
 - **Getting started and help**: the help page now starts with the steps from the downloaded file to Arabic speech, what to do when something goes wrong, and what removing Fasih does. After Fasih is first installed it asks once whether to use it as NVDA's voice (No is the default). Tools > Fasih has Help, and Report a problem, which copies a short description of your setup, without any text you read, and opens the page where problems are reported.
