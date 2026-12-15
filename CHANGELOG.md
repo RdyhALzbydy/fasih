@@ -17,6 +17,8 @@
 - **Removing Fasih**: Fasih in other programs is removed with its language packs too, not only its voices.
 - **Speech**: a message made only of punctuation is no longer emptied, and the speech log keeps only the length of the last text, never the text.
 - **Voice trainer**: the status box can be read while a job runs, because it changes at most every 15 seconds.
+- **Cadence Pulse voices**: their files are checked again each time a voice loads, so a file changed after it was installed is refused, and only the files named in Fasih's own list are ever loaded.
+- **Licences**: the add-on carries the licence texts of Fasih and of the work it includes, in its licenses folder, with a list of who wrote what (THIRD-PARTY.md).
 - **Help**: the voice terms, the number of voices, the premium voice names and sizes, and the training page match what is released.
 
 ## 2.21

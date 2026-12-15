@@ -16,6 +16,8 @@ mkdir -p "$D/lib/x64" "$D/data/languages" "$D/data/voices" "$D/data/variants" "$
 cp "$HERE/synthDrivers/fasih/__init__.py" "$D/__init__.py"
 cp "$HERE/arabic_pipeline.py" "$HERE/loudness.py" "$REPO/scripts/fr_prep.py" "$REPO/scripts/fr_h_aspire.txt" "$REPO/scripts/en_prep.py" "$REPO/scripts/de_prep.py" "$REPO/scripts/nb_prep.py" "$REPO/scripts/tr_prep.py" "$REPO/scripts/en_homographs.py" "$REPO/tools/lexicons/en_homographs.tsv" "$D/"
 cp -r "$HERE/locale" "$B/"
+# 2.22: the licences of Fasih and of the work it carries (licenses/THIRD-PARTY.md lists them)
+mkdir -p "$B/licenses"; cp "$REPO"/licenses/*.txt "$REPO"/licenses/*.md "$B/licenses/"; cp "$REPO/LICENSE" "$B/licenses/LICENSE"
 # Tools > Fasih > Download voices (catalogue of RHVoice Voice Manager, by Alexander Linkov)
 mkdir -p "$B/globalPlugins"; cp "$HERE/globalPlugins/fasihVoices.py" "$B/globalPlugins/"
 # 2.1: Tools > Fasih > Train a voice: the window, the job runner, the training steps, the training scripts in the repository's
