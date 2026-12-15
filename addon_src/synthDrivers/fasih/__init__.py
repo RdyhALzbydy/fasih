@@ -951,7 +951,10 @@ _ALONE_PUNCT = re.compile(r"(?<=\S)\s+(%s+)(?=\s|$)" % _LONE_PUNCT)
 def _engine_tidy(text):
     if not text:
         return text
-    text = _LEAD_PUNCT.sub("", text)
+    # 2.22: a message that is only punctuation is kept as it is; it was emptied, so nothing at all reached the engine
+    m = _LEAD_PUNCT.match(text)
+    if m and text[m.end():].strip():
+        text = text[m.end():]
     while True:
         new = _ALONE_PUNCT.sub(r"\1", text)
         if new == text:
@@ -1283,6 +1286,28 @@ def _voice_dirs():
         log.error("Fasih: cannot list the voice packs", exc_info=True)
 
 
+def _patch_edits(pd, size):
+    """2.22: the edits of a variant patch (FPAT: a count, then offset, length and bytes), or None when the patch does not
+    fit the voice: an edit past its end appended to voice.data, and a cut patch raised, so a damaged pack made a corrupt
+    voice, and on the SAPI5 path stopped the host. Every edit must lie inside the base and the patch must end exactly."""
+    if len(pd) < 8 or pd[:4] != b"FPAT":
+        return None
+    (cnt,) = struct.unpack_from("<I", pd, 4)
+    if cnt > (len(pd) - 8) // 12:
+        return None
+    edits, pos = [], 8
+    for _i in range(cnt):
+        if pos + 12 > len(pd):
+            return None
+        off, ln = struct.unpack_from("<QI", pd, pos)
+        pos += 12
+        if off + ln > size or pos + ln > len(pd):
+            return None
+        edits.append((off, pd[pos:pos + ln]))
+        pos += ln
+    return edits if pos == len(pd) else None
+
+
 def _write_voice(st, name, vd, vdir2):
     var = os.path.join(vdir2, "base.data")
     if not os.path.isfile(var):
@@ -1303,15 +1328,12 @@ def _write_voice(st, name, vd, vdir2):
             continue
         with open(pf, "rb") as f:
             pd = f.read()
-        if pd[:4] != b"FPAT":
+        edits = _patch_edits(pd, len(b))
+        if edits is None:
+            log.error("Fasih: %s's %s is damaged and was left out" % (name, pn))
             continue
-        (cnt,) = struct.unpack_from("<I", pd, 4)
-        pos = 8
-        for _i in range(cnt):
-            off, ln = struct.unpack_from("<QI", pd, pos)
-            pos += 12
-            b[off:off + ln] = pd[pos:pos + ln]
-            pos += ln
+        for off, data in edits:
+            b[off:off + len(data)] = data
     os.makedirs(os.path.join(vd, "24000"), exist_ok=True)
     # every file is replaced in one step: never a half-written voice
     _atomic_write(os.path.join(vd, "24000", "voice.data"), bytes(b))

@@ -102,7 +102,9 @@ check("list number kept apart in character mode", ns["_attach_lone_numbers"]([ns
 check("split number inside Arabic", ns["_split_by_script"]("عندي 45 كتابا"), [(True, "عندي 45 كتابا")])
 for _src, _want in [(': "كان أمة', ' "كان أمة'), ("... السلام عليكم", " السلام عليكم"), ("». يا", " يا"),
                      ("). قال", " قال"), ("الرجل . . ثم ذهب", "الرجل.. ثم ذهب"), ("الرجل.\n. ثم", "الرجل.. ثم"),
-                     ("مرحبا، كيف حالك؟", "مرحبا، كيف حالك؟"), ("(أي العمل أفضل؟). قال", "(أي العمل أفضل؟). قال")]:
+                     ("مرحبا، كيف حالك؟", "مرحبا، كيف حالك؟"), ("(أي العمل أفضل؟). قال", "(أي العمل أفضل؟). قال"),
+                     # 2.22: a message that is only punctuation is not emptied
+                     ("...", "..."), ("؟", "؟"), (" - ", " - ")]:
     check("engine tidy " + _src.replace("\n", " "), ns["_engine_tidy"](_src), _want)
 check("split tashkeel stays Arabic", ns["_split_by_script"]("مَرْحَبًا"), [(True, "مَرْحَبًا")])
 
@@ -318,10 +320,14 @@ check("updates: newer voice and language packs found", sorted(n for n, _o, _v in
 def _install(voice):
     _b = _fv["FasihVoiceBundle"].__new__(_fv["FasihVoiceBundle"]); _b._voice = voice
     _asked = []
-    _fv["messageBox"] = lambda msg, title, style=0, parent=None: _asked.append((msg, style)) or 0
+    _confirm = []
+    # 2.22: Install first asks, naming the voices; answered yes here, and kept apart from what follows
+    _fv["messageBox"] = lambda msg, title, style=0, parent=None: (_confirm.append(msg) or _wx.YES) if title == "Install voices" else (_asked.append((msg, style)) or 0)
     _self = _types.SimpleNamespace(bundles=[_b], targets=lambda: [(0, _b)], _installable=lambda b: True,
-                                   _installOne=lambda b, n, t: True, refresh=lambda i: None, voiceList=_types.SimpleNamespace(SetFocus=lambda: None))
+                                   _installOne=lambda b, n, t: True, refresh=lambda i: None,
+                                   voiceList=_types.SimpleNamespace(SetFocus=lambda: None, IsItemChecked=lambda i: False))
     _fv["VoicesDialog"].onInstall(_self, None)
+    check("Install asks first, naming %s" % voice["name"], len(_confirm) == 1 and voice["name"] in _confirm[0], True)
     return _asked
 _wx = sys.modules["wx"]
 for _k, _v in dict(YES_NO=1, ICON_QUESTION=2, OK=4, ICON_INFORMATION=8, YES=16).items():
