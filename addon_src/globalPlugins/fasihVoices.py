@@ -480,7 +480,10 @@ def _installed_version(bundle):
 def _newer(available, installed):
 	"""True when the catalogue offers a newer version than the one installed."""
 	def key(v):
-		return tuple(int(x) if x.isdigit() else 0 for x in str(v).replace("-", ".").split("."))
+		k = [int(x) if x.isdigit() else 0 for x in str(v).replace("-", ".").split(".")]
+		while len(k) > 1 and k[-1] == 0:
+			k.pop()              # 2.22: 1.3.0 is the same version as 1.3, not newer
+		return tuple(k)
 	try:
 		return bool(installed) and key(available) > key(installed)
 	except Exception:
@@ -2661,8 +2664,28 @@ class UpdateDialog(wx.Dialog):
 		self.EndModal(wx.ID_OK)
 
 
+def _check_update_bundle(path, version):
+	"""2.22: the downloaded file is a Fasih add-on of the version the release advertises, or the reason it is not."""
+	try:
+		with zipfile.ZipFile(path) as z:
+			raw = z.read("manifest.ini").decode("utf-8", "replace")
+	except Exception:
+		return _("the downloaded file is not an NVDA add-on")
+	fields = {}
+	for line in raw.splitlines():
+		if "=" in line:
+			k, v = line.split("=", 1)
+			fields[k.strip().lower()] = v.strip().strip('"').strip()
+	if fields.get("name") != "fasih":
+		return _("the downloaded file is not Fasih")
+	if _vkey(fields.get("version")) is None or _vkey(fields.get("version")) != _vkey(version):
+		return _("the downloaded file is Fasih {got}, not {want}").format(got=fields.get("version") or "?", want=version)
+	return None
+
+
 class _UpdateDownloader(threading.Thread):
-	"""Download the add-on, check its size and SHA-256 against GitHub's, then install it."""
+	"""Download the add-on, check its size and SHA-256 against GitHub's, then install it. 2.22: a release without a
+	SHA-256 is not installed, and the file must be Fasih of the advertised version."""
 
 	def __init__(self, rel):
 		super().__init__(daemon=True)
@@ -2680,9 +2703,14 @@ class _UpdateDownloader(threading.Thread):
 
 	def run(self):
 		import os
-		path = os.path.join(tempfile.gettempdir(), "Fasih-%s.nvda-addon" % self.rel["version"])
 		err = None
+		path = None
 		try:
+			if not re.fullmatch(r"[0-9a-f]{64}", self.rel.get("sha256") or ""):
+				# a release whose file has no checksum on GitHub cannot be checked, so it is not installed
+				raise _UpdateRefused(_("this release has no checksum to check the download against"))
+			# a fresh folder only this download uses, not a fixed name another program could have put there first
+			path = os.path.join(tempfile.mkdtemp(prefix="fasih-update-"), "Fasih.nvda-addon")
 			h = hashlib.sha256()
 			with requests.get(self.rel["url"], stream=True, timeout=TIMEOUT) as r:
 				r.raise_for_status()
@@ -2702,8 +2730,12 @@ class _UpdateDownloader(threading.Thread):
 				err = "cancelled"
 			elif self.rel["size"] and got != self.rel["size"]:
 				err = _("the download is incomplete")
-			elif self.rel["sha256"] and h.hexdigest() != self.rel["sha256"]:
+			elif h.hexdigest() != self.rel["sha256"]:
 				err = _("the downloaded file does not match the release (checksum mismatch)")
+			else:
+				err = _check_update_bundle(path, self.rel["version"])
+		except _UpdateRefused as e:
+			err = str(e)
 		except Exception as e:
 			log.error("Fasih: update download failed", exc_info=True)
 			err = str(e)
@@ -2717,7 +2749,8 @@ class _UpdateDownloader(threading.Thread):
 			pass
 		if err:
 			try:
-				os.remove(path)
+				if path:
+					shutil.rmtree(os.path.dirname(path), ignore_errors=True)
 			except Exception:
 				pass
 			if err != "cancelled":
@@ -2726,6 +2759,10 @@ class _UpdateDownloader(threading.Thread):
 					webbrowser.open(self.rel["page"])
 			return
 		_install_addon_file(path)
+
+
+class _UpdateRefused(Exception):
+	pass
 
 
 def _install_addon_file(path):
