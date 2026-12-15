@@ -2215,3 +2215,7 @@ msgstr "نموذج إنجليزي: MixerTTS الخفيف (متحدث واحد، 
 
 msgid "English model: MixerTTS Large (1 speaker, secondary voice)"
 msgstr "نموذج إنجليزي: MixerTTS الكبير (متحدث واحد، صوت ثانوي)"
+
+#. Translators: the English text reader need not be downloaded, NVDA's own is used
+msgid "not needed: NVDA's own eSpeak NG is used; {size} to download one anyway"
+msgstr "لا حاجة إليه: يُستعمَل eSpeak NG المرفق مع NVDA؛ {size} لتنزيل نسخة منه على أي حال"

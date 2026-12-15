@@ -1224,11 +1224,23 @@ class NeuralVoicesDialog(wx.Dialog):
 		e = m.get(kind) if kind in ("runtime", "espeak") else m[kind].get(key)
 		return bool(e) and all(os.path.isfile(os.path.join(self.base, f)) for f in e.get("files", []))
 
+	def _nvda_espeak(self):
+		try:
+			return self.nm.nvda_espeak(self.base) is not None
+		except Exception:
+			return False
+
 	def refresh(self):
 		m = self.nm.read_manifest(self.base)
 		self.list.Clear()
 		for entry in NEURAL_CATALOGUE:
-			state = _("installed") if self._installed(m, entry) else _size(entry[3] * 1024 * 1024)
+			if self._installed(m, entry):
+				state = _("installed")
+			elif entry[0] == "espeak" and self._nvda_espeak():
+				# Translators: the English text reader need not be downloaded, NVDA's own is used
+				state = _("not needed: NVDA's own eSpeak NG is used; {size} to download one anyway").format(size=_size(entry[3] * 1024 * 1024))
+			else:
+				state = _size(entry[3] * 1024 * 1024)
 			self.list.Append("%s (%s)" % (entry[2](), state))
 		self.vocoders = [e for e in NEURAL_CATALOGUE if e[0] == "vocoders" and self._installed(m, e)]
 		self.vocoder.Clear()
@@ -1264,7 +1276,9 @@ class NeuralVoicesDialog(wx.Dialog):
 				e = next(e for e in NEURAL_CATALOGUE if e[1] == default)
 				chosen.append(e)
 				added.append(e[2]())
-		if any(e[0] == "models" and e[5].get("lang", "ar") != "ar" for e in chosen) and not have("espeak"):
+		# 2.2: the English voices' text reader comes with NVDA itself (its eSpeak NG); it is downloaded only when NVDA's
+		# cannot be used
+		if any(e[0] == "models" and e[5].get("lang", "ar") != "ar" for e in chosen) and not have("espeak") and not self._nvda_espeak():
 			e = next(e for e in NEURAL_CATALOGUE if e[0] == "espeak")
 			chosen.append(e)
 			added.append(e[2]())

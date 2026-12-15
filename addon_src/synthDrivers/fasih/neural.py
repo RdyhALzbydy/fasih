@@ -76,10 +76,101 @@ def runtime_library(base, m=None):
     return os.path.join(base, rt.get("library", "onnxruntime.dll" if os.name == "nt" else "libonnxruntime.so"))
 
 
+def _pe_info(path):
+    """(exported function names, imported DLL names) of a 64-bit Windows DLL, read from the file: the DLL is not
+    loaded. None when it is not one."""
+    try:
+        with open(path, "rb") as f:
+            d = f.read()
+        pe = struct.unpack_from("<I", d, 0x3C)[0]
+        if d[pe:pe + 4] != b"PE\0\0" or struct.unpack_from("<H", d, pe + 4)[0] != 0x8664:
+            return None
+        nsec = struct.unpack_from("<H", d, pe + 6)[0]
+        opt = pe + 24
+        if struct.unpack_from("<H", d, opt)[0] != 0x20B:          # PE32+
+            return None
+        secs = [struct.unpack_from("<IIII", d, opt + struct.unpack_from("<H", d, pe + 20)[0] + 40 * i + 8) for i in range(nsec)]
+
+        def off(r):
+            for vsize, vaddr, rsize, raw in secs:
+                if vaddr <= r < vaddr + max(vsize, rsize):
+                    return r - vaddr + raw
+            raise ValueError("rva")
+
+        def name(a):
+            return d[a:d.index(b"\0", a)]
+        exports, imports = set(), []
+        rva = struct.unpack_from("<I", d, opt + 112)[0]            # export directory
+        if rva:
+            e = off(rva)
+            n, names = struct.unpack_from("<I", d, e + 24)[0], off(struct.unpack_from("<I", d, e + 32)[0])
+            exports = {name(off(struct.unpack_from("<I", d, names + 4 * i)[0])) for i in range(n)}
+        rva = struct.unpack_from("<I", d, opt + 120)[0]            # import directory
+        if rva:
+            e = off(rva)
+            while True:
+                desc = struct.unpack_from("<IIIII", d, e)
+                if not any(desc):
+                    break
+                imports.append(name(off(desc[3])).decode("ascii", "replace"))
+                e += 20
+        return exports, imports
+    except (OSError, ValueError, struct.error, IndexError):
+        return None
+
+
+def _pe_exports(path, want):
+    """True when the 64-bit Windows DLL at path exports the function named want (bytes)."""
+    info = _pe_info(path)
+    return bool(info) and want in info[0]
+
+
+def _pe_loadable(info, here, also=None):
+    """True when every DLL that a DLL (info from _pe_info, in folder here) needs is next to it, comes with Windows, or
+    is in folder also (the neural voices' own folder, whose C++ runtime the host has already loaded by then)."""
+    if not info:
+        return False
+    system = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    for dll in info[1]:
+        if dll.lower().startswith(("api-ms-win-", "ext-ms-win-")):
+            continue
+        if not any(os.path.isfile(os.path.join(d, dll)) for d in (here, system, also) if d):
+            return False
+    return True
+
+
+_nvda_espeak = {}
+
+
+def nvda_espeak(base=None):
+    """NVDA's own eSpeak NG (synthDrivers\\espeak.dll with its espeak-ng-data, English dictionary included), when it can
+    turn text into IPA for the English neural voices: (library, folder holding espeak-ng-data), or None. With it, the
+    English voices need no eSpeak NG download (2.2). base: the neural voices' folder."""
+    if "found" not in _nvda_espeak:
+        found = None
+        try:
+            import globalVars
+            folder = os.path.join(globalVars.appDir, "synthDrivers")
+            lib = os.path.join(folder, "espeak.dll")
+            data = os.path.join(folder, "espeak-ng-data")
+            if os.name == "nt" and all(os.path.isfile(p) for p in (lib, os.path.join(data, "phontab"), os.path.join(data, "en_dict"))):
+                info = _pe_info(lib)
+                if info and b"espeak_TextToPhonemes" in info[0] and b"espeak_Initialize" in info[0] and b"espeak_SetVoiceByName" in info[0]:
+                    found = (lib, folder, info)
+        except Exception:
+            found = None
+        _nvda_espeak["found"] = found
+    f = _nvda_espeak["found"]
+    if not f or _nvda_espeak.get("broken") or not _pe_loadable(f[2], f[1], base):
+        return None
+    return f[0], f[1]
+
+
 def espeak_ready(base, m=None):
-    """eSpeak NG, which turns English (and any other non-Arabic) text into IPA for those models, is downloaded."""
+    """eSpeak NG, which turns English (and any other non-Arabic) text into IPA for those models, is downloaded, or
+    NVDA's own can be used."""
     m = m or read_manifest(base)
-    return _present(base, m.get("espeak") or {})
+    return _present(base, m.get("espeak") or {}) or nvda_espeak(base) is not None
 
 
 def ready(base):
@@ -440,15 +531,34 @@ class Host:
         head = _read(p.stdout, 4)
         if struct.unpack("<I", head)[0] != 1:
             _stop(p)
+            if self._uses_nvda_espeak():
+                # 2.2: NVDA's own eSpeak NG would not work in the host: not used again, so the dialog offers the
+                # download, as before
+                try:
+                    from logHandler import log
+                    log.warning("Fasih: NVDA's eSpeak NG could not be used by the neural voices")
+                except Exception:
+                    pass
+                _nvda_espeak["broken"] = True
             raise RuntimeError("the neural voice could not be loaded")
         self.proc = p
+
+    def _uses_nvda_espeak(self):
+        a = self._espeak_args()
+        n = nvda_espeak(self.base)
+        return bool(a) and bool(n) and a[0] == n[0]
 
     def _espeak_args(self):
         if self.model.get("lang", "ar") == "ar":
             return []
         e = read_manifest(self.base).get("espeak") or {}
+        voice = self.model.get("espeak_voice", "en-us")
+        if not _present(self.base, e) and nvda_espeak(self.base):
+            # 2.2: no eSpeak NG downloaded: NVDA's own (the host only reads it; NVDA keeps using it as before)
+            lib, folder = nvda_espeak(self.base)
+            return [lib, folder, voice]
         return [os.path.join(self.base, e.get("library", "espeak/espeak-ng.dll")),
-                os.path.join(self.base, e.get("folder", "espeak")), self.model.get("espeak_voice", "en-us")]
+                os.path.join(self.base, e.get("folder", "espeak")), voice]
 
     def ensure(self):
         if self.proc is None or self.proc.poll() is not None:
