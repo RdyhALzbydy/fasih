@@ -2339,3 +2339,15 @@ msgstr "طُبِّقت إعدادات صوت فصيح"
 #: globalPlugins/fasihVoices.py
 msgid "Fasih is already checking for updates"
 msgstr "فصيح يبحث عن التحديثات بالفعل"
+
+msgid "Pause between s&entences:"
+msgstr "وقفة بين الج&مل:"
+
+msgid "Pause between paragrap&hs:"
+msgstr "وقفة بين الفق&رات:"
+
+msgid "As the voice pauses when it speaks"
+msgstr "كما يقف الصوت حين يتكلم"
+
+msgid "{n} milliseconds"
+msgstr "{n} ميلي ثانية"

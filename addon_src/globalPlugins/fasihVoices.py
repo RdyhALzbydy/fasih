@@ -2046,6 +2046,21 @@ def _book_wildcard():
 		_("All files") + " (*.*)|*.*"])
 
 
+def _pause_label(ms):
+	"""A choice of the pause settings of Convert text to audio."""
+	if ms is None:
+		# Translators: the pause between sentences or paragraphs is the one the voice makes when it speaks
+		return _("As the voice pauses when it speaks")
+	return _("{n} milliseconds").format(n=ms)
+
+
+def _pause_setting(key, default, choices):
+	"""A saved pause: "voice" for the voice's own pauses, else milliseconds; the default when it is not a choice."""
+	v = _setting(key, "voice" if default is None else default)
+	v = None if v == "voice" else v
+	return v if v in choices else default
+
+
 class ConvertDialog(wx.Dialog):
 	"""Text, pasted or from a book or document, made into an audio file (WAV, MP3 or Opus) with a Fasih voice, its rate,
 	pitch and volume chosen here. Works whichever synthesizer NVDA is using: the conversion has a Fasih voice of its own,
@@ -2093,6 +2108,15 @@ class ConvertDialog(wx.Dialog):
 		self.boost = wx.CheckBox(self, label=_("Rate &boost"))
 		self.boost.SetValue(bool(_setting("convert_boost", False)))
 		grid.Add(self.boost, 0)
+		# 2.22: how much silence goes between sentences and between paragraphs, or the voice's own pauses
+		self.pauses = {}
+		for key, label, default in (("sentence_pause", _("Pause between s&entences:"), convert.SENTENCE_PAUSE_MS),
+				("paragraph_pause", _("Pause between paragrap&hs:"), convert.PARAGRAPH_PAUSE_MS)):
+			grid.Add(wx.StaticText(self, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
+			ch = wx.Choice(self, choices=[_pause_label(ms) for ms in convert.PAUSE_CHOICES])
+			ch.SetSelection(convert.PAUSE_CHOICES.index(_pause_setting("convert_" + key, default, convert.PAUSE_CHOICES)))
+			self.pauses[key] = ch
+			grid.Add(ch, 1, wx.EXPAND)
 		grid.Add(wx.StaticText(self, label=_("&Format:")), 0, wx.ALIGN_CENTER_VERTICAL)
 		self.formats = [f for f, _n in audio_out.FORMATS]
 		self.format = wx.Choice(self, choices=[n for _f, n in audio_out.FORMATS])
@@ -2291,8 +2315,10 @@ class ConvertDialog(wx.Dialog):
 		for k, v in (("convert_format", fmt), ("convert_voice", voice), ("convert_secondary", sec), ("convert_folder", folder)):
 			_set_setting(k, v)
 		vals["boost"] = self.boost.GetValue()
+		for k, ch in self.pauses.items():
+			vals[k] = self.convert.PAUSE_CHOICES[ch.GetSelection()]
 		for k, v in vals.items():
-			_set_setting("convert_" + k, v)
+			_set_setting("convert_" + k, "voice" if v is None else v)
 		if kbps:
 			_set_setting("convert_%s_kbps" % fmt, kbps)
 		self._busy = True
@@ -2340,7 +2366,8 @@ class ConvertDialog(wx.Dialog):
 				pct = done * 100 // total
 				left = (time.time() - t0) / done * (total - done)
 				wx.CallAfter(self._progress, pct, left)
-			secs = self.convert.run(self.pairs[:max(1, want)], text, writer, synthDriverHandler.synthDoneSpeaking, progress, self._cancel)
+			secs = self.convert.run(self.pairs[:max(1, want)], text, writer, synthDriverHandler.synthDoneSpeaking, progress, self._cancel,
+				sentence_pause=vals.get("sentence_pause"), paragraph_pause=vals.get("paragraph_pause"))
 			writer.close()
 			writer = None
 			os.replace(part, path)

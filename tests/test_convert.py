@@ -107,6 +107,79 @@ for fmt, codec in (("wav", "pcm_s16le"), ("mp3", "mp3"), ("opus", "opus")):
     ok, err = decoded(out)
     check("%s decodes without errors" % fmt, ok, err)
 
+# ---------- 2.22: the pauses between sentences and paragraphs ----------
+convert_mod = importlib.import_module("fasihconv.convert")
+RATE = 24000
+voiced = array.array("h", [3000, -3000] * (RATE // 10)).tobytes()            # 0.2 s of sound
+tail = bytes(2 * (RATE * 150 // 1000))                                       # the voice's own 150 ms of silence
+quiet_tail = array.array("h", [40, -40] * (RATE * 75 // 1000)).tobytes()    # a near-silent end counts as silence
+trimmed = convert_mod.trim_tail([(RATE, voiced + quiet_tail + tail)])
+check("trim_tail keeps the sound and 20 ms of the silence after it", sum(len(d) for _r, d in trimmed) == len(voiced) + 2 * RATE * 20 // 1000,
+      sum(len(d) for _r, d in trimmed))
+check("trim_tail drops a chunk of silence alone", len(convert_mod.trim_tail([(RATE, voiced), (RATE, tail)])) == 1)
+check("trim_tail leaves silence-only speech empty", convert_mod.trim_tail([(RATE, tail)]) == [])
+split = lambda t: [x for x in t.replace(". ", ".|").split("|")]
+check("by_sentence: each sentence alone, the paragraph end on the last",
+      convert_mod.by_sentence([("أ. ب. ج.", True), ("د.", False)], split) == [("أ.", False), ("ب.", False), ("ج.", True), ("د.", False)])
+
+
+class FakeSynth:
+    """Speaks each text as 0.2 s of sound and 150 ms of silence, as the voices end a sentence."""
+    def __init__(self, target, point):
+        self.target, self.point, self.said = target, point, []
+
+    def speak(self, seq):
+        self.said.append(seq[0])
+        def go():
+            self.target.writer.write(voiced, RATE)
+            self.target.writer.write(tail, RATE)
+            self.point.notify(synth=self)
+        threading.Thread(target=go, daemon=True).start()
+
+    def cancel(self):
+        pass
+
+
+class FakePoint:
+    def __init__(self): self.handlers = []
+    def register(self, f): self.handlers.append(f)
+    def unregister(self, f): self.handlers.remove(f)
+    def notify(self, **kw):
+        for f in list(self.handlers): f(**kw)
+
+
+class MemWriter:
+    def __init__(self): self.rate, self.samples, self.data = RATE, 0, bytearray()
+    def write(self, data, rate): self.data += data; self.samples += len(data) // 2
+    def silence(self, ms): self.write(bytes(2 * (RATE * ms // 1000)), RATE)
+
+
+def fake_run(**kw):
+    pt = FakePoint()
+    pairs = []
+    for _k in range(2):
+        t_ = convert_mod.Target()
+        pairs.append((FakeSynth(t_, pt), t_))
+    w = MemWriter()
+    secs = convert_mod.run(pairs, "أ. ب. ج.\n\nد. هـ.", w, pt, **kw)
+    return secs, sorted(x for s_, _t in pairs for x in s_.said)
+
+
+def ms(x):
+    return round(x * 1000)
+own, said_own = fake_run(sentence_pause=None, paragraph_pause=None)
+check("the voice's own pauses: a paragraph is spoken in one piece and nothing is added (%d ms)" % ms(own),
+      said_own == sorted(["أ. ب. ج.", "د. هـ."]) and ms(own) == 2 * 350)
+default, _s = fake_run()
+check("by default a paragraph ends with 600 ms of silence in place of the voice's own (%d ms)" % ms(default),
+      ms(default) == 2 * (220 + 600))
+one, said_one = fake_run(sentence_pause=1000, paragraph_pause=2000)
+check("a pause between sentences: each sentence alone, 1 s after each and 2 s after each paragraph (%d ms)" % ms(one),
+      said_one == sorted(["أ.", "ب.", "ج.", "د.", "هـ."]) and ms(one) == 5 * 220 + 3 * 1000 + 2 * 2000)
+short, _s = fake_run(sentence_pause=100, paragraph_pause=100)
+check("100 ms after every sentence and paragraph: the voice's own 150 ms of silence is replaced (%d ms)" % ms(short),
+      ms(short) == 5 * 220 + 5 * 100)
+
 # ---------- a whole conversion through the driver ----------
 rl, ad = os.environ.get("FASIH_TEST_RHVOICE_LIB"), os.environ.get("FASIH_TEST_ADDON")
 if rl and ad and os.path.isfile(os.environ["FASIH_AUDIO_LIB"]):
@@ -160,6 +233,37 @@ if rl and ad and os.path.isfile(os.environ["FASIH_AUDIO_LIB"]):
         if pr:
             check("%s book file: %s, %.1f s" % (fmt, pr[0], pr[2]), abs(pr[2] - secs) < 0.2 and decoded(out)[0], pr)
     check("two voices at once give the same speech as one: %s" % lengths, abs(lengths["mp3"] - lengths["wav"]) < 0.01)
+    def longest_silences(path, n):
+        import wave
+        with wave.open(path) as f:
+            r, a = f.getframerate(), array.array("h", f.readframes(f.getnframes()))
+        runs, cur = [], 0
+        for x in a:
+            if -96 <= x <= 96:
+                cur += 1
+            else:
+                if cur:
+                    runs.append(cur * 1000 // r)
+                cur = 0
+        return sorted(runs, reverse=True)[:n]
+    w = audio_out.open_writer("wav", os.path.join(tmp, "own.wav"))
+    own_secs = convert.run(pairs, text, w, done, sentence_pause=None, paragraph_pause=None)
+    w.close()
+    # two paragraphs of two sentences each, every sentence long enough to be its own utterance when NVDA reads it
+    two = ("ذهب الطالب إلى المدرسة صباحا وقرأ ثلاثة كتب. ثم عاد إلى البيت بعد الظهر وتناول الغداء.\n\n"
+           "وفي المساء كتب رسالة طويلة إلى صديقه. وقبل أن ينام راجع دروس الغد كلها.")
+    split = convert._splitter(pairs)
+    check("pauses between sentences cut the text where the voice does, so the diacritizer gets the same sentences",
+          split is fasih._sentences and [p for p, _e in convert.by_sentence(audio_out and book_text.pieces(two), split)]
+          == [x.strip() for para in two.split("\n\n") for x in fasih._sentences(para)])
+    w = audio_out.open_writer("wav", os.path.join(tmp, "paused.wav"))
+    paused_secs = convert.run(pairs, two, w, done, sentence_pause=1500, paragraph_pause=3000)
+    w.close()
+    gaps = longest_silences(os.path.join(tmp, "paused.wav"), 4)
+    check("the voice's own pauses make the book shorter than the default: %.1f s against %.1f s" % (own_secs, lengths["wav"]),
+          own_secs < lengths["wav"])
+    check("1.5 s between sentences and 3 s between paragraphs: longest silences %s ms" % gaps,
+          sum(1 for g in gaps if 2995 <= g <= 3040) == 1 and sum(1 for g in gaps if 1495 <= g <= 1540) == 2)
     for s_, _t in pairs:
         convert.configure(s_, voices[0], "auto", 60, 50, 80, boost=True)
     w = audio_out.open_writer("wav", os.path.join(tmp, "fast.wav"))

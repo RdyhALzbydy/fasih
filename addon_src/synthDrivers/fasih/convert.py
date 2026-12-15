@@ -1,14 +1,23 @@
 """Fasih 2.2: Convert text to audio. A Fasih driver instance of its own speaks the text piece by piece, its sound going
 to a file (audio_out) instead of the speakers, while NVDA goes on speaking with its own voice. NVDA's speech ignores
 this instance's notifications, which name it rather than NVDA's synthesizer."""
+import array
 import os
+import re
+import sys
 import threading
 import time
 
 from . import audio_out, book_text
 
-PARAGRAPH_PAUSE_MS = 450
-PIECE_PAUSE_MS = 120
+# 2.22: the silence between sentences and between paragraphs is chosen in the window. None leaves the pauses the voice
+# makes when it speaks (its own silence at the end of a sentence, nothing added); a number of milliseconds is the whole
+# silence heard there: the voice's own trailing silence is trimmed and exactly that much is put in its place.
+PAUSE_CHOICES = (None, 100, 200, 300, 400, 500, 600, 750, 1000, 1500, 2000, 3000)
+SENTENCE_PAUSE_MS = None
+PARAGRAPH_PAUSE_MS = 600
+QUIET = 96          # samples this close to zero at the end of a piece are its silence (about -50 dB)
+KEEP_MS = 20        # kept of that silence, so the voice's last sound fades out as it does when it speaks
 
 
 class Cancelled(Exception):
@@ -53,6 +62,52 @@ def workers_wanted():
     return max(1, min(6, (os.cpu_count() or 2) - 1))
 
 
+_SENT_END = re.compile(r"(?<=[.!?\u061f\u06d4\u3002\u2026])\s+")
+
+
+def _splitter(synths):
+    """The driver's own sentence splitter, so each sentence is diacritized exactly as when NVDA speaks it; a plain
+    split at sentence ends when the driver has none (the tests' stand-in voices)."""
+    try:
+        mod = sys.modules.get(type(synths[0][0]).__module__)
+        split = getattr(mod, "_sentences", None)
+        if split is not None:
+            return split
+    except Exception:
+        pass
+    return lambda t: [x for x in _SENT_END.split(t) if x.strip()]
+
+
+def by_sentence(items, split):
+    """Each piece cut into its sentences; the last one keeps the piece's end of paragraph."""
+    out = []
+    for text, ends_para in items:
+        parts = [p.strip() for p in split(text) if p.strip()] or [text]
+        out.extend((p, ends_para and k == len(parts) - 1) for k, p in enumerate(parts))
+    return out
+
+
+def trim_tail(chunks, keep_ms=KEEP_MS, quiet=QUIET):
+    """The chunks without the silence after the voice's last sound, but for keep_ms of it."""
+    chunks = list(chunks)
+    removed = 0.0             # seconds of silence taken off
+    while chunks:
+        rate, data = chunks[-1]
+        a = array.array("h")
+        a.frombytes(data[:len(data) // 2 * 2])
+        n = len(a)
+        while n and -quiet <= a[n - 1] <= quiet:
+            n -= 1
+        removed += (len(a) - n) / float(rate)
+        if n == 0:
+            chunks.pop()          # a chunk of silence alone
+            continue
+        keep = int(min(removed, keep_ms / 1000.0) * rate)
+        chunks[-1] = (rate, (a[:n] + a[n:n + keep]).tobytes() + bytes(2 * max(0, keep - (len(a) - n))))
+        break
+    return chunks
+
+
 class Piece:
     """The sound of one piece, kept in memory until the pieces before it are written."""
 
@@ -65,11 +120,15 @@ class Piece:
         self.samples += len(data) // 2
 
 
-def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.0):
+def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.0,
+        sentence_pause=SENTENCE_PAUSE_MS, paragraph_pause=PARAGRAPH_PAUSE_MS):
     """Speak `text` into `writer` with the driver instances in `synths` (pairs of (synth, target)), each speaking its
     own pieces at the same time; the pieces are written in order. progress(done, total) is called as they are
-    written; cancel is a threading.Event. Returns the seconds of sound written."""
+    written; cancel is a threading.Event. sentence_pause and paragraph_pause are milliseconds of silence, or None
+    for the voice's own pauses. Returns the seconds of sound written."""
     items = book_text.pieces(text)
+    if sentence_pause is not None:
+        items = by_sentence(items, _splitter(synths))
     total = len(items)
     if not total:
         raise ValueError("there is no text to convert")
@@ -131,10 +190,12 @@ def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.
                 if cancel.is_set():
                     raise Cancelled()
                 piece = results.pop(i)
-            for rate, data in piece.chunks:
+            pause = paragraph_pause if items[i][1] else sentence_pause
+            chunks = piece.chunks if pause is None else trim_tail(piece.chunks)
+            for rate, data in chunks:
                 writer.write(data, rate)
-            if piece.samples:
-                writer.silence(PARAGRAPH_PAUSE_MS if items[i][1] else PIECE_PAUSE_MS)
+            if piece.samples and pause:
+                writer.silence(pause)
             if progress:
                 progress(i + 1, total)
     except BaseException:
