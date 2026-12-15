@@ -7,7 +7,7 @@ so it is dropped (connected speech); a plain bare alif at phrase start is read
 with a glottal stop.
 
 Phone set (ASCII, no trailing digits): see phonemes.xml.
-Author: Riad Assoum project (written with Claude). License: LGPL-2.1+ like RHVoice.
+Author: Riad Assoum. License: LGPL-2.1+ like RHVoice.
 """
 import os, sys, re
 
@@ -91,18 +91,28 @@ define Lex
   [ {F} -> "aa" || {q(LAM)} {SH} _ {q(HEH)} {D} "\u0645" {SH} {F} .#. ] ;
 
 # 1. hamzat al-wasl / definite article
+# 2.2: the article's alif after a prefix is silent only before the article's lam (with a sukun, or before the letter it
+# joins, its shadda, or the kasra it takes before another wasla: وَالْكِتَاب، بِالشَّمْس، بِالَّتِي، بِالِاجْتِمَاع); وَالِد and
+# بَالِغ keep their long a (they were read walid and balig)
+define ArtLam [{q(LAM)} [{S0} | {SH} | Cons | {K} [{q(ALEF)} | {q(WASLA)} | {q(ALEF_HAMZA_BELOW)}]]] ;
 define Wasl
-  [[{q(ALEF)} ShortV] -> 0 || .#. PrefixC ShortV _ {q(LAM)} ] .o.
+  [[{q(ALEF)} ShortV] -> 0 || .#. PrefixC ShortV _ ArtLam ] .o.
   [{q(WASLA)} -> 0 || .#. _ ] .o.
   [{q(WASLA)} -> 0 || .#. PrefixC ShortV _ ] .o.
-  [{q(ALEF)} -> 0 || .#. PrefixC ShortV _ {q(LAM)} ] .o.
+  [{q(ALEF)} -> 0 || .#. PrefixC ShortV _ ArtLam ] .o.
+  [{q(ALEF)} -> 0 || .#. PrefixC ShortV PrefixC ShortV _ ArtLam ] .o.
+  # 2.2: a wasla after two prefixes (وَبِٱلْكِتَاب، فَبِٱللَّه، وَكَٱلْبَيْت) or after a prefix left without its vowel
+  # (ووَٱللَّه) is silent too, and with it the article's lam before the letter it joins; it was left in the
+  # pronunciation, the engine could not say the word, and the word, or with a comma after it the whole sentence, was lost
+  [[{q(WASLA)} {q(LAM)}] -> 0 || _ Cons {SH} ] .o.
+  [{q(WASLA)} -> 0 ] .o.
   [{q(ALEF)} -> "Q" || .#. _ Mark ] .o.
   [{q(ALEF)} -> ["Q" "a"] || .#. _ {q(LAM)} ] .o.
   [{q(ALEF)} -> ["Q" "i"] || .#. _ ] ;
 
 # 2. sun letters: unmarked lam of the article before a doubled consonant is silent
 define SunLam
-  [{q(LAM)} -> 0 || [.#. "Q" "a" | .#. "Q" ShortV | .#. | .#. PrefixC ShortV | .#. {q(LAM)} {K}] _ Cons {SH} ] ;
+  [{q(LAM)} -> 0 || [.#. "Q" "a" | .#. "Q" ShortV | .#. | .#. PrefixC ShortV | .#. PrefixC ShortV PrefixC ShortV | .#. {q(LAM)} {K}] _ Cons {SH} ] ;
 
 # 3. the name of God: (al)lah / lillah -> l l aa h
 define Allah [{F} -> "aa" || {q(LAM)} {SH} _ {q(HEH)} Mark* .#. ] ;

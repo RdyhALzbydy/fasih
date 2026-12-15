@@ -12,16 +12,17 @@ defined Tidy: 997 bytes. 4 states, 30 arcs, Cyclic.
 defined DedupShadda: 1.1 kB. 4 states, 40 arcs, Cyclic.
 defined P: 504 bytes. 3 states, 7 arcs, 12 paths.
 defined Lex: 30.0 kB. 90 states, 1854 arcs, Cyclic.
-defined Wasl: 4.3 kB. 14 states, 227 arcs, Cyclic.
-defined SunLam: 7.3 kB. 10 states, 382 arcs, Cyclic.
+defined ArtLam: 2.0 kB. 4 states, 43 arcs, 41 paths.
+defined Wasl: 18.3 kB. 32 states, 1071 arcs, Cyclic.
+defined SunLam: 8.7 kB. 12 states, 469 arcs, Cyclic.
 defined Allah: 1.8 kB. 7 states, 76 arcs, Cyclic.
 defined LongV: 5.0 kB. 19 states, 269 arcs, Cyclic.
 defined TaaMarbuta: 1.0 kB. 3 states, 28 arcs, Cyclic.
 defined Consonants: 5.9 kB. 34 states, 243 arcs, Cyclic.
 defined Singles: 3.1 kB. 1 state, 69 arcs, Cyclic.
 defined Vowels: 818 bytes. 2 states, 14 arcs, Cyclic.
-defined G2P: 257.3 kB. 330 states, 16305 arcs, Cyclic.
-257.3 kB. 330 states, 16305 arcs, Cyclic.
+defined G2P: 471.3 kB. 578 states, 29996 arcs, Cyclic.
+471.3 kB. 578 states, 29996 arcs, Cyclic.
 defined Names: 2.7 kB. 64 states, 97 arcs, 35 paths.
 4.4 kB. 48 states, 116 arcs, Cyclic.
 Writing AT&T file: lseq.att

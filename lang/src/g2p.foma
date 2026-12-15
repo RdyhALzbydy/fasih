@@ -25,16 +25,26 @@ define Lex   [ [..] -> "ِ" || "إ" _ [\Mark | .#.] ] .o.
   [ "َ" -> "aa" || "ل" "ّ" _ "ه" "ُ" "م" "ّ" "َ" .#. ] ;
 
 # 1. hamzat al-wasl / definite article
-define Wasl   [["ا" ShortV] -> 0 || .#. PrefixC ShortV _ "ل" ] .o.
+# 2.2: the article's alif after a prefix is silent only before the article's lam (with a sukun, or before the letter it
+# joins, its shadda, or the kasra it takes before another wasla: وَالْكِتَاب، بِالشَّمْس، بِالَّتِي، بِالِاجْتِمَاع); وَالِد and
+# بَالِغ keep their long a (they were read walid and balig)
+define ArtLam ["ل" ["ْ" | "ّ" | Cons | "ِ" ["ا" | "ٱ" | "إ"]]] ;
+define Wasl   [["ا" ShortV] -> 0 || .#. PrefixC ShortV _ ArtLam ] .o.
   ["ٱ" -> 0 || .#. _ ] .o.
   ["ٱ" -> 0 || .#. PrefixC ShortV _ ] .o.
-  ["ا" -> 0 || .#. PrefixC ShortV _ "ل" ] .o.
+  ["ا" -> 0 || .#. PrefixC ShortV _ ArtLam ] .o.
+  ["ا" -> 0 || .#. PrefixC ShortV PrefixC ShortV _ ArtLam ] .o.
+  # 2.2: a wasla after two prefixes (وَبِٱلْكِتَاب، فَبِٱللَّه، وَكَٱلْبَيْت) or after a prefix left without its vowel
+  # (ووَٱللَّه) is silent too, and with it the article's lam before the letter it joins; it was left in the
+  # pronunciation, the engine could not say the word, and the word, or with a comma after it the whole sentence, was lost
+  [["ٱ" "ل"] -> 0 || _ Cons "ّ" ] .o.
+  ["ٱ" -> 0 ] .o.
   ["ا" -> "Q" || .#. _ Mark ] .o.
   ["ا" -> ["Q" "a"] || .#. _ "ل" ] .o.
   ["ا" -> ["Q" "i"] || .#. _ ] ;
 
 # 2. sun letters: unmarked lam of the article before a doubled consonant is silent
-define SunLam   ["ل" -> 0 || [.#. "Q" "a" | .#. "Q" ShortV | .#. | .#. PrefixC ShortV | .#. "ل" "ِ"] _ Cons "ّ" ] ;
+define SunLam   ["ل" -> 0 || [.#. "Q" "a" | .#. "Q" ShortV | .#. | .#. PrefixC ShortV | .#. PrefixC ShortV PrefixC ShortV | .#. "ل" "ِ"] _ Cons "ّ" ] ;
 
 # 3. the name of God: (al)lah / lillah -> l l aa h
 define Allah ["َ" -> "aa" || "ل" "ّ" _ "ه" Mark* .#. ] ;

@@ -27,6 +27,29 @@ for lang in ("Arabic", "ArabicEnglish"):
     check("%s numbers: 105 is three digits" % lang, num.apply(list("105")) == {("وَاحِد", "صِفْر", "خَمْسَة")})
     check("%s spell: 0 is صفر" % lang, spell.apply(["0"]) == {("صِفْر",)})
     check("%s key: 0 is صفر" % lang, key.apply(["0"]) == {("صِفْر",)})
+# 2.2: a wasla after two prefixes, or after a prefix left without its vowel (ووَٱللَّه), was left in the pronunciation; the
+# engine could not say the word and dropped it, and with a comma after it the whole sentence. The article's alif after a
+# prefix is silent only before the article's lam, so وَالِد and بَالِغ keep their long a.
+G2P_CASES = [
+    ("وَبِٱلْكِتَابِ", "w a b i l k i t aa b i"),
+    ("وَبِالْكِتَابِ", "w a b i l k i t aa b i"),
+    ("فَبِٱللَّهِ", "f a b i l l aa h i"),
+    ("وَبِٱلشَّمْسِ", "w a b i sh sh a m s i"),
+    ("وَبِالتَّالِي", "w a b i t t aa l ii"),
+    ("وَكَٱلْبَيْتِ", "w a k a l b a y t i"),
+    ("ووَٱللَّه", "w w a l l aa h"),
+    ("وَالِدٌ", "w aa l i d u n"),
+    ("بَالِغٌ", "b aa l i g u n"),
+    ("وَالْكِتَابُ", "w a l k i t aa b u"),
+    ("بِالشَّمْسِ", "b i sh sh a m s i"),
+    ("بِالَّتِي", "b i l l a t ii"),
+]
+for lang in ("Arabic", "ArabicEnglish"):
+    g2p = Fst(os.path.join(ROOT, "lang", lang, "g2p.fst"))
+    for word, want in G2P_CASES:
+        got = {" ".join(x) for x in g2p.apply(list(word))}
+        check("%s g2p: %s is %s" % (lang, word, want), got == {want})
+        check("%s g2p: %s keeps no wasla" % (lang, word), not any("ٱ" in x for x in got))
 fr = os.path.join(ROOT, "lang_fr", "French")
 if os.path.isdir(fr):
     num, spell = Fst(os.path.join(fr, "numbers.fst")), Fst(os.path.join(fr, "spell.fst"))
