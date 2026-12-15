@@ -6,7 +6,7 @@ How Fasih is put together, for anyone rebuilding or retraining it. The README ex
 
 `addon_src/build_release.sh VERSION OUT.nvda-addon` builds the add-on from this repository alone: the built-in voices in `voices/`, the languages in `lang/Arabic` and `lang_fr/French`, the engine DLLs in `third_party/rhvoice-win-x64`, Rawi, the driver and the documentation (help pages generated from the READMEs). Set `FASIH_SHARP=1` to keep Sharpening patches when the voices have them. `tools/make_packs.py VERSION OUT` builds the downloadable packs of the voices present in `voices/` and writes `voices.json` for the whole catalogue: it starts from `tools/voices_catalogue.json` (the published catalogue), replaces the entries of the packs it built and carries every other voice forward, stops if a voice would leave the catalogue (`FASIH_DROP=Name` removes one on purpose) or an entry has no SHA-256, and a voice's version changes only when its files change. Commit `tools/voices_catalogue.json` and `tools/voice_versions.json` with each upload; `FASIH_DRY=1` leaves them as they are.
 
-`tests/test_arabic.py` runs the text tests (Arabic pipeline, French front end, patches, limiter, downloader). The full Rawi tests also need `RAWI_ORT_LIB` (an ONNX Runtime library) and `FASIH_ADDON_DIR` (a built driver folder).
+`tests/README.md` lists the tests: most need nothing built; the engine-dependent ones need `FASIH_TEST_RHVOICE_LIB` and `FASIH_TEST_ADDON`, and the full Rawi tests `RAWI_ORT_LIB` and `FASIH_ADDON_DIR`.
 
 ## Engine
 

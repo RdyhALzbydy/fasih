@@ -39,6 +39,17 @@ jobs:
           for p in rhvoice-portability.patch rhvoice-world-vocoder.patch rhvoice-language-features.patch rhvoice-skip-bad-words.patch rhvoice-bilingual.patch rhvoice-question-intonation.patch rhvoice-compounds.patch; do
             git -C /tmp/rhv apply --whitespace=nowarn "$PWD/engine/$p" || { echo "engine/$p does not apply"; exit 1; }
           done
+      - name: Updates, the administrator step, the voice catalogue, spoken progress, voice pack patches
+        run: |
+          python tests/test_updates.py
+          python tests/test_sapi_elevated.py
+          python tests/test_catalogue.py
+          python tests/test_spoken_progress.py
+          python tests/test_voice_patch.py
+      - name: German, Norwegian and Turkish front ends; Cadence Pulse without its model
+        run: |
+          python tests/test_more_langs.py
+          python tests/test_cadence.py
       - name: Build the add-on from a clean checkout
         run: bash addon_src/build_release.sh ci build/Fasih-ci.nvda-addon
       - name: Nothing that silences the engine leaves the text pipeline
@@ -86,3 +97,10 @@ jobs:
           FASIH_TEST_RHVOICE_LIB=$PWD/build/rhvoice/b/src/lib/libRHVoice.so FASIH_TEST_ADDON=$PWD/build/x python tests/test_sapi.py
           sudo apt-get install -y -qq ffmpeg
           FASIH_TEST_RHVOICE_LIB=$PWD/build/rhvoice/b/src/lib/libRHVoice.so FASIH_TEST_ADDON=$PWD/build/x python tests/test_convert.py
+      # 2.22: these ran nowhere. The neural fallback speaks through the built engine; the Cadence Pulse driver needs the
+      # Cadence model (FASIH_TEST_CADENCE, FASIH_CADENCE_LIB), which this job does not download, and says when it skips
+      - name: Neural fallback and Cadence Pulse driver through the built engine
+        run: |
+          FASIH_TEST_RHVOICE_LIB=$PWD/build/rhvoice/b/src/lib/libRHVoice.so FASIH_TEST_ADDON=$PWD/build/x python tests/test_neural_fallback.py
+          FASIH_TEST_RHVOICE_LIB=$PWD/build/rhvoice/b/src/lib/libRHVoice.so FASIH_TEST_ADDON=$PWD/build/x python tests/test_cadence_driver.py
+          FASIH_TEST_RHVOICE_LIB=$PWD/build/rhvoice/b/src/lib/libRHVoice.so FASIH_TEST_ADDON=$PWD/build/x python tests/test_more_langs.py

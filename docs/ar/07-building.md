@@ -52,7 +52,7 @@ cp build/rhvoice/bw/src/core/libRHVoice_core.dll third_party/rhvoice-win-x64/
 python3 tests/test_arabic.py
 ```
 
-تختبر مسار النص العربي، والواجهة الفرنسية، والرقع، والمحدِّد، والتنزيل. اختبارات راوي الكاملة تحتاج `RAWI_ORT_LIB` و`FASIH_ADDON_DIR`.
+هذا ملف واحد من الاختبارات؛ `tests/README.md` يسرد الملفات كلها، وكلٌّ منها يُشغَّل بـ `python3 tests/الاسم.py`. أكثرها لا يحتاج شيئًا مبنيًّا، والتي تحتاج المحرك تحتاج `FASIH_TEST_RHVOICE_LIB` و`FASIH_TEST_ADDON`، واختبارات راوي الكاملة تحتاج `RAWI_ORT_LIB` و`FASIH_ADDON_DIR`.
 
 ## نشر إصدار
 

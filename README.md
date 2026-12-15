@@ -181,7 +181,7 @@ In NVDA's Tools menu, **Fasih > Pronunciation dictionary** lists the words you w
 - `third_party/`: what the release build packages from other projects: RHVoice's NVDA driver and Windows libraries (built from source with the WORLD patch), RHVoice's English language and the Bdl voice, ClaritySynth's Arabic modules, ONNX Runtime and the Rawi model.
 - `tools/make_packs.py`: builds the voice packs and their list (`voices.json`) for the "voices" release.
 - `tools/`: the training stages (`new_voice.sh`), calibration, `freeze_stats.py`, and `hts_edit.py` / `prebuilt.py`, which match a voice delivered already built.
-- `tests/test_arabic.py`: Arabic regression tests (waqf, hamzat al-wasl, helping vowels, merging your own harakat, script splitting, and the full pipeline when Rawi is available).
+- `tests/`: the test suite; [tests/README.md](tests/README.md) lists every file and what the engine-dependent ones need.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version. The add-on is available in English and Arabic.
 

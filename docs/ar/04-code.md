@@ -57,4 +57,4 @@
 python3 tests/test_arabic.py
 ```
 
-اختبارات راوي الكاملة تحتاج أيضًا `RAWI_ORT_LIB` (مكتبة ONNX Runtime) و`FASIH_ADDON_DIR` (مجلد برنامج تشغيل مبني).
+اختبارات راوي الكاملة تحتاج أيضًا `RAWI_ORT_LIB` (مكتبة ONNX Runtime) و`FASIH_ADDON_DIR` (مجلد برنامج تشغيل مبني). هذا ملف واحد من بين ملفات الاختبار كلها، ويسردها `tests/README.md` مع ما يحتاجه كلٌّ منها.
