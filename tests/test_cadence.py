@@ -52,6 +52,21 @@ m["voices"]["en"] = cm.manifest_entry(cm.CATALOGUE[2])
 cm.write_manifest(base, m)
 check("English listed but its files missing: not offered", all(lang == "ar" for _i, _l, lang in cm.voices(base)))
 check("the licence is not counted as a file the engine needs", "LICENSE-Cadence-Pulse.txt" not in m["engine"]["files"])
+# 2.22: the library's file name is Fasih's own, never the manifest's; files changed after the download are refused
+m["engine"]["library"] = os.path.join("..", "..", "elsewhere.dll")
+cm.write_manifest(base, m)
+check("a library path written in the manifest is not used", cm.library_path(base) == os.path.join(base, "cadence_pulse_x64.dll"))
+check("an empty (changed) engine file is refused before it is loaded", not cm.check_files(base, "engine", "engine"))
+with open(os.path.join(base, "ar", "cadence_hnm_ar.bin"), "wb") as f:
+    f.write(b"Arabic voice")
+import hashlib as _hl
+_ar = cm.CATALOGUE[1]
+cm.CATALOGUE[1] = (_ar[0], _ar[1], _ar[2], [(_ar[3][0][0], _hl.sha256(b"Arabic voice").hexdigest(), _ar[3][0][2])], _ar[4])
+check("a voice file as downloaded is accepted", cm.check_files(base, "voices", "ar"))
+with open(os.path.join(base, "ar", "cadence_hnm_ar.bin"), "wb") as f:
+    f.write(b"Arabic voicf")
+check("the same file changed afterwards is refused", not cm.check_files(base, "voices", "ar"))
+cm.CATALOGUE[1] = _ar
 if old_lib:
     os.environ["FASIH_CADENCE_LIB"] = old_lib
 

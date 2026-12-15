@@ -17,6 +17,7 @@ voices; the English ones read text in other languages, as secondary voices.
 Riad Assoum (رياض أَسُّوم)."""
 
 import ctypes
+import hashlib
 import json
 import os
 import queue
@@ -110,7 +111,38 @@ def library_path(base, m=None):
         return None
     if os.environ.get("FASIH_CADENCE_LIB"):          # tests: the Linux build of the same engine
         return os.environ["FASIH_CADENCE_LIB"]
-    return os.path.join(base, e.get("library", "cadence_pulse_x64.dll"))
+    # 2.22: the file name is Fasih's own, never the manifest's (a path written there could load any library into NVDA)
+    return os.path.join(base, entry_for("engine", "engine")[4]["library"])
+
+
+_checked = {}
+
+
+def check_files(base, kind, key):
+    """2.22: the installed files of a catalogue entry are hashed again before the engine loads them (once per change of
+    the files), so a library or voice replaced after the download is refused instead of being run inside NVDA."""
+    entry = entry_for(kind, key)
+    if not entry:
+        return False
+    for _url, sha, dest in entry[3]:
+        if dest.endswith(".txt"):
+            continue
+        path = os.path.join(base, dest)
+        try:
+            st = os.stat(path)
+        except OSError:
+            return False
+        stamp = (st.st_size, st.st_mtime_ns)
+        if _checked.get(path) == (stamp, sha):
+            continue
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        if h.hexdigest() != sha:
+            return False
+        _checked[path] = (stamp, sha)
+    return True
 
 
 def voices(base):
@@ -290,6 +322,10 @@ class Engine(object):
         e = m["voices"].get(lang)
         if not path or not _present(self.base, e):
             raise RuntimeError("this Cadence Pulse voice is not installed")
+        if not check_files(self.base, "voices", lang) or not (os.environ.get("FASIH_CADENCE_LIB")
+                                                              or check_files(self.base, "engine", "engine")):
+            raise RuntimeError("a Cadence Pulse file is not the one that was downloaded; download it again")
+        e = dict(entry_for("voices", lang)[4])           # the voice files by Fasih's own names, never the manifest's
         if self.lib is None or self.lib.path != path:
             if self.lib is not None:
                 self.lib.close()
