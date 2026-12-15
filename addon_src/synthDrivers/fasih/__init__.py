@@ -644,7 +644,7 @@ class DoneCallback:
 
 # 2.1: what the speech thread is doing, so a stop that is not honoured can be reported
 # ([phase, voice, text, since]); read by SynthDriver.cancel's check
-_busy = [None, None, b"", 0.0]
+_busy = [None, None, 0, 0.0]          # 2.22: the length of the text, not the text
 
 
 def _report_if_stuck(token):
@@ -652,7 +652,7 @@ def _report_if_stuck(token):
     never the text being read)."""
     if _busy[0] is not None and _busy[3] == token:
         log.warning("Fasih: a stop was not honoured after 1 s: %s, voice %s, %.1f s in, %d bytes of text" % (
-            _busy[0], _busy[1], time.time() - token, len(_busy[2])))
+            _busy[0], _busy[1], time.time() - token, _busy[2]))
 
 
 _KEEP_IN_FALLBACK = re.compile("[^\\w\\s.,!?\u060c\u061f\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]")
@@ -741,7 +741,7 @@ class SpeakText:
         self.__player.raw = False
         self.__player.on_new_message()
         vp = self.__synth_params.voice_profile
-        _busy[:] = ["engine", vp.decode("utf-8", "replace") if vp else None, self.__text, _busy[3] or time.time()]
+        _busy[:] = ["engine", vp.decode("utf-8", "replace") if vp else None, len(self.__text or b""), _busy[3] or time.time()]
         try:
             ok = self.__lib.RHVoice_speak(msg)
             if not ok and not self.__cancel_flag.is_set():

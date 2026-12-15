@@ -439,7 +439,9 @@ def test_host(timeout=120):
 	def read():
 		head = p.stdout.read(5)
 		if len(head) == 5:
-			result.append((head[:1], p.stdout.read(struct.unpack("<I", head[1:])[0])))
+			n = struct.unpack("<I", head[1:])[0]
+			# 2.22: a broken host cannot make NVDA allocate gigabytes; its answer is a short message
+			result.append((head[:1], p.stdout.read(n) if n <= 1 << 20 else b"(an answer of %d bytes)" % n))
 	t = threading.Thread(target=read, daemon=True)
 	t.start()
 	t.join(timeout)

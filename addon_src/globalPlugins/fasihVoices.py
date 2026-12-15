@@ -1099,7 +1099,7 @@ def _catalogue():
 	path = folder.joinpath("packages-%s.json" % PKG_VERSION)
 	try:
 		data = json.loads(path.read_text(encoding="utf-8"))
-		expires = datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.timezone.utc) + datetime.timedelta(seconds=data.get("ttl", 3600))
+		expires = datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.timezone.utc) + datetime.timedelta(seconds=min(max(int(data.get("ttl", 3600) or 0), 0), 86400))   # 2.22: a day at most, whatever the catalogue says
 		if expires > datetime.datetime.now(datetime.timezone.utc):
 			return data
 	except (OSError, ValueError):
@@ -2870,6 +2870,8 @@ class _UpdateChecker(object):
 
 	def check(self, manual):
 		if self.running:
+			if manual:            # 2.22: a second request while one runs is answered, not ignored
+				ui.message(_("Fasih is already checking for updates"))
 			return
 		self.running = True
 		include_betas = bool(_setting("updateBetas", False)) or _is_prerelease_version(_current_version())

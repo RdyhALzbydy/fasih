@@ -2335,3 +2335,7 @@ msgstr "جارٍ التشكيل"
 #: synthDrivers/fasih/__init__.py
 msgid "Fasih's sound settings are applied"
 msgstr "طُبِّقت إعدادات صوت فصيح"
+
+#: globalPlugins/fasihVoices.py
+msgid "Fasih is already checking for updates"
+msgstr "فصيح يبحث عن التحديثات بالفعل"

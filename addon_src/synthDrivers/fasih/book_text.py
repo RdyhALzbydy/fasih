@@ -83,7 +83,10 @@ def epub_text(path):
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         cont = z.read("META-INF/container.xml").decode("utf-8", "replace")
-        opf_path = re.search(r'full-path="([^"]+)"', cont).group(1)
+        m = re.search(r'full-path="([^"]+)"', cont)
+        if not m:                      # 2.22: a book without its rootfile is said to be unreadable, not a crash
+            raise ValueError("this EPUB book has no table of contents (container.xml names no rootfile)")
+        opf_path = m.group(1)
         opf = z.read(opf_path).decode("utf-8", "replace")
         base = posixpath.dirname(opf_path)
         items = {m.group(1): html.unescape(m.group(2)) for m in re.finditer(r'<item\b[^>]*?\bid="([^"]+)"[^>]*?\bhref="([^"]+)"', opf)}
