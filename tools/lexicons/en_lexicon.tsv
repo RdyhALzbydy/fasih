@@ -14546,7 +14546,7 @@ atsu	ae1 t s uw0
 atsugi	ae1 t s uw0 g iy0
 atsuko	ae0 t s uw1 k ow0
 atsumi	ae1 t s uw0 m iy0
-atsushi	aa0 s s uw0 sh iy0
+atsushi	aa0 t s uw1 sh iy0
 atta	ae1 t ax
 attaboy	ae1 t ax b oy1
 attaboys	ae1 t ax b oy1 z
@@ -59648,6 +59648,13 @@ diacranterian	d aa1 ih0 ax0 k r ae0 n t iy0 r iy0 ax0 n
 diacritic	d ay1 ax k r ih1 t ax k
 diacritical	d ay1 ax k r ih1 t ax k ax l
 diacritics	d ay1 ax k r ih1 t ax k s
+diacritization	d ay0 ax k r ih0 t ax z ey1 sh ax n
+diacritize	d ay0 ax k r ih1 t ay0 z
+diacritized	d ay0 ax k r ih1 t ay0 z d
+diacritizer	d ay0 ax k r ih1 t ay0 z er0
+diacritizers	d ay0 ax k r ih1 t ay0 z er0 z
+diacritizes	d ay0 ax k r ih1 t ay0 z ax z
+diacritizing	d ay0 ax k r ih1 t ay0 z ih0 ng
 diacylglycerol	d ay1 ax0 s ih1 l g l ih0 s er0 r aa1 l
 diadem	d ay1 ax d eh1 m
 diadema	d ay1 ax0 d ih0 m ax0
@@ -111135,7 +111142,7 @@ ipfw	ih1 p f w ax0
 iphegenia	ih1 f ax jh ax n ay1 ax
 iphigenia	ih1 f ay0 jh iy1 n iy0 ax0
 iphiginia	ih1 f ax jh iy0 n iy1 ax
-iphone	ay1 f ow n
+iphone	ay1 f ow1 n
 iphone's	ay1 f ow0 n z
 iphones	ay1 f ow1 n z
 iphoto	ih1 f ow0 t ow1
@@ -122995,7 +123002,7 @@ kuribayashi	k y uh1 r r ih0 b ey0 ae1 sh iy0
 kurien	k y uh1 r r iy0 ax0 n
 kurier	k ah1 r iy0 er0
 kurihara	k uw1 r ih0 hh aa1 r ax
-kuril	k er0 ax l
+kuril	k uh1 r ih0 l
 kurile	k y uh1 r r ay0 l
 kurilla	k er0 ih1 l ax
 kurinsky	k y er1 ih1 n s k iy0
@@ -126733,7 +126740,7 @@ legi	l eh1 g iy0
 legia	l eh1 jh ax0
 legian	l eh1 jh ax0 n
 legibility	l eh1 jh ax b ih1 l ax t iy0
-legible	l eh0 g ax b ax l
+legible	l eh1 jh ax b ax l
 legibly	l eh1 jh ax0 b l iy0
 legibus	l eh1 jh ax0 b ax0 s
 legio	l eh1 jh ih0 ow1
@@ -149747,7 +149754,7 @@ murkrow	m er1 k r ow0
 murky	m er1 k iy0
 murley	m er1 l iy0
 murli	m er1 l iy0
-murmansk	m er0 m ae0 n s k
+murmansk	m uh0 r m aa1 n s k
 murmelstein	m er1 m ih0 l s t ay1 n
 murmur	m er1 m er0
 murmuration	m er1 m ax0 r ey0 ih0 sh ax0 n
@@ -158352,7 +158359,7 @@ offhandedly	aa0 f hh ae1 n d ax0 d l iy0
 offhandedness	aa0 f hh ae1 n d ax0 d n ax0 s
 offi	ao1 f iy0
 offic	aa1 f ih0 k
-offical	ax f ih0 sh ax l
+offical	ax f ih1 sh ax l
 offically	aa1 f ih0 k l iy0
 officals	ao1 f ih0 k ax l z
 office	ao1 f ax s
@@ -159102,7 +159109,7 @@ olmec	ow1 uh0 l m eh0 k
 olmecs	aa1 l m eh0 k s
 olmeda	ow0 l m ey1 d ax
 olmedo	ow0 l m ey1 d ow0
-olmert	ow0 l m er0 t
+olmert	ow1 l m er0 t
 olmo	ow1 l m ow0
 olmos	ow1 l m ow0 z
 olms	ow1 m z
@@ -159540,6 +159547,7 @@ onnes	aa1 n z
 onni	aa1 n iy0
 onnit	aa1 n ih0 t
 onno	aa1 n ow0
+onnx	aa1 n ax k s
 ono	ow1 n ow0
 ono's	ow1 n ow0 z
 onocentaur	aa1 n ax0 s eh1 n t ao0
@@ -184422,7 +184430,7 @@ regus	r ih0 g y uw1 z
 regwan	r eh1 g w aa0 n
 reh	r eh1
 reha	r iy1 hh ax
-rehab	r iy0 hh ae0 b
+rehab	r iy1 hh ae0 b
 rehabbed	r ih0 hh ae1 b d
 rehabbing	r ih0 hh ae1 b ih0 ng
 rehabilitate	r iy1 hh ax b ih1 l ax t ey1 t
@@ -194158,7 +194166,7 @@ saria	s eh1 r iy0 ax0
 saric	s ae1 r ih0 k
 sarich	s ae1 r ih0 k
 sarika	s aa1 r r ih0 k ax0
-sarin	s aa0 r ih0 n
+sarin	s aa1 r ih0 n
 sarina	s aa0 r r iy1 n ax0
 sarine	s aa0 r iy1 n iy0
 saris	s aa1 r iy0 z
@@ -196959,6 +196967,8 @@ screenplays	s k r iy1 n p l ey1 z
 screenprint	s k r iy1 n p r ih0 n t
 screenprinting	s k r iy1 n p r ih0 n t ih0 ng
 screenrant	s k r iy1 n r ax0 n t
+screenreader	s k r iy1 n r iy1 d er0
+screenreaders	s k r iy1 n r iy1 d er0 z
 screens	s k r iy1 n z
 screensaver	s k r iy1 n s ey0 ih0 v ax0
 screensavers	s k r iy1 n s ey0 v er0 z
@@ -219325,6 +219335,7 @@ tashi	t ae1 sh iy0
 tashin	t ae1 sh ih0 n
 tashiro	t aa0 sh ih1 r ow0
 tashjian	t ae1 sh jh iy0 ax n
+tashkeel	t ae0 sh k iy1 l
 tashkent	t ae1 sh k eh1 n t
 tashlikh	t aa1 sh l iy0 k
 tasi	t ae1 s iy0
@@ -221806,7 +221817,7 @@ thatching	th ae1 ch ih0 ng
 thatd	th ae1 t d
 thati	th ae1 t iy0
 thatis	th ae1 t iy0 z
-thatll	dh ae t ax l
+thatll	dh ae1 t ax l
 thatness	dh ae1 t n ax0 s
 thats	dh ae1 t s
 thatt	th ae1 t
@@ -242282,7 +242293,7 @@ who'll	hh uw1 l
 who'm	hh uw1 ax0 m
 who're	hh uw1 er0
 who's	hh uw1 z
-who've	hh uw0 v
+who've	hh uw1 v
 whoa	w ow1
 whoaaa	w ow1 aa0
 whoah	w ow1

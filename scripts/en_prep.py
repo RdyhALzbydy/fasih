@@ -194,6 +194,39 @@ def prepare(text, day_first=True, homographs=False):
         else: d, mo = (a, b)
         return date(d, mo, y) or m.group(0)
     t = re.sub(r"\b(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})\b", slash, t)
+    # 2.22: ordinals (1st, 22nd, 103rd) when the ending fits the number; a bilingual voice said "one st"
+    def ordnum(m):
+        n, suf = int(m.group(1).replace(",", "")), m.group(2).lower()
+        want = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        return ordinal(n) if suf == want and n < 1000000 else m.group(0)
+    t = re.sub(r"\b(\d{1,3}(?:,\d{3})|\d{1,6})(st|nd|rd|th|ST|ND|RD|TH)\b", ordnum, t)
+    # 2.22: clock times (10:45, 3:05 pm, 9:00 a.m.); a bilingual voice read them in pieces
+    def clock(m):
+        h, mi, ap = int(m.group(1)), int(m.group(2)), m.group(3)
+        if mi == 0:
+            said = words(h) + (" o'clock" if not ap and h <= 12 else " hundred" if not ap else "")
+        else:
+            said = words(h) + " " + ("oh " + ONES[mi] if mi < 10 else words(mi))
+        return said + (" " + ap[0].upper() + " M" if ap else "")
+    t = re.sub(r"(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?:\s?([AaPp])\.?\s?[Mm]\.?(?![A-Za-z]))?", clock, t)
+    # 2.22: short weekday and month names in dates (Mon, 5 Jan; Fri. Dec 18; Mon-Fri): the dictionary said "mohn" and "deck"
+    dot = r"(?:\.(?=,|\s*\d|\s+[a-z]))?"     # an abbreviation's full stop, kept where it ends a sentence
+    mon = r"(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)"
+    full = dict(zip("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), MONTHS)); full["Sept"] = "September"
+    t = re.sub(r"\b" + mon + r"\.?(?=\s+\d)", lambda m: full[m.group(1)], t)
+    t = re.sub(r"(?<=\d)(\s+)" + mon + r"\b" + dot, lambda m: m.group(1) + full[m.group(2)], t)
+    days = {"Mon": "Monday", "Tue": "Tuesday", "Tues": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday", "Thur": "Thursday",
+            "Thurs": "Thursday", "Fri": "Friday", "Sat": "Saturday", "Sun": "Sunday"}
+    day = r"(Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)"
+    t = re.sub(r"\b" + day + r"\.?(?=,?\s*(?:\d|(?:" + "|".join(MONTHS) + r")\b))", lambda m: days[m.group(1)], t)
+    t = re.sub(r"\b" + day + r"\.?(\s*(?:-|\u2013|to|through)\s*)" + day + r"\b" + dot,
+               lambda m: days[m.group(1)] + (" to " if m.group(2).strip() in ("-", "\u2013") else m.group(2)) + days[m.group(3)], t)
+    t = re.sub(r"\b(Tues?|Thu(?:rs?)?|Fri)\b" + dot, lambda m: days[m.group(1)], t)
+    for _ in range(2):      # Mon, Wed and Sat in a list of days
+        t = re.sub(r"(day(?:,| and| or|, and|, or)\s+)(Mon|Wed|Sat|Sun)\b" + dot, lambda m: m.group(1) + days[m.group(2)], t)
+    # a year after a month (December 2026, December 16, 2026, 16 December 2026) is said as a year
+    t = re.sub(r"\b(" + "|".join(MONTHS) + r")(\s+\d{1,2}(?:st|nd|rd|th)?,?|,)?\s+(1[1-9]\d\d|20\d\d)\b(?![\d:.,]\d)",
+               lambda m: m.group(1) + (m.group(2) or "") + " " + year(m.group(3)), t)
     # decades and years
     t = re.sub(r"\b(1[1-9]\d0|20[0-9]0)s\b", lambda m: decade(m.group(1)), t)
     t = re.sub(r"(?:'|\b)([2-9]0)s\b", lambda m: decade(m.group(1)), t)
