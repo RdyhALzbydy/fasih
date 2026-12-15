@@ -85,6 +85,12 @@ def _fasih_groups(voices):
 	return [{"lang2code": code, "name": label, "fasih": True, "voices": found[code]} for code, label in FASIH_GROUPS if code in found]
 
 
+def _safe_id(x):
+	"""2.22: a catalogue id goes into the add-on's name, and so into the folder it is installed in: only letters, digits,
+	dot, dash and underscore are kept, and never two dots in a row, whatever the catalogue says."""
+	return re.sub(r"\.{2,}", "_", re.sub(r"[^A-Za-z0-9._-]", "_", str(x))) or "_"
+
+
 def _size(n):
 	if n is None:
 		return _("unknown")
@@ -114,7 +120,7 @@ class VoiceBundle(addonHandler.AddonBundle):
 		lang_version = str(1000 * int(lang["version"]["major"]) + int(lang["version"]["minor"]))
 		voice_version = "%s.%s" % (voice["version"]["major"], voice["version"]["minor"])
 		self._conf = ConfigObj(configspec=addonHandler.AddonManifest.configspec, encoding="utf-8", default_encoding="utf-8")
-		self._conf["name"] = "RHVoice-voice-%s-%s" % (lang["id"], voice["id"])
+		self._conf["name"] = "RHVoice-voice-%s-%s" % (_safe_id(lang["id"]), _safe_id(voice["id"]))
 		self._conf["summary"] = "RHVoice %s, %s voice" % (voice["name"], lang["name"])
 		self._conf["description"] = self._conf["summary"]
 		self._conf["author"] = "Contributors to the RHVoice project"
@@ -167,12 +173,12 @@ class FasihVoiceBundle(addonHandler.AddonBundle):
 		self._voice = voice
 		self.files = {}
 		self._conf = ConfigObj(configspec=addonHandler.AddonManifest.configspec, encoding="utf-8", default_encoding="utf-8")
-		self._conf["name"] = "RHVoice-voice-fasih-%s" % voice["id"]
+		self._conf["name"] = "RHVoice-voice-fasih-%s" % _safe_id(voice["id"])
 		# Translators: the summary of a downloaded voice in NVDA's add-on manager; %s is the voice's name
 		self._conf["summary"] = (_("Fasih %s (premium Arabic voice)") if voice.get("quality") == "premium" else _("Fasih %s (Arabic voice)")) % _localized(voice, "name")
 		if voice.get("kind") == "language":
 			# 2.2: a language pack (German, Norwegian, Turkish): the reading rules its voices and the trainer need
-			self._conf["name"] = "RHVoice-language-fasih-%s" % voice["id"]
+			self._conf["name"] = "RHVoice-language-fasih-%s" % _safe_id(voice["id"])
 			# Translators: the summary of a downloaded language in NVDA's add-on manager; %s is the language's name
 			self._conf["summary"] = _("Fasih %s language") % _localized(voice, "name")
 		self._conf["description"] = _localized(voice, "description") or self._conf["summary"]
@@ -2526,6 +2532,8 @@ class DiacritizeDialog(wx.Dialog):
 		self.output.SetValue("")
 		self.gauge.SetValue(0)
 		self.status.SetLabel(_("Diacritizing..."))
+		ui.message(_("Diacritizing"))           # 2.22: the start and the progress are said, not only shown
+		self._spoken = _SpokenProgress()
 		total = sum(len(x) for x in pieces) or 1
 
 		def work():
@@ -2561,6 +2569,8 @@ class DiacritizeDialog(wx.Dialog):
 			return
 		self.gauge.SetValue(min(pct, 100))
 		self.status.SetLabel(_("{pct}% done").format(pct=pct))
+		if getattr(self, "_spoken", None) and self._spoken.due(pct):
+			ui.message(_("{pct}% done").format(pct=pct))
 
 	def _finished(self, result, cancelled, err, secs, n):
 		if not self:

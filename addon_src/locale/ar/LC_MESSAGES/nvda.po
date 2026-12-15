@@ -2327,3 +2327,11 @@ msgstr "ستتوفر بعد إعادة تشغيل NVDA."
 #: globalPlugins/fasihVoices.py
 msgid "Install voices"
 msgstr "تثبيت الأصوات"
+
+#: globalPlugins/fasihVoices.py
+msgid "Diacritizing"
+msgstr "جارٍ التشكيل"
+
+#: synthDrivers/fasih/__init__.py
+msgid "Fasih's sound settings are applied"
+msgstr "طُبِّقت إعدادات صوت فصيح"

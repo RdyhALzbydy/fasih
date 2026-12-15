@@ -1800,6 +1800,9 @@ class SynthDriver(SynthDriver):
                     cur = synthDriverHandler.getSynth()
                     if cur is not None and cur.name == name:
                         synthDriverHandler.setSynth(name)
+                        # 2.22: the reload cuts what was being said; once Fasih is back, it says why
+                        import ui
+                        ui.message(_("Fasih's sound settings are applied"))
                 except Exception:
                     log.error("Fasih: cannot reload after a quality setting", exc_info=True)
 

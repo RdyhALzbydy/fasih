@@ -57,5 +57,14 @@ run = piece("	def run(self):\n		import os\n		err = None", "	def _finish(")
 check("a release with no SHA-256 is refused before anything is downloaded",
       run.index("this release has no checksum") < run.index("requests.get"))
 check("the update is not written to a fixed name in the temp folder", "mkdtemp" in run and "gettempdir" not in run)
+# 2.22: a catalogue id cannot steer the install folder; uninstalling Fasih removes its language packs too
+ns2 = {"re": re}
+exec(src[src.index("def _safe_id("):src.index("def _size(n):")], ns2)
+check("ids of the published catalogue are kept", all(ns2["_safe_id"](x) == x for x in ("nour", "gilles-premium", "rawan-premium", "german")))
+check("a path in an id is made harmless", "/" not in ns2["_safe_id"]("../../x") and ".." not in ns2["_safe_id"]("../../x") and "\\" not in ns2["_safe_id"]("a\\b"))
+check("every add-on name built from a catalogue id is sanitised", len(re.findall(r'%s" % _safe_id\(', src)) == 2 and "_safe_id(lang[\"id\"])" in src)
+INSTALL = open(os.path.join(REPO, "addon_src", "install.py"), encoding="utf-8").read()
+check("uninstall removes language packs too", '"RHVoice-language-fasih-"' in INSTALL[INSTALL.index("def onUninstall"):])
+
 print("\n%d failure(s)" % fails)
 sys.exit(1 if fails else 0)

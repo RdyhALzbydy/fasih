@@ -83,7 +83,8 @@ def onUninstall():
 	if not _ask():
 		return
 	for addon in addonHandler.getAvailableAddons():
-		if addon.name.startswith("RHVoice-voice-fasih-") and not addon.isPendingRemove:
+		# 2.22: Fasih's language packs (German, Norwegian, Turkish) go too; they were left behind
+		if addon.name.startswith(("RHVoice-voice-fasih-", "RHVoice-language-fasih-")) and not addon.isPendingRemove:
 			try:
 				addon.requestRemove()
 			except Exception:
