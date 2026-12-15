@@ -2142,6 +2142,13 @@ msgstr ""
 "الأصوات العصبية جاهزة. اختر أحدها من إعدادات الكلام في NVDA؛ تنتهي أسماؤها "
 "بكلمة عصبي."
 
+msgid ""
+"English neural voices are ready. Choose one as the secondary voice in NVDA's "
+"Speech settings; their names end in neural."
+msgstr ""
+"الأصوات العصبية الإنجليزية جاهزة. اختر أحدها صوتًا ثانويًا من إعدادات الكلام "
+"في NVDA؛ تنتهي أسماؤها بكلمة عصبي."
+
 msgid "Check the installed components to remove first."
 msgstr "حدِّد المكونات المثبَّتة المراد إزالتها أولًا."
 
