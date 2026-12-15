@@ -971,6 +971,12 @@ class TrainerDialog(wx.Dialog):
 
 	def setStatus(self, text):
 		if self and self.status.GetValue() != text:
+			# 2.22: while the box has the focus it is rewritten at most every fifteen seconds, so it can be read; the
+			# job's timer changed it every two seconds and the reader lost their place
+			now = time.monotonic()
+			if self.status.HasFocus() and now - getattr(self, "_statusAt", 0.0) < 15.0:
+				return
+			self._statusAt = now
 			self.status.SetValue(text)
 
 	def onTimer(self, evt=None):
