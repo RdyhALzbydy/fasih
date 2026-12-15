@@ -1370,6 +1370,205 @@ class NeuralVoicesDialog(wx.Dialog):
 		ui.message(_("Removed"))
 
 
+# --- Cadence Pulse voices (2.2): optional downloads, in a window of their own ---
+# Zakaria Belhadi's (Notex29) Cadence Pulse engine and voices (github.com/notex29/cadence-pulse-android-sdk, Cadence Pulse
+# Binary SDK License: free to use, credited to its author). The files come from the author's repository, are checked
+# against the SHA-256 sums in synthDrivers/fasih/cadence.py, and are kept in Fasih-config\cadence. Fasih's own
+# diacritizer reads for the Arabic voices, so Cadence Pulse's copy of Barq is not downloaded.
+
+def _cadence_module():
+	import sys
+	for name, mod in list(sys.modules.items()):
+		if name.endswith("synthDrivers.fasih.cadence") and mod is not None:
+			return mod
+	mod = sys.modules.get("fasih_cadence_gui")
+	if mod is None:
+		import importlib.util
+		path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "synthDrivers", "fasih", "cadence.py")
+		spec = importlib.util.spec_from_file_location("fasih_cadence_gui", path)
+		mod = importlib.util.module_from_spec(spec)
+		sys.modules["fasih_cadence_gui"] = mod
+		spec.loader.exec_module(mod)
+	return mod
+
+
+def _cadence_label(key):
+	return {
+		# Translators: a download in Fasih menu > Cadence Pulse voices
+		"engine": _("Cadence Pulse engine (needed by every Cadence Pulse voice)"),
+		# Translators: a download in Fasih menu > Cadence Pulse voices
+		"ar": _("Arabic voices: Tariq (male) and Layla (female)"),
+		# Translators: a download in Fasih menu > Cadence Pulse voices
+		"en": _("English voices: Daniel (male) and Claire (female), with their earlier tunings, as secondary voices"),
+	}.get(key, key)
+
+
+def _cadence_place(cm, entry, downloaded, base):
+	"""Puts one component's downloaded files in the Cadence Pulse folder."""
+	for i, (_url, _sha, dest) in enumerate(entry[3]):
+		target = os.path.join(base, *dest.split("/"))
+		os.makedirs(os.path.dirname(target), exist_ok=True)
+		shutil.move(downloaded["%s-%d" % (entry[1], i)], target + ".part")
+		os.replace(target + ".part", target)
+	return cm.manifest_entry(entry)
+
+
+class CadenceVoicesDialog(wx.Dialog):
+	"""Fasih menu > Cadence Pulse voices: download or remove the Cadence Pulse engine and its Arabic and English voices.
+	The voices appear in NVDA's Speech settings, tagged "Cadence Pulse", once the engine and their language are here."""
+
+	def __init__(self, parent):
+		super().__init__(parent, title=_("Cadence Pulse voices"))
+		self.cm = _cadence_module()
+		self.base = self.cm.folder()
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		intro = wx.StaticText(self, label=_(
+			"Cadence Pulse is a small offline speech engine by Zakaria Belhadi (Notex29). Its voices are optional and are "
+			"not part of Fasih: they download from the author's own repository and are free to use under his licence. "
+			"A voice needs the engine and its language. The Arabic voices read Fasih's own text, with its diacritizer, "
+			"numbers and pronunciation dictionary; the English voices read text in other languages, as secondary voices."))
+		intro.Wrap(520)
+		sizer.Add(intro, flag=wx.ALL, border=8)
+		sizer.Add(wx.StaticText(self, label=_("&Components:")), flag=wx.LEFT | wx.RIGHT, border=8)
+		self.list = wx.CheckListBox(self, size=(520, 110))
+		sizer.Add(self.list, flag=wx.EXPAND | wx.ALL, border=8)
+		buttons = wx.BoxSizer(wx.HORIZONTAL)
+		self.installButton = wx.Button(self, label=_("&Download checked"))
+		self.removeButton = wx.Button(self, label=_("&Remove checked"))
+		close = wx.Button(self, wx.ID_CLOSE, _("&Close"))
+		for b in (self.installButton, self.removeButton, close):
+			buttons.Add(b, flag=wx.RIGHT, border=6)
+		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
+		self.Bind(wx.EVT_BUTTON, self.onInstall, self.installButton)
+		self.Bind(wx.EVT_BUTTON, self.onRemove, self.removeButton)
+		self.Bind(wx.EVT_BUTTON, lambda e: self.Close(), close)
+		self.Bind(wx.EVT_CHECKLISTBOX, self.onToggle, self.list)
+		self.Bind(wx.EVT_CLOSE, lambda e: self.Destroy())
+		self.SetEscapeId(wx.ID_CLOSE)
+		self.SetSizerAndFit(sizer)
+		self.refresh()
+		self.CentreOnScreen()
+		self.list.SetFocus()
+
+	def _installed(self, m, entry):
+		e = m["engine"] if entry[0] == "engine" else m["voices"].get(entry[1])
+		return bool(e) and bool(e.get("files")) and all(os.path.isfile(os.path.join(self.base, f)) for f in e["files"])
+
+	def refresh(self):
+		m = self.cm.read_manifest(self.base)
+		self.list.Clear()
+		for entry in self.cm.CATALOGUE:
+			state = _("installed") if self._installed(m, entry) else _size(entry[2])
+			self.list.Append("%s (%s)" % (_cadence_label(entry[1]), state))
+
+	def onToggle(self, evt):
+		i = evt.GetInt()
+		ui.message(_("checked") if self.list.IsChecked(i) else _("not checked"))
+
+	def _release(self):
+		"""Fasih lets go of the engine, so its files can be replaced or removed (Windows keeps a loaded DLL locked)."""
+		try:
+			import synthDriverHandler
+			synth = synthDriverHandler.getSynth()
+			if synth is not None and synth.name == "fasih" and getattr(synth, "_cadence", None) is not None:
+				synth._cadence.close()
+		except Exception:
+			pass
+
+	def onInstall(self, evt):
+		cat = self.cm.CATALOGUE
+		m = self.cm.read_manifest(self.base)
+		chosen = [cat[i] for i in self.list.GetCheckedItems() if not self._installed(m, cat[i])]
+		if not chosen:
+			messageBox(_("Check the components to download first."), _("Cadence Pulse voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
+			return
+		engine = next(e for e in cat if e[0] == "engine")
+		if engine not in chosen and not self._installed(m, engine):
+			if messageBox(_("A Cadence Pulse voice needs the engine, so this will be downloaded too:\n\n{item}\n\nContinue?").format(
+					item=_cadence_label("engine")), _("Cadence Pulse voices"), wx.YES_NO | wx.ICON_QUESTION, parent=self) != wx.YES:
+				return
+			chosen.append(engine)
+		chosen.sort(key=lambda e: cat.index(e))
+		try:
+			os.makedirs(self.base, exist_ok=True)
+			tmp = tempfile.mkdtemp(dir=self.base)
+		except OSError:
+			messageBox(_("Fasih could not write to its settings folder. Check that the disk is not full, then try again."),
+				_("Error"), style=wx.OK | wx.ICON_ERROR, parent=self)
+			return
+		items = [("%s-%d" % (e[1], i), url, None, sha) for e in chosen for i, (url, sha, _d) in enumerate(e[3])]
+		dlg = DownloadDialog(self, _("Downloading Cadence Pulse voices"), items, tmp)
+		result = dlg.ShowModal()
+		worker = dlg.worker
+		dlg.Destroy()
+		if result == wx.ID_CANCEL:
+			threading.Thread(target=lambda: (worker.join(60), shutil.rmtree(tmp, ignore_errors=True)), daemon=True).start()
+			return
+		# every component whose files all arrived is installed, even when a later one failed
+		done = [e for e in chosen if all("%s-%d" % (e[1], i) in worker.paths for i in range(len(e[3])))]
+		failed = [e for e in chosen if e not in done]
+		if done:
+			self._release()
+			try:
+				m = self.cm.read_manifest(self.base)
+				for e in done:
+					entry = _cadence_place(self.cm, e, worker.paths, self.base)
+					if e[0] == "engine":
+						m["engine"] = entry
+					else:
+						m["voices"][e[1]] = entry
+				self.cm.write_manifest(self.base, m)
+			except Exception:
+				log.error("Fasih: Cadence Pulse voices could not be installed", exc_info=True)
+				failed, done = chosen, []
+				worker.error = _("Fasih could not write the file to its settings folder.")
+		shutil.rmtree(tmp, ignore_errors=True)
+		self.refresh()
+		if failed:
+			messageBox(_("These could not be downloaded: {items}. {error}").format(
+				items="; ".join(_cadence_label(e[1]) for e in failed), error=worker.error or ""),
+				_("Error"), style=wx.OK | wx.ICON_ERROR, parent=self)
+		vs = self.cm.voices(self.base)
+		if not done:
+			return
+		if any(lang == "ar" for _v, _l, lang in vs):
+			ui.message(_("Cadence Pulse voices are ready. Choose Tariq or Layla in NVDA's Speech settings; their names end in Cadence Pulse."))
+		elif vs:
+			ui.message(_("English Cadence Pulse voices are ready. Choose one as the secondary voice in NVDA's Speech settings; their names end in Cadence Pulse."))
+
+	def onRemove(self, evt):
+		cat = self.cm.CATALOGUE
+		m = self.cm.read_manifest(self.base)
+		chosen = [cat[i] for i in self.list.GetCheckedItems() if self._installed(m, cat[i])]
+		if not chosen:
+			messageBox(_("Check the installed components to remove first."), _("Cadence Pulse voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
+			return
+		if messageBox(_("Remove {n} component(s)? A Cadence Pulse voice in use is replaced by a Fasih voice.").format(n=len(chosen)),
+				_("Cadence Pulse voices"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent=self) != wx.YES:
+			return
+		self._release()
+		left = []
+		for e in chosen:
+			for _url, _sha, dest in e[3]:
+				try:
+					os.remove(os.path.join(self.base, *dest.split("/")))
+				except FileNotFoundError:
+					pass
+				except OSError:
+					left.append(dest)
+			if e[0] == "engine":
+				m["engine"] = {}
+			else:
+				m["voices"].pop(e[1], None)
+		self.cm.write_manifest(self.base, m)
+		self.refresh()
+		if left:
+			messageBox(_("Some files are still in use and were left in place. Restart NVDA, then remove them again."),
+				_("Cadence Pulse voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
+		else:
+			ui.message(_("Removed"))
+
+
 # --- Pronunciation dictionary (Tools > Fasih > Pronunciation dictionary) ---
 # Entries are kept in Fasih-config/user-dic.json, which the driver reads; a word
 # matches whatever diacritics it is written with, and only as a whole word.
@@ -2642,6 +2841,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onVoices, item)
 		item = self.menu.Append(wx.ID_ANY, _("N&eural voices..."), _("Download optional neural voices (MixerTTS, FastPitch) with their vocoder"))
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onNeural, item)
+		item = self.menu.Append(wx.ID_ANY, _("Cadence Pu&lse voices..."), _("Download the optional Cadence Pulse voices (Arabic and English), a small offline engine by Zakaria Belhadi"))
+		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onCadence, item)
 		item = self.menu.Append(wx.ID_ANY, _("Voice &networks..."), _("Choose which Premium voices use their neural network to join their recordings more naturally"))
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onNetworks, item)
 		item = self.menu.Append(wx.ID_ANY, _("&Pronunciation dictionary..."), _("Words Fasih should say differently"))
@@ -2807,6 +3008,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			NeuralVoicesDialog(gui.mainFrame).Show()
 		except Exception:
 			log.error("Fasih: neural voices", exc_info=True)
+		finally:
+			gui.mainFrame.postPopup()
+
+	def onCadence(self, evt=None):
+		gui.mainFrame.prePopup()
+		try:
+			CadenceVoicesDialog(gui.mainFrame).Show()
+		except Exception:
+			log.error("Fasih: Cadence Pulse voices", exc_info=True)
 		finally:
 			gui.mainFrame.postPopup()
 

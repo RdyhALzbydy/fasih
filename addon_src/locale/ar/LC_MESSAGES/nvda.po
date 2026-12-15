@@ -2219,3 +2219,59 @@ msgstr "نموذج إنجليزي: MixerTTS الكبير (متحدث واحد، 
 #. Translators: the English text reader need not be downloaded, NVDA's own is used
 msgid "not needed: NVDA's own eSpeak NG is used; {size} to download one anyway"
 msgstr "لا حاجة إليه: يُستعمَل eSpeak NG المرفق مع NVDA؛ {size} لتنزيل نسخة منه على أي حال"
+
+#: globalPlugins/fasihVoices.py
+msgid "Downloading Cadence Pulse voices"
+msgstr "تنزيل أصوات Cadence Pulse"
+
+#: globalPlugins/fasihVoices.py
+msgid "Cadence Pu&lse voices..."
+msgstr "أصوات Cadence Pu&lse..."
+
+#: globalPlugins/fasihVoices.py
+msgid "Download the optional Cadence Pulse voices (Arabic and English), a small offline engine by Zakaria Belhadi"
+msgstr "تنزيل أصوات Cadence Pulse الاختيارية (العربية والإنجليزية)، وهو محرك صغير يعمل دون اتصال من صنع زكريا بلهادي"
+
+#: globalPlugins/fasihVoices.py
+msgid "Cadence Pulse engine (needed by every Cadence Pulse voice)"
+msgstr "محرك Cadence Pulse (يحتاج إليه كل صوت من أصوات Cadence Pulse)"
+
+#: globalPlugins/fasihVoices.py
+msgid "Arabic voices: Tariq (male) and Layla (female)"
+msgstr "الأصوات العربية: طارق (Tariq، ذكر) وليلى (Layla، أنثى)"
+
+#: globalPlugins/fasihVoices.py
+msgid "English voices: Daniel (male) and Claire (female), with their earlier tunings, as secondary voices"
+msgstr "الأصوات الإنجليزية: Daniel (ذكر) وClaire (أنثى)، مع ضبطهما الأقدم، أصواتًا ثانوية"
+
+#: globalPlugins/fasihVoices.py
+msgid "Cadence Pulse voices"
+msgstr "أصوات Cadence Pulse"
+
+#: globalPlugins/fasihVoices.py
+msgid "Cadence Pulse is a small offline speech engine by Zakaria Belhadi (Notex29). Its voices are optional and are not part of Fasih: they download from the author's own repository and are free to use under his licence. A voice needs the engine and its language. The Arabic voices read Fasih's own text, with its diacritizer, numbers and pronunciation dictionary; the English voices read text in other languages, as secondary voices."
+msgstr "Cadence Pulse محرك كلام صغير يعمل دون اتصال، من صنع زكريا بلهادي (Notex29). أصواته اختيارية وليست جزءًا من فصيح: تُنزَّل من مستودع مؤلفها نفسه، واستعمالها مجاني بموجب رخصته. يحتاج الصوت إلى المحرك وإلى لغته. تقرأ الأصوات العربية نصَّ فصيح نفسه، بمشكِّله وأرقامه وقاموس النطق، وتقرأ الأصوات الإنجليزية نصوص اللغات الأخرى أصواتًا ثانوية."
+
+#: globalPlugins/fasihVoices.py
+msgid "Cadence Pulse voices are ready. Choose Tariq or Layla in NVDA's Speech settings; their names end in Cadence Pulse."
+msgstr "أصوات Cadence Pulse جاهزة. اختر Tariq أو Layla من إعدادات الكلام في NVDA؛ ينتهي اسماهما بـ Cadence Pulse."
+
+#: globalPlugins/fasihVoices.py
+msgid "English Cadence Pulse voices are ready. Choose one as the secondary voice in NVDA's Speech settings; their names end in Cadence Pulse."
+msgstr "أصوات Cadence Pulse الإنجليزية جاهزة. اختر أحدها صوتًا ثانويًّا من إعدادات الكلام في NVDA؛ تنتهي أسماؤها بـ Cadence Pulse."
+
+#: globalPlugins/fasihVoices.py
+msgid "Some files are still in use and were left in place. Restart NVDA, then remove them again."
+msgstr "بعض الملفات ما زالت قيد الاستعمال فبقيت في مكانها. أعد تشغيل NVDA ثم أزلها مرة أخرى."
+
+#: globalPlugins/fasihVoices.py
+msgid "These could not be downloaded: {items}. {error}"
+msgstr "تعذّر تنزيل ما يلي: {items}. {error}"
+
+#: globalPlugins/fasihVoices.py
+msgid "Remove {n} component(s)? A Cadence Pulse voice in use is replaced by a Fasih voice."
+msgstr "هل تريد إزالة {n} من العناصر؟ يحلّ صوت من أصوات فصيح محلّ صوت Cadence Pulse المستعمَل."
+
+#: globalPlugins/fasihVoices.py
+msgid "A Cadence Pulse voice needs the engine, so this will be downloaded too:\n\n{item}\n\nContinue?"
+msgstr "يحتاج صوت Cadence Pulse إلى المحرك، فسيُنزَّل هذا أيضًا:\n\n{item}\n\nهل تريد المتابعة؟"
