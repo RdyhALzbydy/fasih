@@ -1307,8 +1307,12 @@ class NeuralVoicesDialog(wx.Dialog):
 		finally:
 			shutil.rmtree(tmp, ignore_errors=True)
 		self.refresh()
-		if self.nm.voices(self.base):
+		vs = self.nm.voices(self.base)
+		if any(lang == "ar" for _v, _l, lang in vs):
 			ui.message(_("Neural voices are ready. Choose one in NVDA's Speech settings; their names end in neural."))
+		elif vs:
+			# 2.2: English neural voices alone are not in the voice list: they read Latin text, as the secondary voice
+			ui.message(_("English neural voices are ready. Choose one as the secondary voice in NVDA's Speech settings; their names end in neural."))
 
 	def onRemove(self, evt):
 		m = self.nm.read_manifest(self.base)

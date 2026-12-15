@@ -1618,23 +1618,36 @@ class SynthDriver(SynthDriver):
     def _is_neural(self, voice):
         return bool(voice) and voice.startswith("neural:") and any(v[0] == voice for v in self._neural_voices())
 
-    def _neural_say(self, voice, items, final, rate, pitch, volume, boost):
+    def _neural_say(self, voice, items, final, rate, pitch, volume, boost, may_fail=False):
         """2.2: a neural voice's segment: its Arabic text through neural_host (only voices whose id starts with
-        "neural:" ever come here), index marks reported as their text is reached, done at the end like the engine."""
+        "neural:" ever come here), index marks reported as their text is reached, done at the end like the engine.
+        With may_fail (an English secondary voice, which another voice can stand in for), a voice that cannot start
+        returns False and says nothing, so the caller reads the text with Fasih's own English voice."""
         player, cancel = self.__player, self.__cancel_flag
         if cancel.is_set():
             return
+        failed = self.__dict__.setdefault("_neural_failed", {})
+        if may_fail and time.time() - failed.get(voice, -1e9) < 60.0:
+            return False                     # it failed a moment ago: not started again for every English word
+        player_rate = [22050]
+        try:
+            host = self._neural.host(voice)
+            with host.lock:
+                host.ensure()                    # started (or already running) before a word is given to it
+            player_rate[0] = host.rate
+        except Exception:
+            if time.time() - failed.get(voice, -1e9) > 600.0:
+                log.error("Fasih: the neural voice %s could not start" % voice, exc_info=True)
+            failed[voice] = time.time()
+            if may_fail:
+                return False
+            player.skip_message(b"", final)
+            return
+        failed.pop(voice, None)
         player.final = final
         player.raw = True
         player.on_new_message()
-        player_rate = [22050]
-        try:
-            player_rate[0] = self._neural.sample_rate(voice)
-            player.set_sample_rate(player_rate[0])
-        except Exception:
-            log.error("Fasih: the neural voice could not start", exc_info=True)
-            player.skip_message(b"", final)
-            return
+        player.set_sample_rate(player_rate[0])
         _busy[:] = ["neural", voice, b"", _busy[3] or time.time()]
         text = []
 
@@ -1884,9 +1897,16 @@ class SynthDriver(SynthDriver):
                 if cancel.is_set():
                     return
                 if self._is_neural(voice):
-                    self._neural_say(voice, items, final, rate, pitch, volume, boost)
-                    spoke[0] = True
-                    return
+                    secondary = any(v == voice and lang != "ar" for v, _l, lang in self._neural_voices())
+                    if self._neural_say(voice, items, final, rate, pitch, volume, boost, may_fail=secondary) is not False:
+                        spoke[0] = True
+                        return
+                    # 2.2: an English neural voice that cannot start (its text reader or model missing or damaged):
+                    # its text is read by Fasih's own English voice rather than left out
+                    voice = self._secondary_profile(neural=False)
+                    if not voice:
+                        self.__player.skip_message(b"", final)
+                        return
                 items = [_engine_tidy(x) if isinstance(x, str) else x for x in items]
                 # each segment starts speech anew (after another voice, or a pause): a wasl alif at its start is spoken
                 for i, x in enumerate(items):
@@ -2151,11 +2171,11 @@ class SynthDriver(SynthDriver):
         """2.2: downloaded neural voices of other languages (English), offered as secondary voices."""
         return [(v, label, lang) for v, label, lang in self._neural_voices() if lang != "ar"]
 
-    def _secondary_profile(self):
+    def _secondary_profile(self, neural=True):
         sv = getattr(self, "_secondary", "auto")
         if sv in self.__profiles and sv not in self._arabic_voices():
             return sv
-        if sv.startswith("neural:") and any(v == sv for v, _l, _g in self._neural_secondaries()):
+        if neural and sv.startswith("neural:") and any(v == sv for v, _l, _g in self._neural_secondaries()):
             return sv
         # automatic (or a saved voice that is no longer installed): a voice in NVDA's own language
         # (French NVDA -> a French voice), then an English voice, then the first non-Arabic voice found
@@ -2250,7 +2270,7 @@ class SynthDriver(SynthDriver):
 
     def _set_voice(self, voice):
         voice = voice.split("+")[0]          # profiles saved by earlier builds, e.g. "Jamal+SLT"
-        if self._is_neural(voice) and voice not in self._get_availableVoices():
+        if self._is_neural(voice) and any(v == voice and lang != "ar" for v, _l, lang in self._neural_voices()):
             # an English neural voice reads text in other languages, as the secondary voice; Arabic is never read with it
             log.debugWarning("Fasih: %s is a secondary voice, not Fasih's voice; keeping %s" % (voice, self.__profile))
         elif self._is_neural(voice):

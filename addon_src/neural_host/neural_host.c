@@ -143,7 +143,7 @@ static int phonemes(void) {
     const void *p = t;
     while (p && *(const char *)p) {
         const char *r = esp_to_ph(&p, 1 /* utf-8 */, 0x02 /* IPA */);
-        if (!r) continue;
+        if (!r) break;                 /* eSpeak could not read the text: it did not move on, so asking again would never end */
         size_t l = strlen(r);
         if (len + l + 2 > cap) { cap = (len + l) * 2 + 64; o = realloc(o, cap); }
         if (len) o[len++] = ' ';
