@@ -1110,6 +1110,10 @@ def _prepare_ahead(piece, cancel):
     return t, out
 
 
+# 2.2: ids of the downloaded voices that run outside RHVoice: neural voices and Cadence Pulse voices
+_EXT_PREFIXES = ("neural:", "cadence:")
+
+
 def _neural_pieces(text, limit=400):
     """2.2: a neural voice's text in pieces it reads well: whole sentences, and long ones cut at a comma or a space."""
     out = []
@@ -1597,30 +1601,55 @@ class SynthDriver(SynthDriver):
         except Exception:
             log.error("Fasih: neural voices unavailable", exc_info=True)
             self._neural = None
+        # 2.2: optional Cadence Pulse voices (Zakaria Belhadi's engine, downloaded; voice ids "cadence:<language>:<n>"); they
+        # go wherever neural voices go: Arabic ones are Fasih voices, the others secondary voices
+        try:
+            from . import cadence as _cadence_mod
+            self._cadence = _cadence_mod.Engine(module_dir)
+        except Exception:
+            log.error("Fasih: Cadence Pulse voices unavailable", exc_info=True)
+            self._cadence = None
         self._neural_seen = (0.0, [])
         self._warm(*[v for v in (self.__profile, self._secondary_profile()) if v])
 
     def _neural_voices(self):
-        """[(id, label)] of the downloaded neural voices, looked at again every few seconds (so a download or a removal
-        in Fasih menu > Neural voices shows without reloading Fasih)."""
+        """[(id, label, language)] of the downloaded neural and Cadence Pulse voices, looked at again every few seconds (so
+        a download or a removal in the Fasih menu shows without reloading Fasih)."""
         t, lst = self._neural_seen
-        if self._neural is None:
-            return []
         if time.time() - t > 3.0:
-            from . import neural as _neural_mod
-            try:
-                lst = _neural_mod.voices(self._neural.base)
-            except Exception:
-                lst = []
+            lst = []
+            if self._neural is not None:
+                from . import neural as _neural_mod
+                try:
+                    lst += _neural_mod.voices(self._neural.base)
+                except Exception:
+                    pass
+            if getattr(self, "_cadence", None) is not None:
+                from . import cadence as _cadence_mod
+                try:
+                    lst += _cadence_mod.voices(self._cadence.base)
+                except Exception:
+                    pass
             self._neural_seen = (time.time(), lst)
         return lst
 
     def _is_neural(self, voice):
-        return bool(voice) and voice.startswith("neural:") and any(v[0] == voice for v in self._neural_voices())
+        """2.2: a downloaded voice that runs outside RHVoice: a neural voice or a Cadence Pulse voice."""
+        return bool(voice) and voice.startswith(_EXT_PREFIXES) and any(v[0] == voice for v in self._neural_voices())
+
+    def _ext(self, voice):
+        """The engine of a voice that runs outside RHVoice."""
+        return getattr(self, "_cadence", None) if voice.startswith("cadence:") else self._neural
+
+    @staticmethod
+    def _ext_tag(voice):
+        """What a voice that runs outside RHVoice is called after its name in the voice lists."""
+        return "Cadence Pulse" if voice.startswith("cadence:") else _("neural")
 
     def _neural_say(self, voice, items, final, rate, pitch, volume, boost, may_fail=False):
         """2.2: a neural voice's segment: its Arabic text through neural_host (only voices whose id starts with
         "neural:" ever come here), index marks reported as their text is reached, done at the end like the engine.
+        A Cadence Pulse voice's segment ("cadence:") goes the same way, through its own engine.
         With may_fail (an English secondary voice, which another voice can stand in for), a voice that cannot start
         returns False and says nothing, so the caller reads the text with Fasih's own English voice."""
         player, cancel = self.__player, self.__cancel_flag
@@ -1630,8 +1659,9 @@ class SynthDriver(SynthDriver):
         if may_fail and time.time() - failed.get(voice, -1e9) < 60.0:
             return False                     # it failed a moment ago: not started again for every English word
         player_rate = [22050]
+        engine = self._ext(voice)
         try:
-            host = self._neural.host(voice)
+            host = engine.host(voice)
             with host.lock:
                 host.ensure()                    # started (or already running) before a word is given to it
             player_rate[0] = host.rate
@@ -1645,7 +1675,7 @@ class SynthDriver(SynthDriver):
             return
         failed.pop(voice, None)
         player.final = final
-        player.raw = True
+        player.raw = getattr(engine, "RAW", True)     # Cadence Pulse's sound goes through Fasih's output stage
         player.on_new_message()
         player.set_sample_rate(player_rate[0])
         _busy[:] = ["neural", voice, b"", _busy[3] or time.time()]
@@ -1665,9 +1695,10 @@ class SynthDriver(SynthDriver):
                     # the other voices make (shorter after a piece cut at a comma)
                     end = pieces[k - 1].rstrip()[-1:]
                     ms = 380 if end in ".!?؟۔" else 160
+                    ms -= getattr(engine, "TAIL_MS", 0)       # Cadence Pulse keeps about 100 ms of its own silence
                     player.play(bytes(2 * (player_rate[0] * ms // 1000)))
                 try:
-                    for block in self._neural.speak(voice, piece, rate, pitch, volume, boost, cancel):
+                    for block in engine.speak(voice, piece, rate, pitch, volume, boost, cancel):
                         if cancel.is_set():
                             break
                         player.play(block)
@@ -1852,6 +1883,8 @@ class SynthDriver(SynthDriver):
             self.__player.close()
             if getattr(self, "_neural", None) is not None:
                 self._neural.close()
+            if getattr(self, "_cadence", None) is not None:
+                self._cadence.close()
             self.__lib.RHVoice_delete_tts_engine(self.__tts_engine)
             self.__tts_engine = None
         finally:
@@ -1861,6 +1894,10 @@ class SynthDriver(SynthDriver):
         seq = _attach_lone_numbers(list(speechSequence),
                                    arabic_first=arabic_pipeline.options.get("mixed_priority", "auto") == "arabic")
         primary = self.__profile.split("+")[0]
+        if primary.startswith(_EXT_PREFIXES) and not self._is_neural(primary):
+            # 2.2: a downloaded voice removed while in use (Remove checked): a Fasih voice reads until another is chosen
+            ar = self._arabic_voices()
+            primary = "Aseel" if "Aseel" in ar else (ar[0] if ar else primary)
         secondary = self._secondary_profile()
         # a French secondary voice: liaison and abbreviations written for it (fr_prep)
         arabic_pipeline.options["lone_alif_tanween"] = primary.lower().startswith("khaled")
@@ -2120,8 +2157,8 @@ class SynthDriver(SynthDriver):
         for v, label, lang in self._neural_voices():
             if lang != "ar":
                 continue                     # English neural voices are secondary voices
-            # 2.2: downloaded neural voices, tagged like compact and premium ones
-            out[v] = VoiceInfo(v, "%s, %s" % (label, _("neural")), "ar")
+            # 2.2: downloaded neural and Cadence Pulse voices, tagged like compact and premium ones
+            out[v] = VoiceInfo(v, "%s, %s" % (label, self._ext_tag(v)), "ar")
         return out
 
     def _voice_label(self, p):
@@ -2168,14 +2205,14 @@ class SynthDriver(SynthDriver):
         return None
 
     def _neural_secondaries(self):
-        """2.2: downloaded neural voices of other languages (English), offered as secondary voices."""
+        """2.2: downloaded neural and Cadence Pulse voices of other languages (English), offered as secondary voices."""
         return [(v, label, lang) for v, label, lang in self._neural_voices() if lang != "ar"]
 
     def _secondary_profile(self, neural=True):
         sv = getattr(self, "_secondary", "auto")
         if sv in self.__profiles and sv not in self._arabic_voices():
             return sv
-        if neural and sv.startswith("neural:") and any(v == sv for v, _l, _g in self._neural_secondaries()):
+        if neural and sv.startswith(_EXT_PREFIXES) and any(v == sv for v, _l, _g in self._neural_secondaries()):
             return sv
         # automatic (or a saved voice that is no longer installed): a voice in NVDA's own language
         # (French NVDA -> a French voice), then an English voice, then the first non-Arabic voice found
@@ -2200,7 +2237,7 @@ class SynthDriver(SynthDriver):
             if p not in self._arabic_voices():
                 out[p] = StringParameterInfo(p, "%s (%s)" % (p, self.__voice_languages[p]))
         for v, label, lang in self._neural_secondaries():
-            out[v] = StringParameterInfo(v, "%s, %s (%s)" % (label, _("neural"), lang))
+            out[v] = StringParameterInfo(v, "%s, %s (%s)" % (label, self._ext_tag(v), lang))
         return out
 
     def _get_secondaryVoice(self):
@@ -2224,7 +2261,7 @@ class SynthDriver(SynthDriver):
                     break
                 if self._is_neural(v):
                     try:
-                        self._neural.host(v).ensure()        # loads the model and vocoder before the first word
+                        self._ext(v).host(v).ensure()        # loads the model and vocoder (or voice) before the first word
                     except Exception:
                         log.debugWarning("Fasih: neural voice %s could not start" % v, exc_info=True)
                     continue
@@ -2243,7 +2280,7 @@ class SynthDriver(SynthDriver):
         self.__tts_queue.put(job)
 
     def _get_language(self):
-        if self.__profile and self.__profile.startswith("neural:"):
+        if self.__profile and self.__profile.startswith(_EXT_PREFIXES):
             return "ar"
         return self.__voice_languages[self.__profile.split("+")[0]]
 
