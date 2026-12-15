@@ -265,7 +265,11 @@ namespace RHVoice
               const bool first=cuts.size()==1;
               if(!db->is_closure[t.phone]&&!(first&&!db->is_stop.empty()&&db->is_stop[t.phone])) continue;
               if(k-last<minlen) continue;
-              cuts.push_back(k); last=k; minlen=40;
+              // 2.2: the pieces after the first grow step by step (about twice the one before, up to 40 half-phones),
+              // so each is chosen while the one before is still playing: with a single long second piece, a long
+              // sentence waited for that whole piece before its second block of sound, and a slower computer heard
+              // a stop at the start of the sentence
+              cuts.push_back(k); minlen=std::min<std::size_t>(40,std::max<std::size_t>(12,2*(k-last))); last=k;
             }
         }
         cuts.push_back(c1);
@@ -279,7 +283,9 @@ namespace RHVoice
         for(std::size_t ci=0;ok&&ci+1<cuts.size();++ci)
           {
             std::size_t a0=cuts[ci], a1=cuts[ci+1];
-            std::size_t la=std::min<std::size_t>(c1,a1+(ci+2<cuts.size()?10:0));
+            // 2.2: the first piece looks 4 half-phones past its end (the others 10): it is cut at a silent closure, and
+            // the piece after it carries on from it, so the shorter look only makes the first sound come sooner
+            std::size_t la=std::min<std::size_t>(c1,a1+(ci+2<cuts.size()?(ci==0?4:10):0));
             std::vector<fasih_us::target> sub(T.begin()+a0,T.begin()+la);
             auto tp0=std::chrono::steady_clock::now();
             fasih_us::select_result sel=fasih_us::select_units(*db,sub,-1,spoken);

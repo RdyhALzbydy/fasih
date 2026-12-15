@@ -277,10 +277,22 @@ class AudioPlayer:
         self.__lead = True
         self.__held = []
         self.__prev_data = None
+        self.__first = True
         self.__pending = []           # index marks waiting for the next sound to be fed with
         self.__lock = threading.Lock()
         self.__closed = False
+        # 2.2: sound goes to NVDA's player from a thread of its own, through a queue that may run up to AHEAD_MS ahead of
+        # what is heard. NVDA's player takes only a fraction of a second before feeding waits, so the engine could never
+        # get further ahead than that: a premium voice, which chooses its units a stretch at a time, then had nothing
+        # left to play when a stretch took longer to choose (on a slower computer, a stop inside or between sentences)
+        self.__q = []
+        self.__q_bytes = 0
+        self.__q_cond = threading.Condition()
+        self.__q_gen = 0
+        self.__q_busy = False
+        self.__feeder = None
 
+    AHEAD_MS = 3000
     raw = False          # 2.2: a neural voice's sound is already levelled and limited in neural_host: no output filter
 
     def _pf(self):
@@ -299,6 +311,7 @@ class AudioPlayer:
         if player is None and sink is not None:
             # 2.2: Convert text to audio: an instance of the driver of its own whose sound goes to a file, not the speakers
             player = sink(self.__sample_rate)
+            player._fasih_direct = True       # a file: written at once, no queue
             self.__players[self.__sample_rate] = player
         if player is None:
             player = nvwave.WavePlayer(channels=1, samplesPerSec=self.__sample_rate, bitsPerSample=16, outputDevice=self.__synth.outputDeviceSection["outputDevice"])
@@ -313,6 +326,7 @@ class AudioPlayer:
         with self.__lock:
             self.__closed = True
             players = list(self.__players.values())
+        self._drop_queue()
         for p in players:
             p.close()
 
@@ -327,6 +341,7 @@ class AudioPlayer:
                 return
             old_player = self.__players.get(self.__sample_rate, None)
         if old_player is not None:
+            self._drain()
             old_player.idle()
         with self.__lock:
             self.__sample_rate = sr
@@ -348,6 +363,7 @@ class AudioPlayer:
                 return
             self._feed(player, data)
             if self.__cancel_flag.is_set():
+                self._drop_queue()
                 player.stop()
 
     def skip_message(self, text, final):
@@ -362,13 +378,69 @@ class AudioPlayer:
 
     def _feed(self, player, data):
         marks, self.__pending = self.__pending, []
-        if not marks:
-            player.feed(data)
-        else:
+        done = None
+        if marks:
             def done(marks=marks):
                 for m in marks:
                     synthIndexReached.notify(synth=self.__synth, index=m)
-            player.feed(data, onDone=done)
+        if getattr(player, "_fasih_direct", False):
+            if done is None:
+                player.feed(data)
+            else:
+                player.feed(data, onDone=done)
+            return
+        limit = self.__sample_rate * 2 * self.AHEAD_MS // 1000
+        with self.__q_cond:
+            gen = self.__q_gen
+            while self.__q_bytes > limit and gen == self.__q_gen and not self.__closed and not self.__cancel_flag.is_set():
+                self.__q_cond.wait(0.05)
+            if gen != self.__q_gen or self.__closed or self.__cancel_flag.is_set():
+                return
+            self.__q.append((gen, player, data, done))
+            self.__q_bytes += len(data)
+            if self.__feeder is None or not self.__feeder.is_alive():
+                self.__feeder = threading.Thread(target=self._feed_loop, name="FasihAudioFeed", daemon=True)
+                self.__feeder.start()
+            self.__q_cond.notify_all()
+
+    def _feed_loop(self):
+        while True:
+            with self.__q_cond:
+                while not self.__q and not self.__closed:
+                    self.__q_cond.wait()
+                if self.__closed:
+                    return
+                gen, player, data, done = self.__q.pop(0)
+                self.__q_bytes -= len(data)
+                live = gen == self.__q_gen and not self.__cancel_flag.is_set()
+                self.__q_busy = live
+                self.__q_cond.notify_all()
+            if not live:
+                continue
+            try:
+                if done is None:
+                    player.feed(data)
+                else:
+                    player.feed(data, onDone=done)
+            except Exception:
+                log.debugWarning("Error feeding audio to nvWave", exc_info=True)
+            finally:
+                with self.__q_cond:
+                    self.__q_busy = False
+                    self.__q_cond.notify_all()
+
+    def _drop_queue(self):
+        with self.__q_cond:
+            self.__q_gen += 1
+            self.__q = []
+            self.__q_bytes = 0
+            self.__q_cond.notify_all()
+
+    def _drain(self):
+        """Waits until everything queued has been given to NVDA's player (or speech was stopped)."""
+        with self.__q_cond:
+            while (self.__q or self.__q_busy) and not self.__closed and not self.__cancel_flag.is_set():
+                self.__q_cond.wait(0.05)
 
     final = True
     _TH = 50            # 16-bit amplitude under which a sample counts as silence
@@ -412,6 +484,13 @@ class AudioPlayer:
             pass
         if not data:
             return
+        if self.__first:
+            # 2.2: the first sound of a message is played at once. It used to wait for the engine's second block, and a
+            # premium voice makes that block only once it has chosen the units of the next stretch of the sentence:
+            # on a long sentence, a slower computer heard the voice start late (and stop after the sentence before)
+            self.__first = False
+            self.do_play(data)
+            return
         if self.__prev_data is None:
             self.__prev_data = data
             return
@@ -437,6 +516,7 @@ class AudioPlayer:
 
     def stop(self):
         self.__pending = []
+        self._drop_queue()
         player = self.get_player()
         if player is not None:
             player.stop()
@@ -447,6 +527,7 @@ class AudioPlayer:
             player.pause(switch)
 
     def idle(self):
+        self._drain()
         player = self.get_player()
         if player is not None:
             player.idle()
@@ -456,6 +537,7 @@ class AudioPlayer:
         self.__lead = True
         self.__held = []
         self.__prev_data = None
+        self.__first = True
         if self._pf() is not None:
             self._pf().reset()
 
@@ -998,6 +1080,34 @@ def _en_bilingual_breaks(t, longest=11):
 
 
 _AR_SCRIPT = re.compile("[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+_prepare_lock = threading.Lock()     # one sentence is prepared at a time, also when a stopped one is still finishing
+
+
+def _prepare_piece(piece, cancel):
+    try:
+        with _prepare_lock:
+            return arabic_pipeline.process(piece, diacritize=True, is_cancelled=cancel.is_set)
+    except Exception:
+        log.error("Fasih: text pipeline failed", exc_info=True)
+        return piece
+
+
+def _prepare_ahead(piece, cancel):
+    """2.2: diacritizes a sentence on a thread of its own while the one before it is spoken. Returns (thread, result);
+    the result list stays empty when the work was stopped or failed, and the sentence is then prepared again."""
+    out = []
+
+    def work():
+        if cancel.is_set():
+            return
+        r = _prepare_piece(piece, cancel)
+        if not cancel.is_set():
+            out.append(r)
+    t = threading.Thread(target=work, name="FasihPrepareAhead", daemon=True)
+    t.start()
+    return t, out
 
 
 def _neural_pieces(text, limit=400):
@@ -1892,14 +2002,22 @@ class SynthDriver(SynthDriver):
                     # a long text (say all, a whole page) is prepared and spoken sentence
                     # group by sentence group: speech starts after the first one, and a
                     # cancel stops the work at the next sentence instead of after the page
-                    for piece in _sentences(item):
+                    pieces = _sentences(item)
+                    ahead = None
+                    for n_piece, piece in enumerate(pieces):
                         if cancel.is_set():
                             return
-                        try:
-                            new = arabic_pipeline.process(piece, diacritize=True, is_cancelled=cancel.is_set)
-                        except Exception:
-                            log.error("Fasih: text pipeline failed", exc_info=True)
-                            new = piece
+                        new = None
+                        if ahead is not None:
+                            ahead[0].join()
+                            new = ahead[1][0] if ahead[1] else None
+                            ahead = None
+                        if new is None:
+                            new = _prepare_piece(piece, cancel)
+                        if n_piece + 1 < len(pieces):
+                            # 2.2: the next sentence is diacritized while this one is spoken, so the voice goes on to
+                            # it without waiting for its harakat
+                            ahead = _prepare_ahead(pieces[n_piece + 1], cancel)
                         for is_ar, chunk in _split_by_script(new):
                             emit(primary, chunk) if is_ar else emit_latin(chunk)
                         if cancel.is_set():
@@ -1911,7 +2029,8 @@ class SynthDriver(SynthDriver):
                 if isinstance(item, str):
                     try:
                         # 2.2: a stop reaches the diacritizer for short text too, not only for long text
-                        new = arabic_pipeline.process(item, diacritize=not char_mode, is_cancelled=cancel.is_set)
+                        with _prepare_lock:
+                            new = arabic_pipeline.process(item, diacritize=not char_mode, is_cancelled=cancel.is_set)
                     except Exception:
                         log.error("Fasih: text pipeline failed", exc_info=True)
                         new = item
@@ -2131,7 +2250,10 @@ class SynthDriver(SynthDriver):
 
     def _set_voice(self, voice):
         voice = voice.split("+")[0]          # profiles saved by earlier builds, e.g. "Jamal+SLT"
-        if self._is_neural(voice):
+        if self._is_neural(voice) and voice not in self._get_availableVoices():
+            # an English neural voice reads text in other languages, as the secondary voice; Arabic is never read with it
+            log.debugWarning("Fasih: %s is a secondary voice, not Fasih's voice; keeping %s" % (voice, self.__profile))
+        elif self._is_neural(voice):
             changed = voice != self.__profile
             self.__profile = voice
             if changed:

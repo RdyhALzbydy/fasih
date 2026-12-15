@@ -26,6 +26,7 @@ for size in [300,20,500,10,10,700,30,2000,5,400]:
     ap.on_index(k); k+=1
     ap.on_index(k); k+=1        # two marks in a row: the second used to add 1 ms of silence
 ap.on_done()
+ap.idle()                   # as the driver does before done: the sound queued ahead reaches the player
 out=array.array("h"); [out.frombytes(f) for f in feeds]
 zeros=max((len(r) for r in "".join("0" if v==0 else "1" for v in out[100:-100]).split("1")),default=0)
 assert notes==list(range(k)), "marks lost"
