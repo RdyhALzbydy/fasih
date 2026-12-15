@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.22
+
+- **A main voice that cannot start**: when the neural or Cadence Pulse voice chosen as Fasih's main voice cannot start, an installed Arabic voice reads instead and Fasih says once which voice it is using, instead of NVDA staying silent.
+- **Mixed Arabic and English text**: a long run of numbers next to other text can no longer freeze NVDA, Arabic-Indic numbers before English text are read, the Arabic percent sign (٪) is read, and a number sent alone right after English text is read in English.
+- **Bilingual voices**: English weekday names and other words with a secondary stress (Friday, Monday) are read again instead of being left out.
+- **Check for updates**: Fasih installs a downloaded update only when it is the version that was offered and its SHA-256 matches, a release without a SHA-256 is refused, the download goes to a folder of its own, and a second check while one is running says that Fasih is already checking.
+- **Fasih in other programs**: the step Windows asks the administrator to approve installs only the files that were checked before it asked.
+- **Voices**: every voice in the download list carries a SHA-256, so no voice is installed on a weaker check, and a damaged voice patch is left out instead of damaging the voice.
+- **Progress you can hear**: downloads, updates, Convert text to audio and Diacritize text say how far they are every 10 percent, at most every 15 seconds, and an update says when it is downloaded and checked, before NVDA asks whether to install it.
+- **Install voices**: Install now names the voices it will download, about how much that is, and asks before it starts.
+- **Sound settings**: after you change a sound setting, Fasih says when it is applied.
+- **Removing Fasih**: Fasih in other programs is removed with its language packs too, not only its voices.
+- **Speech**: a message made only of punctuation is no longer emptied, and the speech log keeps only the length of the last text, never the text.
+- **Voice trainer**: the status box can be read while a job runs, because it changes at most every 15 seconds.
+- **Help**: the voice terms, the number of voices, the premium voice names and sizes, and the training page match what is released.
+
 ## 2.21
 
 - **Cadence Pulse voices**: a new item in the Fasih menu, Cadence Pulse voices, downloads Cadence Pulse, a small offline speech engine by Zakaria Belhadi (Notex29), with its Arabic voices Tariq and Layla and its English voices Daniel and Claire (each also in its earlier «Legacy» tuning). A voice needs the engine (about 0.4 MB) and its language (Arabic about 0.15 MB, English about 2.8 MB), and the window adds the engine when it is missing. The files come from the author's own repository and each one is checked before it is installed; the engine's licence is saved beside them. Tariq and Layla appear in NVDA's voice list tagged Cadence Pulse and read Fasih's own text, with its diacritizer, numbers and pronunciation dictionary, at the speed and loudness of Aseel. Daniel and Claire are secondary voices for Latin text, at the speed and loudness of Bdl. Cadence Pulse is free to use but is not part of Fasih and is not open source.
