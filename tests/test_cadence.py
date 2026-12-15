@@ -76,7 +76,18 @@ check("pitch 50: the voice's own", abs(p50 - 1.0) < 1e-9)
 check("volume 50: the measured level", abs(v50 - 10 ** (cm.TUNING["ar:0"][1] / 20)) < 1e-9, v50)
 r100b = cm.Engine.params("cadence:ar:0", 100, 100, 100, boost=True)
 check("fastest with Rate boost: kept within the engine's range", r100b[0] == cm.Engine.MAX_RATE and r100b[1] <= 2.0 and r100b[2] <= 2.0, r100b)
-check("volume 0: silent", cm.Engine.params("cadence:en:1", 50, 50, 0)[2] == 0.0)
+# volume: the curve of Fasih's RHVoice voices, the same as neural.volume_gain (cadence.py keeps its own copy of the line,
+# being loaded on its own; this keeps the two in step). RHVoice's voices are not silent at volume 0 (-12 dB), so neither
+# is a Cadence Pulse voice.
+_ns = importlib.util.spec_from_file_location("fasih_neural_for_cadence_test", os.path.join(DRV, "neural.py"))
+_neural = importlib.util.module_from_spec(_ns)
+_ns.loader.exec_module(_neural)
+_lvl = 10 ** (cm.TUNING["en:1"][1] / 20)
+check("volume: the same curve as neural.volume_gain, at every volume",
+      all(abs(cm.Engine.params("cadence:en:1", 50, 50, v)[2] - min(2.0, _neural.volume_gain(v) * _lvl)) < 1e-9
+          for v in range(101)))
+check("volume 0: a quarter of volume 50, as the RHVoice voices",
+      abs(cm.Engine.params("cadence:en:1", 50, 50, 0)[2] - 0.25 * _lvl) < 1e-9)
 
 # ---------- speaking (with the Linux build of the engine) ----------
 src = os.environ.get("FASIH_TEST_CADENCE")

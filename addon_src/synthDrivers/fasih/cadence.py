@@ -311,7 +311,10 @@ class Engine(object):
         speed = 2.0 ** ((rate - 50) / 50.0) * speed1
         if boost:
             speed *= cls.BOOST
-        gain = (volume / 50.0) ** 1.5 if volume < 50 else 1.0 + (volume - 50) / 100.0
+        # NVDA's volume on the curve of Fasih's RHVoice voices, as neural.volume_gain (cadence.py is also loaded on its
+        # own, so the two lines are kept in step by tests/test_cadence.py rather than imported)
+        v = max(0.0, min(100.0, float(volume)))
+        gain = 0.25 + 0.015 * v if v < 50 else v / 50.0
         gain *= 10.0 ** (level_db / 20.0)
         return (max(0.4, min(cls.MAX_RATE, speed)), max(0.5, min(2.0, 2.0 ** ((pitch - 50) / 120.0))),
             max(0.0, min(2.0, gain)))
