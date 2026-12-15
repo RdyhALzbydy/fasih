@@ -170,11 +170,20 @@ for src in [x for x in os.environ.get("FASIH_PREMIUM", "").split(os.pathsep) if 
         voices[-1]["sampleUrl"] = BASE + "Fasih-sample-%s.wav" % name.replace(" ", "-")
     rec["entry"] = voices[-1]
     print("%-8s %6.1f MB (premium)" % (name, len(data) / 1e6))
-# Voices whose files live only on the releases page (not in this repository) keep the catalogue
-# entry stored when their pack was last built (compact and premium alike).
+# 2.22: the catalogue starts from the published one (tools/voices_catalogue.json, kept in step with the voices.json on
+# the releases page): what was built here replaces its entry, everything else is carried forward unchanged. Before
+# 2.22 it started from voice_versions.json alone, which knew 32 of the 54 voices, and a release dropped the other 22.
+CAT_PATH = os.environ.get("FASIH_CATALOGUE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "voices_catalogue.json")
+previous = json.load(open(CAT_PATH, encoding="utf-8"))["voices"] if os.path.exists(CAT_PATH) else []
 built = {v["name"] for v in voices}
+for v in previous:
+    if v["name"] not in built:
+        voices.append(v)
+# Voices whose files live only on the releases page and that the published catalogue does not list yet keep the
+# entry stored when their pack was last built (compact and premium alike).
+listed = {v["name"] for v in voices}
 for name, rec in sorted(REG.items()):
-    if name.startswith("__") or name in built or "entry" not in rec or name in CORE or (ONLY and name not in ONLY):
+    if name.startswith("__") or name in listed or "entry" not in rec or name in CORE:
         continue
     voices.append(rec["entry"])
 voices.sort(key=lambda v: (v.get("quality") == "premium", v["name"]))
@@ -183,6 +192,19 @@ AR_DESC = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__))
 for v in voices:
     if v["name"] in AR_DESC:
         v["description_ar"] = AR_DESC[v["name"]]
-json.dump(REG, open(REG_PATH, "w", encoding="utf-8"), indent=1, sort_keys=True)
-json.dump({"version": 1, "voices": voices}, open(os.path.join(OUT, "voices.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print("voices.json:", len(voices), "voices")
+# 2.22: no voice may leave the catalogue by accident (FASIH_DROP="Name,Name" removes one on purpose), and every
+# entry is checked with SHA-256 by the add-on, not with MD5 alone
+drop = {x.strip() for x in os.environ.get("FASIH_DROP", "").split(",") if x.strip()}
+voices = [v for v in voices if v["name"] not in drop]
+lost = sorted({v["name"] for v in previous} - {v["name"] for v in voices} - drop)
+if lost:
+    sys.exit("make_packs: these voices would leave the catalogue: %s (set FASIH_DROP to remove them on purpose)" % ", ".join(lost))
+unhashed = sorted(v["name"] for v in voices if len(v.get("dataSha256", "")) != 64)
+if unhashed:
+    sys.exit("make_packs: no SHA-256 for %s" % ", ".join(unhashed))
+catalogue = {"version": 1, "voices": voices}
+json.dump(catalogue, open(os.path.join(OUT, "voices.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+if not os.environ.get("FASIH_DRY"):        # FASIH_DRY=1: only OUTDIR is written, the records in tools/ stay as they are
+    json.dump(REG, open(REG_PATH, "w", encoding="utf-8"), indent=1, sort_keys=True)
+    json.dump(catalogue, open(CAT_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+print("voices.json:", len(voices), "voices (commit tools/voices_catalogue.json and tools/voice_versions.json with the upload)")
