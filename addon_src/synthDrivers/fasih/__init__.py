@@ -1646,6 +1646,24 @@ class SynthDriver(SynthDriver):
         """What a voice that runs outside RHVoice is called after its name in the voice lists."""
         return "Cadence Pulse" if voice.startswith("cadence:") else _("neural")
 
+    def _fallback_arabic_voice(self):
+        """2.22: the installed Arabic voice that reads when the main voice cannot start: Aseel first."""
+        ar = self._arabic_voices()
+        return "Aseel" if "Aseel" in ar else (ar[0] if ar else None)
+
+    # 2.22: said once with the stand-in voice when the main voice cannot start
+    _FALLBACK_NOTICE = "تَعَذَّرَ تَشْغِيلُ ٱلصَّوْتِ ٱلْمُخْتَارِ، فَيَقْرَأُ صَوْتٌ آخَرُ. "
+
+    def _fallback_notice(self, failed_voice, fallback):
+        """The spoken line (once per failure) and the note for the Fasih menu, which names the voice at next start."""
+        noticed = self.__dict__.setdefault("_fallback_noticed", set())
+        if failed_voice in noticed:
+            return []
+        noticed.add(failed_voice)
+        label = next((l for v, l, _lang in self._neural_voices() if v == failed_voice), failed_voice)
+        _note_missing_voice(label, fallback, "primary")
+        return [self._FALLBACK_NOTICE]
+
     def _neural_say(self, voice, items, final, rate, pitch, volume, boost, may_fail=False):
         """2.2: a neural voice's segment: its Arabic text through neural_host (only voices whose id starts with
         "neural:" ever come here), index marks reported as their text is reached, done at the end like the engine.
@@ -1674,6 +1692,7 @@ class SynthDriver(SynthDriver):
             player.skip_message(b"", final)
             return
         failed.pop(voice, None)
+        self.__dict__.get("_fallback_noticed", set()).discard(voice)     # it works again: a later failure is said again
         player.final = final
         player.raw = getattr(engine, "RAW", True)     # Cadence Pulse's sound goes through Fasih's output stage
         player.on_new_message()
@@ -1935,12 +1954,19 @@ class SynthDriver(SynthDriver):
                     return
                 if self._is_neural(voice):
                     secondary = any(v == voice and lang != "ar" for v, _l, lang in self._neural_voices())
-                    if self._neural_say(voice, items, final, rate, pitch, volume, boost, may_fail=secondary) is not False:
+                    if self._neural_say(voice, items, final, rate, pitch, volume, boost, may_fail=True) is not False:
                         spoke[0] = True
                         return
-                    # 2.2: an English neural voice that cannot start (its text reader or model missing or damaged):
-                    # its text is read by Fasih's own English voice rather than left out
-                    voice = self._secondary_profile(neural=False)
+                    if secondary:
+                        # 2.2: an English neural voice that cannot start (its text reader or model missing or damaged):
+                        # its text is read by Fasih's own English voice rather than left out
+                        voice = self._secondary_profile(neural=False)
+                    else:
+                        # 2.22: the main voice (neural or Cadence Pulse) cannot start: an installed Arabic voice reads
+                        # instead of NVDA going silent, says so once, and the Fasih menu names the voice at next start
+                        failed_voice, voice = voice, self._fallback_arabic_voice()
+                        if voice:
+                            items = self._fallback_notice(failed_voice, voice) + list(items)
                     if not voice:
                         self.__player.skip_message(b"", final)
                         return
