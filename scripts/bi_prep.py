@@ -6,7 +6,7 @@ prefix written straight onto an English word ("الEnglish", "وَNVDA", "بال
 vowel marks, so it is read as part of the same breath: "fi l-English", "wa NVDA", "bi l-Windows".
 
 usage: python3 bi_prep.py < text   (one sentence per line, diacritized Arabic or plain English or both)
-Author: Riad Assoum project (written with Claude). License: LGPL-2.1+ like RHVoice.
+Author: Riad Assoum. License: LGPL-2.1+ like RHVoice.
 """
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

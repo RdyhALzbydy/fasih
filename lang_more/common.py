@@ -4,7 +4,7 @@ Each language module (de.py, nb.py, tr.py) describes its phones, its pronunciati
 how it says numbers, letters, keys and punctuation; this module writes the foma sources, phonemes.xml and graph.txt the
 same way lang_fr/gen_fr.py does for French. A lexicon word's pronunciation carries "1" before the vowel of its stressed
 syllable; syl.foma turns that into RHVoice's stress mark (or applies the language's default stress when a word has
-none). Author: Riad Assoum project (written with Claude). License: LGPL-2.1+ like RHVoice; each lexicon keeps its own
+none). Author: Riad Assoum. License: LGPL-2.1+ like RHVoice; each lexicon keeps its own
 license (see the language's README).
 """
 import os

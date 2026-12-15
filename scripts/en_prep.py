@@ -5,7 +5,7 @@ money, dates, decades, decimals and percentages (the British language drops the 
 abbreviations, keyboard keys, web and e-mail addresses, file names, units and Roman numerals. This module
 rewrites those into the words a person would say, before the text reaches the engine. Pure regular
 expressions: no measurable latency.
-Author: Riad Assoum project (written with Claude). License: GPL-3.0 like Fasih."""
+Author: Riad Assoum. License: GPL-3.0 like Fasih."""
 import re
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()

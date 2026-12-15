@@ -1,5 +1,5 @@
 import sys, os, json, re
-sys.path.insert(0,"/home/claude/Fasih/addon_src/sapi"); os.environ["FASIH_NVDA_CONFIG"]="/tmp"
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "addon_src", "sapi")); os.environ["FASIH_NVDA_CONFIG"]="/tmp"
 import fasih_sapi_host as h
 h.install_stand_ins(); sys.path.insert(0,"/tmp/ad/synthDrivers")
 from fasih.arabic import ar_tashkeel as T

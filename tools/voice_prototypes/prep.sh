@@ -1,5 +1,5 @@
 set -e
-REPO=/home/claude/Fasih; R=/tmp/aseel/train; RB=/tmp/t2/build/rhvoice/b
+REPO=$(cd "$(dirname "$0")/../.." && pwd); R=/tmp/aseel/train; RB=/tmp/t2/build/rhvoice/b
 export LD_LIBRARY_PATH="$RB/src/core:$RB/src/lib" RHVOICE_LABELS="$RB/src/utils/RHVoice-make-hts-labels" RHVOICE_LABEL_CONFIG=/tmp/aseel/labelcfg RHV_LANG=Arabic
 mkdir -p /tmp/aseel/labelcfg /tmp/aseel/rhvdata/languages /tmp/aseel/rhvdata/voices /tmp/aseel/langs
 ln -sfn $REPO/lang/Arabic /tmp/aseel/rhvdata/languages/Arabic; ln -sfn $REPO/voices/Aseel /tmp/aseel/rhvdata/voices/ref; ln -sfn $REPO/lang/Arabic /tmp/aseel/langs/Arabic

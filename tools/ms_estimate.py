@@ -3,7 +3,7 @@ Modulation spectrum postfilter gains for one voice (time-invariant MS postfilter
 al. 2014): the modulation spectrum of each mel-cepstral coefficient's trajectory in the voice's
 recordings, against the same in what the voice generates for the same sentences (taken straight
 from the engine with RHVOICE_DUMP_MGC). Written as ms_gain.txt: "D K frame_rate", then D rows
-of K gains for 0..frame_rate/2 Hz. Author: Riad Assoum project (written with Claude), GPL-3.0."""
+of K gains for 0..frame_rate/2 Hz. Author: Riad Assoum, GPL-3.0."""
 import os, sys, subprocess, tempfile, json
 import numpy as np
 import soundfile as sf

@@ -6,7 +6,7 @@ marked with the prefix "e" (eaa, eih, et ...). Both are syllabified and labelled
 this language speaks both languages in one breath, with no second voice to hand over to.
 
 usage: gen_bilingual.py OUT_SRC_DIR ENGLISH_SYL_FOMA [EN_PHONES_TSV]
-Author: Riad Assoum project (written with Claude). License: LGPL-2.1+ like RHVoice.
+Author: Riad Assoum. License: LGPL-2.1+ like RHVoice.
 """
 import os, re, subprocess, sys
 

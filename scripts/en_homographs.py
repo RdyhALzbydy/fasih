@@ -7,7 +7,7 @@ around each homograph decide, with rules about the word before and after (determ
 to a noun, to, modals and pronouns to a verb...), and the word is replaced by a lexicon key with the right
 reading (recordverb, readpast, closeadj), which tools/lexicons/en_homographs.tsv puts in the English lexicon.
 Only for the C++ English language (American voices); a few microseconds per sentence.
-Author: Riad Assoum project (written with Claude). License: GPL-3.0 like Fasih."""
+Author: Riad Assoum. License: GPL-3.0 like Fasih."""
 import re
 
 DET = set("the a an this that these those my your his her its our their no every each some any another which whose what either neither".split())

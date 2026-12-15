@@ -3,7 +3,7 @@
 RHVoice reads one word at a time, so the liaison (les‿amis, c'est‿un, mon‿ami) is written
 here: the consonant heard at the start of the next word is put before it as ‿z, ‿t, ‿n, ‿r
 or ‿p, which the French g2p reads as that sound. Common abbreviations are expanded.
-Author: Riad Assoum project (written with Claude). License: GPL-3.0 like Fasih."""
+Author: Riad Assoum. License: GPL-3.0 like Fasih."""
 import re
 
 LIAISON = "‿"

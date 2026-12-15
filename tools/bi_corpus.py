@@ -8,7 +8,7 @@
   bi_corpus.py order OUT.tsv PART:TSV:LABDIR ...   one recording script, sentences in the order that covers the
                                         most new phone pairs and language switches first (record from the top)
 
-Author: Riad Assoum project (written with Claude). License: LGPL-2.1+ like RHVoice.
+Author: Riad Assoum. License: LGPL-2.1+ like RHVoice.
 """
 import os, re, sys, glob, subprocess, collections
 from xml.sax.saxutils import escape
@@ -19,7 +19,7 @@ import bi_prep
 AR_RUN = r"[\u0621-\u0652\u0670\u0671\u0640]+(?:\s+[\u0621-\u0652\u0670\u0671\u0640]+)*"
 
 def rawi():
-    sys.path.insert(0, "/home/claude/dup")
+    sys.path.insert(0, os.environ.get("RAWI_DIR", "dup"))
     from diac import Rawi
     r = Rawi()
     return r

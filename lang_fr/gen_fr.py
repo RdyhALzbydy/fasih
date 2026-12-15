@@ -3,8 +3,7 @@
 g2p: a pronunciation lexicon (ipa-dict fr_FR, MIT, about 246,000 word forms) with
 letter-to-sound rules as the fallback, elided clitics (l', d', qu'...) joined to their
 word, and liaison consonants written by the text front end as a prefix (‿z, ‿t, ‿n, ‿r, ‿p).
-Numbers are read in full (up to the billions). Author: Riad Assoum project (written with
-Claude). License: LGPL-2.1+ like RHVoice; the lexicon keeps its MIT license.
+Numbers are read in full (up to the billions). Author: Riad Assoum. License: LGPL-2.1+ like RHVoice; the lexicon keeps its MIT license.
 usage: gen_fr.py LEXICON OUTDIR"""
 import os, re, sys
 
