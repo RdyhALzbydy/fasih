@@ -50,6 +50,21 @@ for lang in ("Arabic", "ArabicEnglish"):
         got = {" ".join(x) for x in g2p.apply(list(word))}
         check("%s g2p: %s is %s" % (lang, word, want), got == {want})
         check("%s g2p: %s keeps no wasla" % (lang, word), not any("ٱ" in x for x in got))
+# 2.22: the English dictionary gives some vowels secondary stress (friday is f r ay1 d ey2), which the bilingual language
+# does not know, so a word with one was left out: every weekday went unsaid. The engine reads a 2 as a 1 (engine patch).
+d = os.path.join(ROOT, "lang", "ArabicEnglish")
+lex, syl = Fst(os.path.join(d, "en", "cmulex.fst")), Fst(os.path.join(d, "syl.fst"))
+
+
+def engine_phones(word):
+    (ph,) = lex.apply(list(word))
+    return ["e" + (p[:-1] + "1" if len(p) > 1 and p.endswith("2") else p) for p in ph]
+
+
+for word in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "fridays", "today"):
+    check("ArabicEnglish syllables: %s can be said" % word, bool(syl.apply(engine_phones(word))))
+patch = open(os.path.join(ROOT, "engine", "rhvoice-bilingual.patch"), encoding="utf-8").read()
+check("engine patch reads stress 2 as 1", "p.back()=='2'" in patch and "p.back()='1'" in patch)
 fr = os.path.join(ROOT, "lang_fr", "French")
 if os.path.isdir(fr):
     num, spell = Fst(os.path.join(fr, "numbers.fst")), Fst(os.path.join(fr, "spell.fst"))
