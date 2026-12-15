@@ -4,7 +4,8 @@
 
 - **A main voice that cannot start**: when the neural or Cadence Pulse voice chosen as Fasih's main voice cannot start, an installed Arabic voice reads instead and Fasih says once which voice it is using, instead of NVDA staying silent.
 - **Mixed Arabic and English text**: a long run of numbers next to other text can no longer freeze NVDA, Arabic-Indic numbers before English text are read, the Arabic percent sign (٪) is read, and a number sent alone right after English text is read in English.
-- **Bilingual voices**: English weekday names and other words with a secondary stress (Friday, Monday) are read again instead of being left out.
+- **Weekday names**: Monday to Sunday are said whole in the English voices and the bilingual voices; their last syllable, «day», came out as a strange sound, and the bilingual voices left the word out.
+- **Convert text to audio**: you choose how much silence comes between sentences and between paragraphs, from the voice's own short pauses, as when NVDA reads, to 3 seconds.
 - **Check for updates**: Fasih installs a downloaded update only when it is the version that was offered and its SHA-256 matches, a release without a SHA-256 is refused, the download goes to a folder of its own, and a second check while one is running says that Fasih is already checking.
 - **Fasih in other programs**: the step Windows asks the administrator to approve installs only the files that were checked before it asked.
 - **Voices**: every voice in the download list carries a SHA-256, so no voice is installed on a weaker check, and a damaged voice patch is left out instead of damaging the voice.

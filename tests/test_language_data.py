@@ -63,6 +63,24 @@ def engine_phones(word):
 
 for word in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "fridays", "today"):
     check("ArabicEnglish syllables: %s can be said" % word, bool(syl.apply(engine_phones(word))))
+# 2.22: the weekdays still came out as "mon" and a strange sound, in the English voices too: the lexicon said ey2, a phone
+# neither language knows. Every pronunciation now has stress 0 or 1 only, so each weekday splits into two real syllables.
+import re as _re
+EN = os.path.join(ROOT, "third_party", "rhvoice-english")
+known = set(_re.findall(r'name="([^"]+)"', open(os.path.join(EN, "phonemes.xml"), encoding="utf-8").read()))
+odd = []
+for line in open(os.path.join(ROOT, "tools", "lexicons", "en_lexicon.tsv"), encoding="utf-8"):
+    w, p = line.rstrip("\n").split("\t")
+    odd += [(w, x) for x in p.split() if _re.sub(r"[01]$", "", x) not in known]
+check("English lexicon: every phone is one the English voices know (%d odd)" % len(odd), not odd)
+check("English and bilingual voices read through the same lexicon",
+      open(os.path.join(EN, "cmulex.fst"), "rb").read() == open(os.path.join(d, "en", "cmulex.fst"), "rb").read())
+en_lex, en_syl = Fst(os.path.join(EN, "cmulex.fst")), Fst(os.path.join(EN, "syl.fst"))
+for word in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mondays"):
+    (ph,) = en_lex.apply(list(word))
+    check("English: %s ends in a stressed day" % word, ph[-2:] in (("d", "ey1"), ("ey1", "z")) or ph[-3:] == ("d", "ey1", "z"))
+    check("English syllables: %s splits before day" % word, any("." in s for s in en_syl.apply(list(ph))))
+    check("ArabicEnglish syllables: %s splits before day" % word, any("." in s for s in syl.apply(["e" + p for p in ph])))
 patch = open(os.path.join(ROOT, "engine", "rhvoice-bilingual.patch"), encoding="utf-8").read()
 check("engine patch reads stress 2 as 1", "p.back()=='2'" in patch and "p.back()='1'" in patch)
 fr = os.path.join(ROOT, "lang_fr", "French")
