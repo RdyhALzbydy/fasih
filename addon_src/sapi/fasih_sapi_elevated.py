@@ -6,6 +6,7 @@ JOB is the job in JSON, base64-encoded (or a path to a JSON file, for tests); th
 "result" file in ProgramData as {"ok": true} or {"ok": false, "step": ..., "error": ...}, so a failure is reported with its step and Windows' own reason.
 Each step is done here in Python rather than by a batch file, so nothing depends on how cmd.exe parses a line."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -79,6 +80,38 @@ def reg_delete_tree(path, view):
         pass
 
 
+def tree_digest(root):
+    """The same as fasih_sapi_setup.tree_digest: one SHA-256 over every file under root."""
+    h = hashlib.sha256()
+    for d, dirs, files in os.walk(root):
+        dirs.sort()
+        for n in sorted(files):
+            p = os.path.join(d, n)
+            with open(p, "rb") as f:
+                fh = hashlib.sha256(f.read()).hexdigest()
+            h.update(("%s\0%s\n" % (os.path.relpath(p, root).replace(os.sep, "/"), fh)).encode("utf-8"))
+    return h.hexdigest()
+
+
+def file_digest(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def new_addon_path(runtime):
+    return os.path.join(runtime, "addon.new")
+
+
+def verified(path, want, what):
+    """2.22: a copy now in the administrator-owned folder is what the user agreed to install, or it is removed."""
+    if not want:
+        return
+    got = tree_digest(path) if os.path.isdir(path) else file_digest(path)
+    if got != want:
+        put_aside(path)
+        raise RuntimeError("%s changed after Windows asked; nothing was installed" % what)
+
+
 VIEWS = ((winreg.KEY_WOW64_64KEY, "fasih_sapi_x64.dll"), (winreg.KEY_WOW64_32KEY, "fasih_sapi_x86.dll"))
 
 
@@ -95,20 +128,44 @@ def install(j):
     # only administrators and the system may change the folder; users and programs read and run it
     run(["icacls", shared, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F",
          "*S-1-5-32-545:(OI)(CI)RX", "/T", "/Q", "/C"])
-    for _view, dll in VIEWS:
-        step = "copying " + dll
-        dst = os.path.join(shared, dll)
+    # 2.22: everything is copied under a new name first and checked there (the folder only administrators can change),
+    # and put in place only when it is what the user agreed to install
+    dg = j.get("digests") or {}
+    staged = []
+    try:
+        for _view, dll in VIEWS:
+            step = "copying " + dll
+            new = os.path.join(shared, dll + ".new")
+            put_aside(new)
+            shutil.copy2(os.path.join(j["here"], dll), new)
+            verified(new, (dg.get("dlls") or {}).get(dll), dll)
+            staged.append((new, os.path.join(shared, dll)))
+        step = "copying the driver"
+        os.makedirs(runtime, exist_ok=True)
+        new_addon = new_addon_path(runtime)
+        put_aside(new_addon)
+        shutil.copytree(os.path.join(j["addon"], "synthDrivers"), os.path.join(new_addon, "synthDrivers"))
+        verified(os.path.join(new_addon, "synthDrivers"), dg.get("driver"), "the driver")
+        os.makedirs(os.path.join(new_addon, "sapi"), exist_ok=True)
+        shutil.copy2(os.path.join(j["here"], "fasih_sapi_host.py"), os.path.join(new_addon, "sapi", "fasih_sapi_host.py"))
+        verified(os.path.join(new_addon, "sapi", "fasih_sapi_host.py"), dg.get("host"), "the host")
+        staged.append((new_addon, os.path.join(runtime, "addon")))
+        step = "copying Python"
+        new_py = os.path.join(runtime, "python.new")
+        put_aside(new_py)
+        shutil.copytree(j["python_dir"], new_py)
+        verified(new_py, dg.get("python"), "Python")
+        staged.append((new_py, os.path.join(runtime, "python")))
+    except BaseException:
+        for new, _dst in staged:
+            put_aside(new)          # nothing half-checked is left beside the installed files
+        for new in [os.path.join(shared, dll + ".new") for _v, dll in VIEWS] + [new_addon_path(runtime), os.path.join(runtime, "python.new")]:
+            put_aside(new)
+        raise
+    step = "putting the new files in place"
+    for new, dst in staged:
         put_aside(dst)
-        shutil.copy2(os.path.join(j["here"], dll), dst)
-    step = "copying the driver"
-    os.makedirs(runtime, exist_ok=True)
-    put_aside(os.path.join(runtime, "addon"))
-    shutil.copytree(os.path.join(j["addon"], "synthDrivers"), os.path.join(runtime, "addon", "synthDrivers"))
-    os.makedirs(os.path.join(runtime, "addon", "sapi"), exist_ok=True)
-    shutil.copy2(os.path.join(j["here"], "fasih_sapi_host.py"), os.path.join(runtime, "addon", "sapi", "fasih_sapi_host.py"))
-    step = "copying Python"
-    put_aside(os.path.join(runtime, "python"))
-    shutil.copytree(j["python_dir"], os.path.join(runtime, "python"))
+        os.replace(new, dst)
     step = "writing the version stamp"
     with open(os.path.join(runtime, "stamp.txt"), "w", encoding="ascii") as f:
         f.write(j["stamp"] + "\n")

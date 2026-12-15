@@ -281,6 +281,32 @@ RESULT = os.path.join(SHARED, "last-setup.json")     # written by the elevated p
 RESULT_FALLBACK = os.path.join(os.path.dirname(SHARED), "last-setup.json")
 
 
+def tree_digest(root):
+	"""2.22: one SHA-256 over every file under root (its path and its own SHA-256), the same as fasih_sapi_elevated's."""
+	h = hashlib.sha256()
+	for d, dirs, files in os.walk(root):
+		dirs.sort()
+		for n in sorted(files):
+			p = os.path.join(d, n)
+			with open(p, "rb") as f:
+				fh = hashlib.sha256(f.read()).hexdigest()
+			h.update(("%s\0%s\n" % (os.path.relpath(p, root).replace(os.sep, "/"), fh)).encode("utf-8"))
+	return h.hexdigest()
+
+
+def file_digest(path):
+	with open(path, "rb") as f:
+		return hashlib.sha256(f.read()).hexdigest()
+
+
+# 2.22: run on the elevated command line, which nothing can change once Windows has asked: the setup script is read once,
+# checked against the SHA-256 taken when the user agreed, and those same bytes are run. A script replaced in this user's
+# folders in the meantime is not run as administrator.
+BOOTSTRAP = ("import hashlib,sys;p=sys.argv[1];b=open(p,'rb').read();"
+             "hashlib.sha256(b).hexdigest()==sys.argv[2] or sys.exit(3);"
+             "sys.argv=[p]+sys.argv[3:];exec(compile(b,p,'exec'),{'__name__':'__main__','__file__':p})")
+
+
 def run_elevated(install):
 	"""Does the part that needs administrator rights (Windows asks the user). True when it all succeeded; otherwise
 	last_error names the step and Windows' reason. 2.2: done by fasih_sapi_elevated.py in Fasih's own Python, step by
@@ -297,6 +323,19 @@ def run_elevated(install):
 	job = {"install": bool(install), "here": HERE, "addon": ADDON, "shared": SHARED, "runtime": RUNTIME,
 	       "python_dir": os.path.dirname(py), "stamp": _stamp(), "clsid_voice": CLSID_VOICE,
 	       "clsid_list": CLSID_LIST, "enum_key": ENUM_KEY, "result": RESULT, "result_fallback": RESULT_FALLBACK}
+	script = os.path.join(HERE, "fasih_sapi_elevated.py")
+	try:
+		script_sha = file_digest(script)
+		if install:
+			# 2.22: what is copied must be what is here now: the elevated side checks its administrator-owned copies against
+			# these before it puts them in place, so files swapped while Windows asks are not installed machine-wide
+			job["digests"] = {"dlls": {dll: file_digest(os.path.join(HERE, dll)) for dll in ("fasih_sapi_x64.dll", "fasih_sapi_x86.dll")},
+			                  "host": file_digest(os.path.join(HERE, "fasih_sapi_host.py")),
+			                  "driver": tree_digest(os.path.join(ADDON, "synthDrivers")),
+			                  "python": tree_digest(os.path.dirname(py))}
+	except OSError as e:
+		last_error = "reading the files to install: %s" % e
+		return False
 	arg = base64.b64encode(json.dumps(job).encode("utf-8")).decode("ascii")
 	for r in (RESULT, RESULT_FALLBACK):
 		try:
@@ -309,7 +348,7 @@ def run_elevated(install):
 	info.fMask = 0x40        # SEE_MASK_NOCLOSEPROCESS
 	info.lpVerb = "runas"
 	info.lpFile = py
-	info.lpParameters = '-I -X utf8 "%s" %s' % (os.path.join(HERE, "fasih_sapi_elevated.py"), arg)
+	info.lpParameters = '-I -X utf8 -c "%s" "%s" %s %s' % (BOOTSTRAP, script, script_sha, arg)
 	info.lpDirectory = os.path.dirname(py)
 	info.nShow = 0
 	if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
@@ -332,7 +371,10 @@ def run_elevated(install):
 		except (OSError, ValueError):
 			pass
 	if res is None:
-		last_error = "timed out" if not finished else "the setup program stopped with code %d and wrote no result" % code.value
+		if finished and code.value == 3:
+			last_error = "the setup program was changed after Windows asked, so it was not run"
+		else:
+			last_error = "timed out" if not finished else "the setup program stopped with code %d and wrote no result" % code.value
 		return False
 	if res.get("ok"):
 		return True
