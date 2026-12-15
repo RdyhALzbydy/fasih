@@ -375,7 +375,7 @@ _CURRENCY = {
 }
 
 _SYMBOLS = {
-    "&": "و", "@": "آت", "#": "رقم", "%": "بالمئة", "‰": "بالألف",
+    "&": "و", "@": "آت", "#": "رقم", "%": "بالمئة", "\u066a": "بالمئة", "‰": "بالألف",
     "+": "زائد", "=": "يساوي", "≠": "لا يساوي", "<": "أصغر من",
     ">": "أكبر من", "≤": "أصغر أو يساوي", "≥": "أكبر أو يساوي",
     "±": "زائد أو ناقص", "×": "ضرب", "÷": "قسمة", "√": "جذر",
@@ -632,7 +632,8 @@ def _amount_words(num, unit, gen=False):
 def _x_percent(t, opts):
     if not opts.get("percent"):
         return t
-    t = re.sub(r"(\d+(?:\.\d+)?)\s*%",
+    # 2.22: the Arabic percent sign (U+066A) too; it was left after the number and dropped by the engine
+    t = re.sub(r"(\d+(?:\.\d+)?)\s*[%\u066a]",
                lambda m: _cardinal_dec(m.group(1)) + " بالمئة", t)
     t = re.sub(r"(\d+(?:\.\d+)?)\s*‰",
                lambda m: _cardinal_dec(m.group(1)) + " بالألف", t)

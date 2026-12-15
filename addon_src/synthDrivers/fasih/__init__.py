@@ -873,15 +873,28 @@ def _attach_lone_numbers(seq, arabic_first=False):
     if arabic_first:
         return seq
     out, char_mode = [], False
-    for item in seq:
+    seq = list(seq)
+    for k, item in enumerate(seq):
+        nxt = seq[k + 1] if k + 1 < len(seq) else None
         if isinstance(item, CharacterModeCommand):
             char_mode = item.state
         elif isinstance(item, str) and not char_mode and out and isinstance(out[-1], str) \
                 and _is_lone_number(out[-1]) and _starts_latin(item):
             prev = out.pop()
             item = prev + ("" if prev[-1:].isspace() or item[:1].isspace() else " ") + item
+        elif isinstance(item, str) and not char_mode and out and isinstance(out[-1], str) \
+                and _is_lone_number(item) and _ends_latin(out[-1]) and not (isinstance(nxt, str) and _starts_latin(nxt)):
+            # 2.22: a number sent on its own after English text ('Page ', then '5') stays with that text; it was
+            # read alone, in Arabic, in the middle of an English phrase (English text after it takes it first)
+            prev = out.pop()
+            item = prev + ("" if prev[-1:].isspace() or item[:1].isspace() else " ") + item
         out.append(item)
     return out
+
+
+def _ends_latin(text):
+    last = next((c for c in reversed(text) if c.isalpha()), None)
+    return last is not None and not _is_ar(last)
 
 
 def _is_lone_number(text):

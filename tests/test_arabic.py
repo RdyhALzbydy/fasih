@@ -98,6 +98,9 @@ ns.setdefault("CharacterModeCommand", _CMC)
 check("list number joined to its English item (issue #3)", ns["_attach_lone_numbers"](["list", "1. ", "Open the file menu.", " Next."]), ["list", "1. Open the file menu.", " Next."])
 check("list number kept apart before Arabic", ns["_attach_lone_numbers"](["1. ", "افتح الملف"]), ["1. ", "افتح الملف"])
 check("list number kept apart when Arabic is chosen first", ns["_attach_lone_numbers"](["1. ", "Open"], arabic_first=True), ["1. ", "Open"])
+check("lone number joined to the English text before it", ns["_attach_lone_numbers"](["Page ", "5", "افتح"]), ["Page 5", "افتح"])
+check("lone number after Arabic stays apart", ns["_attach_lone_numbers"](["الصفحة ", "5"]), ["الصفحة ", "5"])
+check("lone number between English pieces goes with the one after", ns["_attach_lone_numbers"](["Page", "5", " of 9"]), ["Page", "5 of 9"])
 check("list number kept apart in character mode", ns["_attach_lone_numbers"]([ns["CharacterModeCommand"](True), "1", "a"])[1:], ["1", "a"])
 check("split number inside Arabic", ns["_split_by_script"]("عندي 45 كتابا"), [(True, "عندي 45 كتابا")])
 for _src, _want in [(': "كان أمة', ' "كان أمة'), ("... السلام عليكم", " السلام عليكم"), ("». يا", " يا"),
@@ -357,7 +360,9 @@ for src, want in [
         ("الإصدار 2.5.1", "الإصدار اثنان نقطة خمسة نقطة واحد"), ("1/2 كوب", "نصف كوب"), ("3-5 أيام", "ثلاثة إلى خمسة أيام"),
         ("الدرس الـ5", "الدرس الخامس"), ("الحلقة الـ3", "الحلقة الثالثة"), ("القرن الـ21", "القرن الحادي والعشرون"),
         ("في 15/8/2024", "في الخامس عشر من أغسطس ألفين وأربعة وعشرين"), ("في 2 مايو", "في الثاني من مايو"),
-        ("ص 45", "صفحة خمسة وأربعون"), ("المرتبة 1 والمرتبة 2", "المرتبة واحد والمرتبة اثنان"), ("خلال وقت", "خلال وقت")]:
+        ("ص 45", "صفحة خمسة وأربعون"), ("المرتبة 1 والمرتبة 2", "المرتبة واحد والمرتبة اثنان"), ("خلال وقت", "خلال وقت"),
+        # 2.22: the Arabic percent sign
+        ("نسبة 50٪ من", "نسبة خمسون بالمئة من"), ("نسبة ٥٠٪ من", "نسبة خمسون بالمئة من"), ("نسبة 50% من", "نسبة خمسون بالمئة من")]:
     check("textnorm " + src, _tn.normalize(src), want)
 # the diacritizer never adds a hamza the text does not have
 _ts = open(os.path.join(REPO, "third_party", "claritysynth", "ar_tashkeel.py"), encoding="utf-8").read()
