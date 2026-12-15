@@ -399,6 +399,29 @@ class _Downloader(threading.Thread):
 			self.speed = (self.done - d0) / (now - t0)
 
 
+class _SpokenProgress(object):
+	"""2.22: says when a progress line is due: every ten percent, or every fifteen seconds when the percentage moves slowly
+	or is not known. NVDA does not announce a progress bar or a read-only text that changes, so a long download or
+	conversion was silent from start to end, and a slow one sounded like a hung one."""
+	STEP = 10
+	EVERY = 15.0
+
+	def __init__(self, clock=time.monotonic):
+		self._clock = clock
+		self._step = 0
+		self._said = clock()
+
+	def due(self, pct=None):
+		now = self._clock()
+		step = None if pct is None else int(pct) // self.STEP
+		if (step is not None and step > self._step and pct < 100) or now - self._said >= self.EVERY:
+			if step is not None:
+				self._step = max(self._step, step)
+			self._said = now
+			return True
+		return False
+
+
 class DownloadDialog(wx.Dialog):
 	"""Progress of one voice download: size, speed, time elapsed and remaining, and a Cancel button."""
 
@@ -420,6 +443,7 @@ class DownloadDialog(wx.Dialog):
 		self.timer = wx.Timer(self)
 		self.Bind(wx.EVT_TIMER, self.onTimer, self.timer)
 		self._lastText = ""
+		self._spoken = _SpokenProgress()
 		self.CentreOnScreen()
 		self.status.SetFocus()
 
@@ -457,9 +481,20 @@ class DownloadDialog(wx.Dialog):
 			self.status.ChangeValue(text)
 			self.status.SetInsertionPoint(min(pos, len(text)))
 			self._lastText = text
+		pct = int(100 * w.done / w.total) if w.total else None
+		if not w.finished and evt is not None and self._spoken.due(pct):
+			ui.message(self._spoken_line(pct))
 		if w.finished:
 			self.timer.Stop()
 			self.EndModal(wx.ID_OK if not w.error and not w.cancel.is_set() else wx.ID_ABORT if w.error else wx.ID_CANCEL)
+
+	def _spoken_line(self, pct):
+		w = self.worker
+		if pct is None:
+			return _("{done} downloaded").format(done=_size(w.done))
+		if w.speed > 0:
+			return _("{pct}% downloaded, {t} left").format(pct=pct, t=_duration(max(w.total - w.done, 0) / w.speed))
+		return _("{pct}% downloaded").format(pct=pct)
 
 	def onCancel(self, evt):
 		# the dialog closes at once; the worker stops at its next check (or when the network gives
@@ -734,6 +769,25 @@ class VoicesDialog(wx.Dialog):
 			for j, p in packs:
 				if not p.isInstalled and not p.isPendingInstall and all(p is not b for _i, b in todo):
 					todo.insert(0, (j, p))
+		if not todo:
+			return
+		# 2.22: Install names what it is about to download and asks first, as Remove does: it acts on every checked
+		# voice (or the current one when none is checked), and a voice checked by accident was downloaded too
+		names = ", ".join(b._voice["name"] for _i, b in todo)
+		try:
+			size = sum(int(b._voice.get("size") or 0) for _i, b in todo)
+		except Exception:
+			size = 0
+		try:
+			checked = any(self.voiceList.IsItemChecked(i) for i in range(len(self.bundles)))
+		except Exception:
+			checked = False
+		ask = (_("Install the checked voices: {voices}?") if checked else _("Install {voices}?")).format(voices=names)
+		if size:
+			ask += " " + _("About {size} to download.").format(size=_size(size))
+		ask += " " + _("They will be available after NVDA restarts.")
+		if messageBox(ask, _("Install voices"), style=wx.YES_NO | wx.ICON_QUESTION, parent=self) != wx.YES:
+			return
 		done = []
 		for n, (i, bundle) in enumerate(todo, 1):
 			res = self._installOne(bundle, n, len(todo))
@@ -2242,6 +2296,7 @@ class ConvertDialog(wx.Dialog):
 		self.gauge.SetValue(0)
 		self.status.SetLabel(_("Converting..."))
 		ui.message(_("Converting"))
+		self._spoken = _SpokenProgress()
 		title = os.path.splitext(os.path.basename(self._source or path))[0]
 		threading.Thread(target=self._run, args=(text, fmt, path, kbps, voice, sec, vals, title), daemon=True).start()
 
@@ -2306,7 +2361,10 @@ class ConvertDialog(wx.Dialog):
 			return
 		self.gauge.SetValue(pct)
 		m = int(left // 60)
-		self.status.SetLabel(_("{pct}% done, about {min} minutes left").format(pct=pct, min=m) if m else _("{pct}% done, less than a minute left").format(pct=pct))
+		line = _("{pct}% done, about {min} minutes left").format(pct=pct, min=m) if m else _("{pct}% done, less than a minute left").format(pct=pct)
+		self.status.SetLabel(line)
+		if getattr(self, "_spoken", None) and self._spoken.due(pct):          # 2.22: the label is not announced; the same line is said every ten percent
+			ui.message(line)
 
 	def _finished(self, path, err, secs):
 		self._busy = False
@@ -2691,6 +2749,7 @@ class _UpdateDownloader(threading.Thread):
 		super().__init__(daemon=True)
 		self.rel = rel
 		self.cancelled = False
+		self._spoken = _SpokenProgress()
 		self.dlg = wx.ProgressDialog(_("Updating Fasih"), _("Downloading Fasih {v}...").format(v=rel["version"]), maximum=100, parent=gui.mainFrame, style=wx.PD_APP_MODAL | wx.PD_AUTO_HIDE | wx.PD_CAN_ABORT | wx.PD_ELAPSED_TIME | wx.PD_REMAINING_TIME)
 
 	def _tick(self, pct, got, total):
@@ -2700,6 +2759,8 @@ class _UpdateDownloader(threading.Thread):
 				self.cancelled = True
 		except Exception:
 			pass
+		if not self.cancelled and self._spoken.due(pct):     # 2.22: the progress dialog is not announced
+			ui.message(_("{pct}% downloaded").format(pct=pct))
 
 	def run(self):
 		import os
@@ -2758,6 +2819,7 @@ class _UpdateDownloader(threading.Thread):
 					import webbrowser
 					webbrowser.open(self.rel["page"])
 			return
+		ui.message(_("Fasih {v} is downloaded and checked; NVDA asks next whether to install it.").format(v=self.rel["version"]))
 		_install_addon_file(path)
 
 

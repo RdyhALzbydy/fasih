@@ -2275,3 +2275,55 @@ msgstr "هل تريد إزالة {n} من العناصر؟ يحلّ صوت من 
 #: globalPlugins/fasihVoices.py
 msgid "A Cadence Pulse voice needs the engine, so this will be downloaded too:\n\n{item}\n\nContinue?"
 msgstr "يحتاج صوت Cadence Pulse إلى المحرك، فسيُنزَّل هذا أيضًا:\n\n{item}\n\nهل تريد المتابعة؟"
+
+#: globalPlugins/fasihVoices.py
+msgid "the downloaded file is not an NVDA add-on"
+msgstr "الملف المنزَّل ليس إضافة لـ NVDA"
+
+#: globalPlugins/fasihVoices.py
+msgid "the downloaded file is not Fasih"
+msgstr "الملف المنزَّل ليس فصيح"
+
+#: globalPlugins/fasihVoices.py
+msgid "the downloaded file is Fasih {got}, not {want}"
+msgstr "الملف المنزَّل هو فصيح {got} وليس {want}"
+
+#: globalPlugins/fasihVoices.py
+msgid "this release has no checksum to check the download against"
+msgstr "هذا الإصدار بلا بصمة يُتحقَّق بها من التنزيل"
+
+#: globalPlugins/fasihVoices.py
+msgid "{done} downloaded"
+msgstr "نُزِّل {done}"
+
+#: globalPlugins/fasihVoices.py
+msgid "{pct}% downloaded, {t} left"
+msgstr "نُزِّل {pct}%، ويتبقى {t}"
+
+#: globalPlugins/fasihVoices.py
+msgid "{pct}% downloaded"
+msgstr "نُزِّل {pct}%"
+
+#: globalPlugins/fasihVoices.py
+msgid "Fasih {v} is downloaded and checked; NVDA asks next whether to install it."
+msgstr "نُزِّل فصيح {v} وتُحُقِّق منه، وسيسألك NVDA الآن عن تثبيته."
+
+#: globalPlugins/fasihVoices.py
+msgid "Install the checked voices: {voices}?"
+msgstr "هل تريد تثبيت الأصوات المحدَّدة: {voices}؟"
+
+#: globalPlugins/fasihVoices.py
+msgid "Install {voices}?"
+msgstr "هل تريد تثبيت {voices}؟"
+
+#: globalPlugins/fasihVoices.py
+msgid "About {size} to download."
+msgstr "حجم التنزيل نحو {size}."
+
+#: globalPlugins/fasihVoices.py
+msgid "They will be available after NVDA restarts."
+msgstr "ستتوفر بعد إعادة تشغيل NVDA."
+
+#: globalPlugins/fasihVoices.py
+msgid "Install voices"
+msgstr "تثبيت الأصوات"
