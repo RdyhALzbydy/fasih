@@ -131,7 +131,7 @@ if nb and rl and ad and os.environ.get("FASIH_NEURAL_HOST"):
     sys.modules["synthDrivers"] = synth_pkg
     fasih = importlib.import_module("synthDrivers.fasih")
     fasih.getLibraryPaths = lambda: [rl]
-    fasih._apply_quality = lambda st, packs_only=False: None
+    fasih._apply_quality = lambda st, packs_only=False: fasih._fill_missing_packs(st)   # 2.22: only the bundled voices' first files
     convert = importlib.import_module("synthDrivers.fasih.convert")
     t = convert.Target()
     s = convert.new_synth(t)

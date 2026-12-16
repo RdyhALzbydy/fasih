@@ -64,7 +64,7 @@ for V in "$REPO"/voices/*/; do
   cp "$V"/variants/* "$D/data/variants/$VN/"
   # Sharpening variants double the add-on's size: left out unless FASIH_SHARP=1 (they stay in the repository)
   [ -n "${FASIH_SHARP:-}" ] || rm -f "$D/data/variants/$VN/sharp.patch"
-  cp "$V/variants/base.data" "$D/data/voices/$VN/24000/voice.data"
+  # 2.22: no voice.data: Fasih writes it from variants/base.data when it first starts (the same 11 to 16 MB were shipped twice)
   # modulation postfilter, on by default (the Modulation postfilter setting removes it)
   [ -s "$V/variants/ms_gain.txt" ] && cp "$V/variants/ms_gain.txt" "$D/data/voices/$VN/24000/"
 done

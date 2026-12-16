@@ -37,7 +37,7 @@ class Point:
         for f in list(self.handlers): f(**kw)
 done=Point(); sys.modules["synthDriverHandler"].synthDoneSpeaking=done
 pkg=types.ModuleType("synthDrivers"); pkg.__path__=[os.path.join(ad,"synthDrivers")]; sys.modules["synthDrivers"]=pkg
-fasih=importlib.import_module("synthDrivers.fasih"); fasih.getLibraryPaths=lambda:[rl]; fasih._apply_quality=lambda st,packs_only=False:None
+fasih=importlib.import_module("synthDrivers.fasih"); fasih.getLibraryPaths=lambda:[rl]; fasih._apply_quality=lambda st,packs_only=False:fasih._fill_missing_packs(st)
 convert=importlib.import_module("synthDrivers.fasih.convert")
 t=convert.Target(); s=convert.new_synth(t)
 s._neural.base=nb

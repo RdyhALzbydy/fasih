@@ -174,7 +174,7 @@ The add-on's licenses folder holds the licence texts of Fasih and of the work be
 
 ## What is in this repository
 
-- `voices/`: the voices built into the add-on (Aseel, Riad and the French Elise; the English BDL is in `third_party`). Each has, in `variants/`, its base file (copied as `voice.data` by the build) with small patches used by the Breathiness and Consonant repair settings. The other voices are on the releases page (the "voices" release), and `tools/voice_versions.json` keeps their catalogue entries; `tools/VOICE-SETTINGS.md` explains how each one was written.
+- `voices/`: the voices built into the add-on (Aseel, Riad and the French Elise; the English BDL is in `third_party`). Each has, in `variants/`, its base file (from which Fasih writes `voice.data` the first time it starts) with small patches used by the Breathiness and Consonant repair settings. The other voices are on the releases page (the "voices" release), and `tools/voice_versions.json` keeps their catalogue entries; `tools/VOICE-SETTINGS.md` explains how each one was written.
 - `lang/`: the Arabic language for RHVoice. `build_lang.sh` regenerates it from the generators (it needs foma and RHVoice's att2bin and dtree2bin).
 - `lang_fr/`: the French language for RHVoice (`French/`) and its generator (`gen_fr.py`, `build_lang.sh`).
 - `scripts/`: corpus download, WORLD feature extraction, alignment, labels and training (`run_voice.sh`), and `fr_prep.py`, the French front end (liaison, abbreviations). The corpora themselves are not included; the scripts download them from their original sources.

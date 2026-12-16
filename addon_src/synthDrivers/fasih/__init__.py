@@ -1389,7 +1389,9 @@ def _apply_quality(st, packs_only=False):
         if is_pack:
             if not _pack_state_ok(st, vd, vdir2):
                 changed = _write_voice(st, name, vd, vdir2) or changed
-        elif core:
+        elif core or not _has_voice_data(vd):
+            # 2.22: the add-on carries each bundled voice once, as its base; its voice.data is written here the first
+            # time Fasih starts, before the engine loads the voices
             changed = _write_voice(st, name, vd, vdir2) or changed
     if core:
         _atomic_write(os.path.join(data_dir, "quality.txt"), _stamp(st))
@@ -1397,13 +1399,17 @@ def _apply_quality(st, packs_only=False):
     return changed
 
 
+def _has_voice_data(vd):
+    return os.path.isfile(os.path.join(vd, "24000", "voice.data"))
+
+
 def _fill_missing_packs(st):
-    """2.2: only compact packs that have no voice.data yet (installed since NVDA last ran) get one; nothing else is
-    rewritten, and a premium (unit) voice never is. For the SAPI5 host, which must not touch files NVDA's Fasih may
-    have open."""
+    """2.2: only compact voices that have no voice.data yet (a pack installed since NVDA last ran, or, from 2.22, a
+    bundled voice before NVDA's Fasih first started) get one; nothing else is rewritten, and a premium (unit) voice never
+    is. For the SAPI5 host, which must not touch files NVDA's Fasih may have open."""
     changed = False
     for name, vd, vdir2, is_pack in _voice_dirs():
-        if is_pack and os.path.isfile(os.path.join(vdir2, "base.data")) and not os.path.isfile(os.path.join(vd, "24000", "voice.data")):
+        if os.path.isfile(os.path.join(vdir2, "base.data")) and not _has_voice_data(vd):
             changed = _write_voice(st, name, vd, vdir2) or changed
     return changed
 

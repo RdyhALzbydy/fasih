@@ -34,5 +34,36 @@ check("an empty patch has no edits", edits(patch(), 16) == [])
 w = SRC[SRC.index("def _write_voice("):SRC.index("\ndef ", SRC.index("def _write_voice(") + 5)]
 check("the voice writer leaves a damaged patch out and logs it", "_patch_edits(pd, len(b))" in w and "is damaged" in w)
 
+# 2.22: the add-on carries each bundled voice once, as variants/<voice>/base.data; when NVDA's Fasih starts (only the
+# packs checked, packs_only), a bundled voice without voice.data gets one, the same bytes as its base with the built
+# settings, and a voice that has one is not rewritten
+import shutil, tempfile, time, types
+tmp = tempfile.mkdtemp()
+data = os.path.join(tmp, "data")
+for v, size in (("Aseel", 4000), ("Riad", 3000)):
+    os.makedirs(os.path.join(data, "voices", v, "24000")); os.makedirs(os.path.join(data, "variants", v))
+    open(os.path.join(data, "variants", v, "base.data"), "wb").write(bytes(range(256)) * (size // 256))
+    open(os.path.join(data, "variants", v, "ms_gain.txt"), "w").write("1 1\n")
+os.makedirs(os.path.join(data, "voices", "Bdl", "24000"))
+open(os.path.join(data, "voices", "Bdl", "24000", "voice.data"), "wb").write(b"bdl")
+open(os.path.join(data, "quality.txt"), "w").write("clarity=50\nbreathiness=b0\nsharpening=0\nrepair=0\nms=1\n")
+open(os.path.join(data, "voices", "Riad", "24000", "voice.data"), "wb").write(b"tuned")
+log = types.SimpleNamespace(error=lambda *a, **k: None)
+ns = {"os": os, "time": time, "struct": struct, "log": log, "data_dir": data,
+      "addonHandler": types.SimpleNamespace(getRunningAddons=lambda: [])}
+exec(SRC[SRC.index("def _atomic_write("):SRC.index("\ndef _migrate_diacritizer(")], ns)
+ns["_apply_quality"](ns["_quality_file_state"](), packs_only=True)
+aseel = os.path.join(data, "voices", "Aseel", "24000", "voice.data")
+check("NVDA's Fasih writes a bundled voice that has no voice.data, the same as its base",
+      os.path.isfile(aseel) and open(aseel, "rb").read() == open(os.path.join(data, "variants", "Aseel", "base.data"), "rb").read())
+check("with its modulation postfilter beside it", os.path.isfile(os.path.join(data, "voices", "Aseel", "24000", "ms_gain.txt")))
+check("and its parameters", "beta=0.300" in open(os.path.join(data, "voices", "Aseel", "voice.params")).read())
+check("a bundled voice that has voice.data is not rewritten at start", open(os.path.join(data, "voices", "Riad", "24000", "voice.data"), "rb").read() == b"tuned")
+check("the English voice keeps its own files", open(os.path.join(data, "voices", "Bdl", "24000", "voice.data"), "rb").read() == b"bdl")
+os.remove(aseel)
+ns["_fill_missing_packs"](ns["_quality_file_state"]())
+check("the SAPI5 host writes a missing bundled voice too", os.path.isfile(aseel))
+shutil.rmtree(tmp, ignore_errors=True)
+
 print("\n%d failure(s)" % fails)
 sys.exit(1 if fails else 0)

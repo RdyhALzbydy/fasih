@@ -79,6 +79,31 @@ check("bilingual voices are listed as Arabic and English", st.LCID["ArabicEnglis
 shutil.rmtree(root)
 
 # ---------- the host ----------
+# 2.22: before the machine-wide copy is made, a bundled voice still without voice.data gets one from its base, but only
+# with the settings the add-on was built with; a voice that has one is left alone
+_fake = tempfile.mkdtemp()
+_fd = os.path.join(_fake, "synthDrivers", "fasih", "data")
+for _v, _have in (("A", False), ("B", True)):
+    os.makedirs(os.path.join(_fd, "voices", _v, "24000")); os.makedirs(os.path.join(_fd, "variants", _v))
+    open(os.path.join(_fd, "variants", _v, "base.data"), "wb").write(b"base-" + _v.encode())
+    if _have:
+        open(os.path.join(_fd, "voices", _v, "24000", "voice.data"), "wb").write(b"tuned")
+os.makedirs(os.path.join(_fd, "voices", "Bdl", "24000"))
+_q = os.path.join(_fd, "quality.txt")
+_old_addon = st.ADDON
+st.ADDON = _fake
+open(_q, "w").write("clarity=60\nbreathiness=b0\nsharpening=0\nrepair=0\nms=1\n")
+st.complete_voices()
+check("other settings: nothing written for other programs", not os.path.exists(os.path.join(_fd, "voices", "A", "24000", "voice.data")))
+open(_q, "w").write("clarity=50\nbreathiness=b0\nsharpening=0\nrepair=0\nms=1\n")
+st.complete_voices()
+check("built settings: a missing voice is written from its base",
+      open(os.path.join(_fd, "voices", "A", "24000", "voice.data"), "rb").read() == b"base-A")
+check("a voice that has its file keeps it", open(os.path.join(_fd, "voices", "B", "24000", "voice.data"), "rb").read() == b"tuned")
+check("a voice without a base is left alone", not os.listdir(os.path.join(_fd, "voices", "Bdl", "24000")))
+st.ADDON = _old_addon
+shutil.rmtree(_fake, ignore_errors=True)
+
 lib, ad = os.environ.get("FASIH_TEST_RHVOICE_LIB"), os.environ.get("FASIH_TEST_ADDON")
 if lib and ad:
     cfg = tempfile.mkdtemp()
@@ -130,6 +155,12 @@ if lib and ad:
     check("what was read never reaches the host log", "مرحبا" not in log and "طويل" not in log)
     p.stdin.write(b'{"op":"quit"}\n'); p.stdin.flush()
     check("quits", p.wait(20) == 0)
+    # 2.22: the add-on carries each bundled voice once (variants/<voice>/base.data); the host writes the missing voice.data
+    vroot = os.path.join(dst, "synthDrivers", "fasih", "data")
+    bundled = [v for v in os.listdir(os.path.join(vroot, "voices")) if os.path.isfile(os.path.join(vroot, "variants", v, "base.data"))]
+    check("the host wrote each bundled voice from its base", bundled and all(
+        open(os.path.join(vroot, "voices", v, "24000", "voice.data"), "rb").read() == open(os.path.join(vroot, "variants", v, "base.data"), "rb").read()
+        for v in bundled))
     shutil.rmtree(cfg, ignore_errors=True)
 else:
     print("skip the host (FASIH_TEST_RHVOICE_LIB and FASIH_TEST_ADDON not set)")

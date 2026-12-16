@@ -302,6 +302,35 @@ def file_digest(path):
 # 2.22: run on the elevated command line, which nothing can change once Windows has asked: the setup script is read once,
 # checked against the SHA-256 taken when the user agreed, and those same bytes are run. A script replaced in this user's
 # folders in the meantime is not run as administrator.
+BUILT_QUALITY = ["clarity=50", "breathiness=b0", "sharpening=0", "repair=0", "ms=1"]
+
+
+def complete_voices():
+	"""2.22: the add-on carries each bundled voice once, as variants/<voice>/base.data, and NVDA's Fasih writes its
+	voice.data when it first starts. The machine-wide copy is made from this folder and can't write it later, so a
+	voice still without one (Fasih not yet started as NVDA's voice) gets it here first. Only the settings the add-on was
+	built with are written this way: any other setting means NVDA's Fasih already wrote every voice."""
+	data = os.path.join(ADDON, "synthDrivers", "fasih", "data")
+	try:
+		with open(os.path.join(data, "quality.txt"), encoding="utf-8") as f:
+			if [l.strip() for l in f if l.strip()] != BUILT_QUALITY:
+				return
+		names = os.listdir(os.path.join(data, "voices"))
+	except OSError:
+		return
+	for name in names:
+		dst = os.path.join(data, "voices", name, "24000", "voice.data")
+		src = os.path.join(data, "variants", name, "base.data")
+		if os.path.isfile(dst) or not os.path.isfile(src):
+			continue
+		tmp = dst + ".new"
+		try:
+			shutil.copyfile(src, tmp)
+			os.replace(tmp, dst)
+		except OSError:
+			log.error("Fasih: cannot write the voice of %s for other programs" % name, exc_info=True)
+
+
 BOOTSTRAP = ("import hashlib,sys;p=sys.argv[1];b=open(p,'rb').read();"
              "hashlib.sha256(b).hexdigest()==sys.argv[2] or sys.exit(3);"
              "sys.argv=[p]+sys.argv[3:];exec(compile(b,p,'exec'),{'__name__':'__main__','__file__':p})")
@@ -324,6 +353,8 @@ def run_elevated(install):
 	       "python_dir": os.path.dirname(py), "stamp": _stamp(), "clsid_voice": CLSID_VOICE,
 	       "clsid_list": CLSID_LIST, "enum_key": ENUM_KEY, "result": RESULT, "result_fallback": RESULT_FALLBACK}
 	script = os.path.join(HERE, "fasih_sapi_elevated.py")
+	if install:
+		complete_voices()
 	try:
 		script_sha = file_digest(script)
 		if install:
