@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 import winreg
 
@@ -112,6 +113,31 @@ def verified(path, want, what):
         raise RuntimeError("%s changed after Windows asked; nothing was installed" % what)
 
 
+def write_stamp(runtime, stamp):
+    """2.22: the stamp is written as a new file and put in place of the old one, which is never opened. Writing over the
+    stamp an earlier install left was refused on Windows (Errno 13); the folder, which administrators own, still lets
+    the old file be replaced, or put aside when something holds it."""
+    path = os.path.join(runtime, "stamp.txt")
+    new = path + ".new"
+    put_aside(new)
+    with open(new, "w", encoding="ascii") as f:
+        f.write(stamp + "\n")
+    last = None
+    for attempt in range(5):
+        try:
+            os.replace(new, path)
+            return
+        except OSError as e:
+            last = e
+        try:
+            put_aside(path)
+        except OSError as e:
+            last = e
+        time.sleep(0.2 * (attempt + 1))
+    put_aside(new)
+    raise last
+
+
 VIEWS = ((winreg.KEY_WOW64_64KEY, "fasih_sapi_x64.dll"), (winreg.KEY_WOW64_32KEY, "fasih_sapi_x86.dll"))
 
 
@@ -167,8 +193,7 @@ def install(j):
         put_aside(dst)
         os.replace(new, dst)
     step = "writing the version stamp"
-    with open(os.path.join(runtime, "stamp.txt"), "w", encoding="ascii") as f:
-        f.write(j["stamp"] + "\n")
+    write_stamp(runtime, j["stamp"])
     step = "registry"
     reg_set(r"SOFTWARE\Fasih\SAPI", "Python", os.path.join(runtime, "python", "python.exe"), winreg.KEY_WOW64_64KEY)
     reg_set(r"SOFTWARE\Fasih\SAPI", "Host", os.path.join(runtime, "addon", "sapi", "fasih_sapi_host.py"), winreg.KEY_WOW64_64KEY)

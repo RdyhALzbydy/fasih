@@ -84,6 +84,29 @@ except RuntimeError as e:
     err = str(e)
 check("a DLL changed after Windows asked is not put in place, and nothing is left beside it", err and not os.path.exists(os.path.join(j["shared"], "fasih_sapi_x86.dll")) and not [f for f in os.listdir(j["shared"]) if f.endswith(".new")] and not reg, (err, os.listdir(j["shared"])))
 
+# installing again over an earlier install: the stamp it left could not be opened for writing on Windows (Errno 13),
+# so it is replaced by a new file instead of being written over
+j = job(4); el.install(j); reg.clear()
+stamp = os.path.join(j["runtime"], "stamp.txt")
+real_open = open
+
+
+def no_overwrite(path, mode="r", *a, **k):
+    if os.path.abspath(str(path)) == os.path.abspath(stamp) and "w" in mode:
+        raise PermissionError(13, "Permission denied", path)
+    return real_open(path, mode, *a, **k)
+
+
+el.open = no_overwrite
+j["stamp"] = "s2"
+try:
+    el.install(j); err = None
+except Exception as e:
+    err = "%s: %s" % (type(e).__name__, e)
+del el.open
+check("installing again replaces the stamp an earlier install left", err is None and open(stamp).read().strip() == "s2" and reg
+      and not [f for f in os.listdir(j["runtime"]) if f.startswith("stamp.txt.")], (err, os.listdir(j["runtime"])))
+
 # the command line's bootstrap runs the script only if it is the one checked
 boot = ns.get("BOOTSTRAP") or ""
 script = os.path.join(tmp, "s.py"); open(script, "w").write("import sys\nopen(sys.argv[1], 'w').write('ran')\n")
