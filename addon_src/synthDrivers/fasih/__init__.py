@@ -491,6 +491,15 @@ class AudioPlayer:
             self.__first = False
             self.do_play(data)
             return
+        if not self._direct():
+            # 2.22: sound for the speakers is played as soon as it comes. The block before was kept back until the next one
+            # came, so that an index mark could go with it; a premium voice makes its next block only once it has chosen the
+            # next stretch of the sentence, so the voice said the first syllables, stopped while a whole block it already
+            # had waited, and went on. A mark now goes with the last block that is still waiting to be given to NVDA.
+            if self.__prev_data is not None:
+                data, self.__prev_data = self.__prev_data + data, None
+            self.do_play(data)
+            return
         if self.__prev_data is None:
             self.__prev_data = data
             return
@@ -545,6 +554,8 @@ class AudioPlayer:
         tail = self._tail()
         if self.__prev_data is not None:
             self.do_play(self.__prev_data + tail)
+        elif tail:
+            self.do_play(tail)          # 2.22: nothing is kept back for the speakers, so the kept silence goes alone
         self._flush_output()
         self.__prev_data = None
 
@@ -556,7 +567,31 @@ class AudioPlayer:
         if self.__held and not self.__lead:      # keep pauses in step with the index marks
             data += b"".join(self.__held)
             self.__held = []
+        if not data and self._mark_queued(index):
+            return
         self.do_play(data, index)
+
+    def _direct(self):
+        player = self.get_player()
+        return player is None or getattr(player, "_fasih_direct", False)
+
+    def _mark_queued(self, index):
+        """2.22: an index mark goes with the last block of sound still waiting in the queue (the sound up to the mark),
+        so it is reported when that block has been played. False when nothing is waiting: the mark then goes with the
+        next sound, as before."""
+        if self.__pending or self._direct() or self.__cancel_flag.is_set():
+            return False
+        with self.__q_cond:
+            if not self.__q or self.__q[-1][0] != self.__q_gen:
+                return False
+            gen, player, data, done = self.__q[-1]
+
+            def both(done=done, index=index):
+                if done is not None:
+                    done()
+                synthIndexReached.notify(synth=self.__synth, index=index)
+            self.__q[-1] = (gen, player, data, both)
+        return True
 
 
 class SampleRateCallback:

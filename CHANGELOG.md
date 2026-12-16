@@ -18,6 +18,7 @@
 - **Speech**: a message made only of punctuation is no longer emptied, and the speech log keeps only the length of the last text, never the text.
 - **Voice trainer**: the status box can be read while a job runs, because it changes at most every 15 seconds.
 - **Cadence Pulse voices**: their files are checked again each time a voice loads, so a file changed after it was installed is refused, and only the files named in Fasih's own list are ever loaded.
+- **Premium voices without a stop after the first syllables**: a premium voice, Riad Premium most of all, no longer says the first two or three syllables of a sentence, stops, and goes on. The sound it already had waited for the next part of the sentence; it now goes to the speakers as soon as it is made. On a slower computer, a premium voice also waits until enough of the sentence is ready to carry on without a stop; on a fast computer it starts as soon as before, and the voice sounds exactly the same.
 - **Smaller download**: the add-on carries each built-in voice once, about 35 MB less (81 MB instead of 116 MB); Fasih writes the voices' working files the first time it starts, which takes a moment once, and before the voices are offered to other programs.
 - **Licences**: the add-on carries the licence texts of Fasih and of the work it includes, in its licenses folder, with a list of who wrote what (THIRD-PARTY.md).
 - **Help**: the voice terms, the number of voices, the premium voice names and sizes, and the training page match what is released.
