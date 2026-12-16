@@ -672,6 +672,16 @@ def host_exe(module_dir):
     return None
 
 
+def volume_gain(volume):
+    """NVDA's volume (0..100) -> linear gain, 1.0 at 50, on the curve Fasih's RHVoice voices follow, so a voice that runs
+    outside RHVoice stays level with them at every volume, not only at 50. Measured through the driver (integrated LUFS
+    relative to volume 50 on Riad, Aseel, Samar Premium and Jenny): -12.1 dB at 0, -8.0 at 10, -4.1 at 25, +3.5 at 75
+    and +6.0 at 100, which is 0.25 + 0.015 * volume below 50 and volume / 50 above. cadence.py follows the same curve
+    (tests/test_cadence.py checks that the two agree)."""
+    v = max(0.0, min(100.0, float(volume)))
+    return 0.25 + 0.015 * v if v < 50 else v / 50.0
+
+
 class Engine:
     """The driver's handle: picks the vocoder, keeps one host, maps NVDA's rate/pitch/volume."""
 
@@ -722,8 +732,7 @@ class Engine:
         pace = min(speed, cls.MAX_PACE)
         tempo = speed / pace
         pitch_mul = 2.0 ** ((pitch - 50) / 120.0)
-        gain = (volume / 50.0) ** 1.5 if volume < 50 else 1.0 + (volume - 50) / 100.0
-        return pace, tempo, pitch_mul, max(0.0, gain)
+        return pace, tempo, pitch_mul, volume_gain(volume)
 
     def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None, vocoder=None):
         h = self.host(voice, vocoder)

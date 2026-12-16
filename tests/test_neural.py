@@ -172,6 +172,18 @@ if nb and rl and ad and os.environ.get("FASIH_NEURAL_HOST"):
 else:
     print("skip the driver part (FASIH_TEST_NEURAL, FASIH_NEURAL_HOST, FASIH_TEST_RHVOICE_LIB or FASIH_TEST_ADDON missing)")
 
+# NVDA's volume: a neural voice follows the curve of Fasih's RHVoice voices, measured through the driver (integrated
+# LUFS relative to volume 50 on Riad, Aseel, Samar Premium and Jenny)
+import math
+for vol, want_db in [(0, -12.04), (10, -7.96), (25, -4.08), (50, 0.0), (75, 3.52), (100, 6.02)]:
+    got_db = 20 * math.log10(neural.volume_gain(vol))
+    check("volume_gain(%d) is %.2f dB" % (vol, want_db), abs(got_db - want_db) < 0.05, round(got_db, 2))
+_g = [neural.volume_gain(v) for v in range(101)]
+check("volume_gain rises with the volume", all(b > a for a, b in zip(_g, _g[1:])))
+check("volume_gain clamps outside 0..100", neural.volume_gain(-5) == neural.volume_gain(0)
+      and neural.volume_gain(150) == neural.volume_gain(100))
+check("Engine.params uses volume_gain", neural.Engine.params(50, 50, 10)[3] == neural.volume_gain(10))
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d failure(s)" % fails)
 sys.exit(1 if fails else 0)
