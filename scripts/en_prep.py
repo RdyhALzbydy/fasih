@@ -207,7 +207,9 @@ def prepare(text, day_first=True, homographs=False):
             said = words(h) + (" o'clock" if not ap and h <= 12 else " hundred" if not ap else "")
         else:
             said = words(h) + " " + ("oh " + ONES[mi] if mi < 10 else words(mi))
-        return said + (" " + ap[0].upper() + " M" if ap else "")
+        # 2.23: the dot of AM. / p.m. that ends the sentence stays a full stop, or the sentence ran into the next
+        end = "." if ap and m.group(0).endswith(".") and re.match(r"\s*(?:$|[A-Z\"'(\u2018\u201c])", m.string[m.end():]) else ""
+        return said + (" " + ap[0].upper() + " M" if ap else "") + end
     t = re.sub(r"(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?:\s?([AaPp])\.?\s?[Mm]\.?(?![A-Za-z]))?", clock, t)
     # 2.22: short weekday and month names in dates (Mon, 5 Jan; Fri. Dec 18; Mon-Fri): the dictionary said "mohn" and "deck"
     dot = r"(?:\.(?=,|\s*\d|\s+[a-z]))?"     # an abbreviation's full stop, kept where it ends a sentence
