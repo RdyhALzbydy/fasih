@@ -9,7 +9,7 @@
 - **Rawi is smaller**: the diacritizer's weights take 2.5 MB instead of 9.7 MB, and it vowels just as well; its answers are the same on every processor.
 - **English clock times**: a sentence that ends with a time in AM. or p.m. keeps its full stop, so it no longer runs into the next sentence.
 - **Ordinals in German, Norwegian and Turkish**: a sentence is no longer cut after a number's dot, so «21. yüzyılın» is read as an ordinal and the sentence stays whole.
-- **Turkish voices**: a Fasih Turkish voice can be understood when an RHVoice Turkish voice is installed too; while Fasih's Turkish language is installed, RHVoice's own Turkish language, which has the same name, is not loaded.
+- **Turkish voices**: a Fasih Turkish voice can be understood when RHVoice's own Turkish is installed too: while a Fasih Turkish voice is installed, RHVoice's Turkish language, which has the same name, and its Turkish voices are not loaded; once the Fasih Turkish voice is removed, they work again.
 - **Voice trainer**: a line with an ordinal, a thousands dot or a decimal (3. Oktober, 1.250, 1.5) is labelled as the reader says it; the trainer turned those dots into commas before the language's own rules ran.
 - **Smaller download**: the English dictionary is carried once instead of twice (once for the English voices and once for the bilingual ones), about 5 MB less; Fasih writes the bilingual voices' copy the first time it starts.
 - **Neural and Cadence Pulse voices**: NVDA's volume makes them as loud as Fasih's own voices at every setting, not only at 50; they were much quieter at low volumes and silent at 0 (contributed by a2hsh).

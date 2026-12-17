@@ -1437,35 +1437,63 @@ def _apply_quality(st, packs_only=False):
     return changed
 
 
-def _language_name(folder):
-    """The name in a folder's language.info, or None when it holds no language."""
+def _info_value(path, key):
     try:
-        with open(os.path.join(folder, "language.info"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             for line in f:
                 k, _, v = line.partition("=")
-                if k.strip() == "name":
+                if k.strip() == key:
                     return v.strip()
     except OSError:
         pass
     return None
 
 
+def _language_name(folder):
+    """The name in a folder's language.info, or None when it holds no language."""
+    return _info_value(os.path.join(folder, "language.info"), "name")
+
+
+def _voice_language(folder):
+    """The language of the voice in a folder (its voice.info, or one a level down), or None."""
+    lang = _info_value(os.path.join(folder, "voice.info"), "language")
+    if lang is None:
+        try:
+            for sub in os.listdir(folder):
+                lang = _info_value(os.path.join(folder, sub, "voice.info"), "language")
+                if lang:
+                    break
+        except OSError:
+            pass
+    return lang
+
+
 def _without_shadowed_languages(paths):
     """2.23 (issue 13): RHVoice keeps one language per name, the highest version, and RHVoice's own Turkish has the same
-    name as Fasih's Turkish language pack and a higher version, with other sounds and labels: with both installed,
-    Fasih's Turkish voices were read with RHVoice's language and could not be understood. While a Fasih language pack
-    is installed, another add-on's language of the same name is not loaded. paths: (add-on name, folder) pairs."""
-    fasih = {_language_name(p) for name, p in paths if name.startswith("RHVoice-language-fasih-")} - {None}
-    if not fasih:
+    name as Fasih's Turkish language and other sounds and labels, so with both, one side's voices were read with the
+    other's language and could not be understood. While a Fasih voice of such a language is installed (not merely its
+    language pack), the other add-ons' language of that name and their voices of it are not loaded; with only the pack,
+    or once the Fasih voice is removed, RHVoice's language and voices load as before. paths: (add-on name, folder)."""
+    fasih_langs = {_language_name(p) for name, p in paths if name.startswith("RHVoice-language-fasih-")} - {None}
+    if not fasih_langs:
         return [p for _, p in paths]
+    active = {_voice_language(p) for name, p in paths if name.startswith("RHVoice-voice-fasih-")} & fasih_langs
     out = []
     for name, p in paths:
-        lang = _language_name(p)
-        if lang in fasih and not name.startswith("RHVoice-language-fasih-"):
-            log.info("Fasih: %s's %s language is not loaded while Fasih's %s language is installed" % (name, lang, lang))
-            continue
+        fasih = name.startswith("RHVoice-language-fasih-") or name.startswith("RHVoice-voice-fasih-")
+        if not fasih and active:
+            lang = _language_name(p) or _voice_language(p)
+            if lang in active:
+                log.info("Fasih: %s (%s) is not loaded while a Fasih %s voice is installed" % (name, lang, lang))
+                continue
+        if name.startswith("RHVoice-language-fasih-") and _language_name(p) not in active and _other_has_language(paths, _language_name(p)):
+            continue        # only the pack, and RHVoice has the language too: RHVoice's stays, as before the pack
         out.append(p)
     return out
+
+
+def _other_has_language(paths, lang):
+    return any(not n.startswith("RHVoice-language-fasih-") and _language_name(p) == lang for n, p in paths)
 
 
 SHARED_LANGUAGE_FILES = (("English", "ArabicEnglish/en", "cmulex.fst"), ("English", "ArabicEnglish/en", "cmulex.lts"))
