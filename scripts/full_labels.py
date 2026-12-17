@@ -7,18 +7,26 @@ from ar_prep import mark_wasl
 import re
 FR = os.environ.get("RHV_LANG") == "French"
 EN = os.environ.get("RHV_LANG") in ("English", "EnglishGB")
+
+
+def ends_to_commas(t):
+    """2.23: as in make_ssml.py: only a sentence end (a stop followed by a space and more text) becomes a comma, and
+    after the language's own preparation, so an ordinal, a thousands dot or a decimal is labelled as it is read."""
+    return re.sub(r"[.!?]+(?=\s+\S)", ",", t)
+
+
 if EN:
-    mark_wasl = lambda t: re.sub(r"[.!?]+(?=.*\w)", ",", t)
+    mark_wasl = ends_to_commas
 if os.environ.get("RHV_LANG") == "ArabicEnglish":
     from bi_prep import training_text as mark_wasl
 if FR:
     from fr_prep import prepare
-    mark_wasl = lambda t: prepare(re.sub(r"[.!?]+(?=.*\w)", ",", t))
+    mark_wasl = lambda t: ends_to_commas(prepare(t))
 # 2.2: German, Norwegian and Turkish
 OTHER = {"German": ("de", "de_prep"), "Norwegian": ("nb", "nb_prep"), "Turkish": ("tr", "tr_prep")}.get(os.environ.get("RHV_LANG"))
 if OTHER:
     _prep = __import__(OTHER[1]).prepare
-    mark_wasl = lambda t: _prep(re.sub(r"[.!?]+(?=.*\w)", ",", t))
+    mark_wasl = lambda t: ends_to_commas(_prep(t))
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 W = os.path.join(ROOT, "work")
 text = {}
