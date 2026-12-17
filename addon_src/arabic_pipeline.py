@@ -443,7 +443,8 @@ def _engine_punct(s):
     return _engine_safe(s).translate(_PUNCT) if s else s
 
 
-_ABD = re.compile("(?<![\u0621-\u064a])(\u0639\u0628\u062f)(?=\u0627\u0644[\u0621-\u064a]{2})")
+# 2.23: also after a joined و، ف، ب or ل (وعبدالرحمن), which the lookbehind used to block
+_ABD = re.compile("(?:(?<![\u0621-\u064a])|(?<=(?<![\u0621-\u064a])[\u0648\u0641\u0628\u0644]))(\u0639\u0628\u062f)(?=\u0627\u0644[\u0621-\u064a]{2})")
 
 
 # ---------------------------------------------------------------- fixed words (2.1)
