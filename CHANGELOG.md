@@ -6,6 +6,7 @@
 - **Qur'anic spelling**: words written the Uthmani way are read correctly: a dagger alif after a long vowel no longer doubles it (مُوسَىٰ، الصَّلَوٰة، الزَّكَوٰة، الْحَيَوٰة), and a final ya written as alif maqsura is read as a ya (فِى، ٱلَّذِى، هِىَ، ٱلنَّبِىّ), about 1,250 Qur'anic words in all.
 - **Arabic reading**: a wasl alif after the article's lam is silent (الِاسْتِخْدَام، الِاجْتِمَاع، لِاتِّحَاد), لِذَلِكَ and لِهَذَا keep their long a, the article after a doubled lam joins (لِّلنَّاسِ، وَلِلرَّسُولِ), a sukun written on a long vowel's letter keeps the vowel long (يَقُوْلُ، فِيْهِ), and الْإِلَه keeps its long a.
 - **Rawi is smaller**: the diacritizer's weights take 2.5 MB instead of 9.7 MB, and it vowels just as well; its answers are the same on every processor.
+- **Smaller download**: the English dictionary is carried once instead of twice (once for the English voices and once for the bilingual ones), about 5 MB less; Fasih writes the bilingual voices' copy the first time it starts.
 - **Neural and Cadence Pulse voices**: NVDA's volume makes them as loud as Fasih's own voices at every setting, not only at 50; they were much quieter at low volumes and silent at 0 (contributed by a2hsh).
 
 ## 2.22

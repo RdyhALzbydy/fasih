@@ -21,6 +21,7 @@
 
 import sys
 import os.path
+import shutil
 import queue
 from collections import OrderedDict, defaultdict
 import threading
@@ -1434,6 +1435,24 @@ def _apply_quality(st, packs_only=False):
     return changed
 
 
+SHARED_LANGUAGE_FILES = (("English", "ArabicEnglish/en", "cmulex.fst"), ("English", "ArabicEnglish/en", "cmulex.lts"))
+
+
+def complete_languages(data_dir):
+    """2.23: the add-on carries the English dictionary once, for the English voices; the bilingual voices' copy is
+    written from it here, before the engine loads the languages, the first time Fasih starts."""
+    for src_lang, dst_lang, name in SHARED_LANGUAGE_FILES:
+        src = os.path.join(data_dir, "languages", src_lang, name)
+        dst = os.path.join(data_dir, "languages", *dst_lang.split("/"), name)
+        if os.path.isfile(dst) or not os.path.isfile(src) or not os.path.isdir(os.path.dirname(dst)):
+            continue
+        try:
+            shutil.copyfile(src, dst + ".new")
+            os.replace(dst + ".new", dst)
+        except OSError:
+            log.error("Fasih: cannot write %s for the bilingual voices" % name, exc_info=True)
+
+
 def _has_voice_data(vd):
     return os.path.isfile(os.path.join(vd, "24000", "voice.data"))
 
@@ -1611,6 +1630,7 @@ class SynthDriver(SynthDriver):
             _apply_quality(_quality_state(), packs_only=True)   # packs installed since the last start
         except Exception:
             log.error("Fasih: cannot prepare the voice packs", exc_info=True)
+        complete_languages(data_dir)
         init_params = RHVoice_init_params(
             data_dir.encode("utf-8"),
             config_path.encode("utf-8"),

@@ -52,6 +52,11 @@ cp -r "$REPO/lang_en_gb/EnglishGB" "$D/data/languages/"   # British English (RP)
 # 2.1: the bilingual Arabic + English language, for bilingual voices (trained with the trainer, or Bassam)
 cp -r "$REPO/lang/ArabicEnglish" "$D/data/languages/"
 mkdir -p "$D/data/languages/English"; cp -r "$T/rhvoice-english/." "$D/data/languages/English/"
+# 2.23: the bilingual voices' English dictionary is the English voices' own, byte for byte: carried once, and Fasih
+# writes the bilingual copy the first time it starts (as it does the voices' working files)
+for f in cmulex.fst cmulex.lts; do
+  cmp -s "$D/data/languages/English/$f" "$D/data/languages/ArabicEnglish/en/$f" && rm "$D/data/languages/ArabicEnglish/en/$f"
+done
 # the add-on carries the core voices; the others are voice packs (tools/make_packs.py) that
 # Tools > Fasih > Download voices installs. FASIH_ALL=1 puts every voice in the add-on.
 CORE=${FASIH_CORE:-Riad Aseel Elise}

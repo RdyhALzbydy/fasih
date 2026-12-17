@@ -311,6 +311,16 @@ def complete_voices():
 	voice still without one (Fasih not yet started as NVDA's voice) gets it here first. Only the settings the add-on was
 	built with are written this way: any other setting means NVDA's Fasih already wrote every voice."""
 	data = os.path.join(ADDON, "synthDrivers", "fasih", "data")
+	# 2.23: the bilingual voices' English dictionary, carried once in the add-on (as NVDA's Fasih writes it)
+	for f in ("cmulex.fst", "cmulex.lts"):
+		dst = os.path.join(data, "languages", "ArabicEnglish", "en", f)
+		src = os.path.join(data, "languages", "English", f)
+		if not os.path.isfile(dst) and os.path.isfile(src) and os.path.isdir(os.path.dirname(dst)):
+			try:
+				shutil.copyfile(src, dst + ".new")
+				os.replace(dst + ".new", dst)
+			except OSError:
+				log.error("Fasih: cannot write %s for other programs" % f, exc_info=True)
 	try:
 		with open(os.path.join(data, "quality.txt"), encoding="utf-8") as f:
 			if [l.strip() for l in f if l.strip()] != BUILT_QUALITY:
