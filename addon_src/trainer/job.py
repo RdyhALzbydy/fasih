@@ -349,7 +349,10 @@ def prepare():
         for i, _path, text in ok:
             f.write("%s|%s\n" % (i, " ".join(text.split())))
     os.replace(os.path.join(SRC, "metadata.csv.tmp"), os.path.join(SRC, "metadata.csv"))
-    json.dump({"hours": state["hours"], "recordings": len(ok), "skipped": len(bad)}, open(os.path.join(HOME, "corpus.json"), "w"))
+    # 2.23: written whole or not at all (a half-written file stopped every later resume)
+    with open(os.path.join(HOME, "corpus.json.tmp"), "w") as f:
+        json.dump({"hours": state["hours"], "recordings": len(ok), "skipped": len(bad)}, f)
+    os.replace(os.path.join(HOME, "corpus.json.tmp"), os.path.join(HOME, "corpus.json"))
     log("%d recordings (%.2f hours), %d skipped" % (len(ok), secs / 3600, len(bad)))
 
 
@@ -621,7 +624,17 @@ def main():
         except OSError:
             pass
     if os.path.exists(os.path.join(HOME, "corpus.json")):
-        state.update(json.load(open(os.path.join(HOME, "corpus.json"))))
+        try:
+            with open(os.path.join(HOME, "corpus.json")) as f:
+                state.update(json.load(f))
+        except (OSError, ValueError):
+            # 2.23: a damaged corpus.json (from before it was written safely): the recordings are prepared again
+            log("corpus.json is damaged: preparing the recordings again")
+            for n in ("corpus.json", os.path.join(SRC, "metadata.csv")):
+                try:
+                    os.remove(n if os.path.isabs(n) else os.path.join(HOME, n))
+                except OSError:
+                    pass
     state["_run_start"] = time.time()
     log("training %s: %s, %s, %s, %d cores" % (NAME, LANG, QUALITY, GENDER, CORES))
     try:
