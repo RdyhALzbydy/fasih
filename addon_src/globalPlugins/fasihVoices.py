@@ -109,6 +109,29 @@ def _duration(seconds):
 	return "%d:%02d:%02d" % (h, m, s) if h else "%d:%02d" % (m, s)
 
 
+# 2.23: what a downloaded voice or language may hold. RHVoice's catalogue is served by a third party and its zips are
+# installed as NVDA add-ons, which may run Python: a member that is code, or that would land outside the folder, is
+# refused, and so is a zip that unpacks to more than MAX_UNPACKED bytes
+MAX_UNPACKED = 3 * 1024 ** 3
+MAX_DOWNLOAD = 2 * 1024 ** 3
+_CODE_EXT = (".py", ".pyc", ".pyo", ".pyw", ".pyd", ".dll", ".exe", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".vbs",
+             ".js", ".lnk", ".manifest")
+
+
+def _check_data_zip(z):
+	total = 0
+	for info in z.infolist():
+		n = info.filename.replace("\\", "/")
+		parts = [x for x in n.split("/") if x]
+		if n.startswith("/") or ":" in n or ".." in parts:
+			raise _Damaged()
+		if not n.endswith("/") and n.lower().endswith(_CODE_EXT):
+			raise _Damaged()
+		total += info.file_size
+		if total > MAX_UNPACKED:
+			raise _Damaged()
+
+
 class VoiceBundle(addonHandler.AddonBundle):
 	"""A catalogue voice as an NVDA add-on (same name and version as RHVoice Voice Manager's).
 	The files are downloaded first (DownloadDialog); extract() only unpacks them."""
@@ -143,6 +166,7 @@ class VoiceBundle(addonHandler.AddonBundle):
 			self._conf.write(outfile=f)
 		for dirName, _asset in self.assets:
 			with zipfile.ZipFile(self.files[dirName], "r") as z:
+				_check_data_zip(z)        # 2.23: voice and language data only, never code that NVDA would run
 				z.extractall(path.joinpath(dirName))
 
 	@property
@@ -370,22 +394,40 @@ class _Downloader(threading.Thread):
 				if self.cancel.is_set():
 					return
 				path = Path(self.folder, "%s.zip" % key)
+				part = Path(self.folder, "%s.zip.part" % key)
+				# 2.23: a file with no hash to check is refused, an https link may not end on http, the download is capped,
+				# and it is written to a .part file that becomes the zip only once its hash matched (removed otherwise)
+				if not sha and not md5:
+					raise _Damaged()
 				digest = hashlib.md5()
 				digest256 = hashlib.sha256()
-				with requests.get(url, stream=True, timeout=TIMEOUT) as resp:
-					resp.raise_for_status()
-					with open(path, "wb") as f:
-						for chunk in resp.iter_content(chunk_size=64 * 1024):
-							if self.cancel.is_set():
-								return
-							if chunk:
-								f.write(chunk)
-								digest.update(chunk)
-								digest256.update(chunk)
-								self._progress(len(chunk))
-				# 2.2: Fasih's own voices carry a SHA-256 in voices.json; RHVoice's catalogue still gives an MD5
-				if (sha and digest256.hexdigest() != sha.lower()) or (md5 and digest.digest() != base64.b64decode(md5)):
-					raise _Damaged()
+				got = 0
+				try:
+					with requests.get(url, stream=True, timeout=TIMEOUT) as resp:
+						resp.raise_for_status()
+						if url.lower().startswith("https://") and not str(resp.url).lower().startswith("https://"):
+							raise _Damaged()      # a secure link redirected to an insecure one
+						with open(part, "wb") as f:
+							for chunk in resp.iter_content(chunk_size=64 * 1024):
+								if self.cancel.is_set():
+									return
+								if chunk:
+									got += len(chunk)
+									if got > MAX_DOWNLOAD:
+										raise _Damaged()
+									f.write(chunk)
+									digest.update(chunk)
+									digest256.update(chunk)
+									self._progress(len(chunk))
+					# 2.2: Fasih's own voices carry a SHA-256 in voices.json; RHVoice's catalogue still gives an MD5
+					if (sha and digest256.hexdigest() != sha.lower()) or (md5 and digest.digest() != base64.b64decode(md5)):
+						raise _Damaged()
+					os.replace(str(part), str(path))
+				finally:
+					try:
+						part.unlink()
+					except OSError:
+						pass
 				self.paths[key] = str(path)
 		except Exception as e:
 			if not self.cancel.is_set():
