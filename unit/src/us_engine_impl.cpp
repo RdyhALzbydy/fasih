@@ -1,3 +1,4 @@
+#include <atomic>
 #include <chrono>
 #include <thread>
 #include <cstdio>
@@ -96,9 +97,18 @@ namespace RHVoice
     return path::isfile(path::join(info.get_data_path(),"units.bin"));
   }
 
+  // 2.23: engines alive; when the last one goes (the engine is closed), the background learning threads are stopped
+  static std::atomic<int> g_engines{0};
+
   us_engine_impl::us_engine_impl(const voice_info& info_):
     hts_engine_impl("unit",info_)
   {
+    ++g_engines;
+  }
+
+  us_engine_impl::~us_engine_impl()
+  {
+    if(--g_engines==0) fasih_us::voice::stop_background_nets();
   }
 
   hts_engine_impl::pointer us_engine_impl::do_create() const
@@ -148,7 +158,7 @@ namespace RHVoice
     // said already uses it; only a missing one is learned in the background
     db->train_join_net(false);
     if(db->join_ready()) return;
-    try { std::shared_ptr<const fasih_us::voice> d=db; std::thread([d]{ d->train_join_net(true); }).detach(); }
+    try { fasih_us::voice::start_background_net(db); }
     catch(...) {}
   }
 

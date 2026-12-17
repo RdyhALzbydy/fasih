@@ -209,6 +209,9 @@ namespace fasih_us
     // 2.2: may_build false only loads join.fasihnet (quick), so a network that was already learned is used from the
     // first sentence after it is switched on; true also learns it when it is missing (about a minute, once)
     void train_join_net(bool may_build=true) const;
+    // 2.23: learning in the background on a thread of its own, which stop_background_nets() stops and waits for
+    static void start_background_net(std::shared_ptr<const voice> v);
+    static void stop_background_nets();
     // reads the switch (at most every 2 s); true when the network should now be loaded or built (once)
     bool update_net_switch() const;      // loads join.fasihnet, or builds it (about a minute, once)
     float mean_lf0{0};
