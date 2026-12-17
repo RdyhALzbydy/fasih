@@ -39,6 +39,22 @@ _nsm = {"re": re}; exec(_ms[_ms.index("def ends_to_commas"):_ms.index("tsv, out_
 check("labels: German ordinal", _nsm["ends_to_commas"](de_prep.prepare("Am 3. Oktober kommt er.")), "Am dritten Oktober kommt er.")
 check("labels: German thousands", _nsm["ends_to_commas"](de_prep.prepare("Das kostet 1.250 Euro. Wirklich.")), "Das kostet ein tausend zwei hundert fünfzig Euro, Wirklich.")
 
+# 2.23 (issue 13): while Fasih's Turkish language pack is installed, RHVoice's own Turkish (same name) is not loaded
+import types as _ty
+_drv = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "addon_src", "synthDrivers", "fasih", "__init__.py"), encoding="utf-8").read()
+_nsd = {"os": os, "log": _ty.SimpleNamespace(info=lambda *a: None)}
+exec(_drv[_drv.index("def _language_name"):_drv.index("SHARED_LANGUAGE_FILES = ")], _nsd)
+_td = tempfile.mkdtemp()
+def _mk(n, sub, lang):
+    p = os.path.join(_td, n, sub); os.makedirs(p)
+    if lang:
+        open(os.path.join(p, "language.info"), "w").write("name=%s\nformat=1\n" % lang)
+    return (n, p)
+_P = [_mk("RHVoice-language-Turkish", "langdata", "Turkish"), _mk("RHVoice-language-fasih-turkish", "data", "Turkish"), _mk("RHVoice-voice-Turkish-Seda", "data", None)]
+check("Turkish: RHVoice's language left out with Fasih's pack", [os.path.basename(os.path.dirname(x)) for x in _nsd["_without_shadowed_languages"](_P)], ["RHVoice-language-fasih-turkish", "RHVoice-voice-Turkish-Seda"])
+check("Turkish: RHVoice's language kept without Fasih's pack", len(_nsd["_without_shadowed_languages"]([_P[0], _P[2]])), 2)
+shutil.rmtree(_td, ignore_errors=True)
+
 # the engine's readings
 LABELS = os.path.join(REPO, "build", "rhvoice", "b", "src", "utils", "RHVoice-make-hts-labels")
 

@@ -1437,6 +1437,37 @@ def _apply_quality(st, packs_only=False):
     return changed
 
 
+def _language_name(folder):
+    """The name in a folder's language.info, or None when it holds no language."""
+    try:
+        with open(os.path.join(folder, "language.info"), encoding="utf-8") as f:
+            for line in f:
+                k, _, v = line.partition("=")
+                if k.strip() == "name":
+                    return v.strip()
+    except OSError:
+        pass
+    return None
+
+
+def _without_shadowed_languages(paths):
+    """2.23 (issue 13): RHVoice keeps one language per name, the highest version, and RHVoice's own Turkish has the same
+    name as Fasih's Turkish language pack and a higher version, with other sounds and labels: with both installed,
+    Fasih's Turkish voices were read with RHVoice's language and could not be understood. While a Fasih language pack
+    is installed, another add-on's language of the same name is not loaded. paths: (add-on name, folder) pairs."""
+    fasih = {_language_name(p) for name, p in paths if name.startswith("RHVoice-language-fasih-")} - {None}
+    if not fasih:
+        return [p for _, p in paths]
+    out = []
+    for name, p in paths:
+        lang = _language_name(p)
+        if lang in fasih and not name.startswith("RHVoice-language-fasih-"):
+            log.info("Fasih: %s's %s language is not loaded while Fasih's %s language is installed" % (name, lang, lang))
+            continue
+        out.append(p)
+    return out
+
+
 SHARED_LANGUAGE_FILES = (("English", "ArabicEnglish/en", "cmulex.fst"), ("English", "ArabicEnglish/en", "cmulex.lts"))
 
 
@@ -1589,11 +1620,12 @@ class SynthDriver(SynthDriver):
     def __get_resource_paths(self):
         # our own voices/languages come through data_path; voices installed as
         # official RHVoice voice add-ons (e.g. via RHVoice Voice Manager) are added here
-        return [os.path.join(addon.path, name).encode("utf-8")
+        paths = [(addon.name, os.path.join(addon.path, name))
             for addon in addonHandler.getRunningAddons()
             if data_addon_name_pattern.match(addon.name)
             for name in ["data", "langdata", "lang2data"]
             if os.path.isdir(os.path.join(addon.path, name))]
+        return [p.encode("utf-8") for p in _without_shadowed_languages(paths)]
 
     def __init__(self):
         try:
