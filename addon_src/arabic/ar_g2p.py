@@ -1364,19 +1364,15 @@ def _fix_allah_diacritics(text):
     def _skel(tok):
         return "".join(c for c in tok if c not in marks)
 
-    out = []
-    for tok in _re.split(r"(\s+)", text):
-        if tok.isspace() or not tok:
-            out.append(tok)
-            continue
-        sk = _skel(tok)
-        repl = None
-        for bare, good in forms:
-            if sk == bare:
-                repl = good
-                break
-        out.append(repl if repl is not None else tok)
-    return "".join(out)
+    table = dict(forms)
+
+    def _one(m):
+        tok = m.group(0)
+        return table.get(_skel(tok), tok)
+
+    # 2.23: a word is a run of Arabic letters and marks, so one followed by punctuation (اللهم. or الله،) is
+    # matched too; it was split at spaces only, and the commonest place for اللهم, before a full stop, was missed
+    return _re.sub("[\u0621-\u064A\u064B-\u0652\u0670\u0671]+", _one, text)
 
 
 def _spell_leading_zero_runs(text):
