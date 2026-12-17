@@ -944,7 +944,9 @@ def _starts_latin(text):
 
 _SENT_END = re.compile("[.!?\u061f\u06d4]+[\"'\u00bb\u201d)\\]]*(?:\\s+|$)|\n\\s*")
 _SOFT_CUT = re.compile("[,;:\u060c\u061b]\\s+|\\s+")
-_SENT_END_RUN = re.compile("[.!?\u061f\u06d4](?:\\s*[.!?\u061f\u06d4])*[\"'\u00bb\u201d)\\]]*(?:\\s+|$)|\n\\s*")
+# 2.23: a dot right after a digit is not a place to cut: it is often an ordinal's (21. yüzyıl, 3. Oktober) or a
+# number's, and each piece is prepared on its own, so the ordinal lost its ending and the sentence was broken in two
+_SENT_END_RUN = re.compile("(?:(?<![0-9])\\.|[!?\u061f\u06d4])(?:\\s*[.!?\u061f\u06d4])*[\"'\u00bb\u201d)\\]]*(?:\\s+|$)|\n\\s*")
 
 
 def _sentence_groups(text, size=200, most=400):
