@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.23
+
+- **The name of God**: it now joins the word before it as it is said: مِنَ ٱللَّه with its helping vowel instead of two consonants meeting, عَلَى ٱللَّه and فِي ٱللَّه with a short vowel, اللَّهُمَّ keeps its long a before a comma or a full stop, and تَاللَّهِ has one lam instead of three.
+- **Qur'anic spelling**: words written the Uthmani way are read correctly: a dagger alif after a long vowel no longer doubles it (مُوسَىٰ، الصَّلَوٰة، الزَّكَوٰة، الْحَيَوٰة), and a final ya written as alif maqsura is read as a ya (فِى، ٱلَّذِى، هِىَ، ٱلنَّبِىّ), about 1,250 Qur'anic words in all.
+- **Arabic reading**: a wasl alif after the article's lam is silent (الِاسْتِخْدَام، الِاجْتِمَاع، لِاتِّحَاد), لِذَلِكَ and لِهَذَا keep their long a, the article after a doubled lam joins (لِّلنَّاسِ، وَلِلرَّسُولِ), a sukun written on a long vowel's letter keeps the vowel long (يَقُوْلُ، فِيْهِ), and الْإِلَه keeps its long a.
+- **Rawi is smaller**: the diacritizer's weights take 2.5 MB instead of 9.7 MB, and it vowels just as well; its answers are the same on every processor.
+- **Neural and Cadence Pulse voices**: NVDA's volume makes them as loud as Fasih's own voices at every setting, not only at 50; they were much quieter at low volumes and silent at 0 (contributed by a2hsh).
+
 ## 2.22
 
 - **A main voice that cannot start**: when the neural or Cadence Pulse voice chosen as Fasih's main voice cannot start, an installed Arabic voice reads instead and Fasih says once which voice it is using, instead of NVDA staying silent.
