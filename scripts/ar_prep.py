@@ -49,6 +49,8 @@ _END = re.compile(r"([\u0621-\u064A\u067E\u0686\u0698\u06A4\u06A8\u06AF\u06A9\u0
 def _waqf_word(w: str) -> str:
     """Classical pause (waqf) on one word: drop the final short vowel or tanween;
     -atun/-atin/-atan -> -ah (bare teh marbuta is read h); -an (tanween fath + alif) -> -aa."""
+    if re.sub("[" + MARKS + "]", "", w) == "\u0627\u0644\u0644\u0647\u0645":
+        return w        # 2.23: the final fatha of اللَّهُمَّ is part of the word, not a case ending
     if re.search("\u064B\u0627$|\u0627\u064B$", w):
         return re.sub("(\u064B\u0627|\u0627\u064B)$", "\u064E\u0627", w)
     if re.search("\u064B\u0649$|\u0649\u064B$", w):          # فَتًى -> فَتَى
@@ -140,8 +142,11 @@ def mark_wasl(text: str) -> str:
             out.append(gap)  # a lone alif is a typo, not a word
             pos = m.end()
             continue
-        if prev_word and w.startswith(ALEF):
-            w = WASLA + re.sub("^[" + MARKS + "]+", "", w[1:])
+        # 2.23: a word already written with the wasla (ٱللَّه, as the fixed-word table writes it) joins too: the
+        # sukun before it takes its helping vowel (مِنَ ٱللَّه) and a long vowel before it is shortened (عَلَى ٱللَّه)
+        if prev_word and (w.startswith(ALEF) or w.startswith(WASLA)):
+            if w.startswith(ALEF):
+                w = WASLA + re.sub("^[" + MARKS + "]+", "", w[1:])
             if last is not None:
                 out[last] = _short_before_wasl(_helping_vowel(out[last]))
         out.append(gap)
