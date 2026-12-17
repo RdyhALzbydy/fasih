@@ -1675,9 +1675,12 @@ class SynthDriver(SynthDriver):
             if os.path.isdir(os.path.join(addon.path, name))]
         return [p.encode("utf-8") for p in _without_shadowed_languages(paths)]
 
+    _live = 0          # 2.23: Fasih instances open (NVDA's, and Convert text to audio's)
+
     def __init__(self):
         try:
             self.__init()
+            SynthDriver._live += 1
             try:
                 os.remove(os.path.join(config_path, "load_failed.txt"))     # it loads now: an older note is stale
             except OSError:
@@ -2077,17 +2080,31 @@ class SynthDriver(SynthDriver):
             self.cancel()
             self.__tts_queue.put(None)
             self.__tts_thread.join(1.0)        # never hang NVDA if the worker is stuck; it is a daemon thread
-            if self.__tts_thread.is_alive():
+            stuck = self.__tts_thread.is_alive()
+            # 2.23: the neural and Cadence Pulse helpers are processes of their own: they are closed even when the speech
+            # thread is stuck (which may free it), so none is left running for the next load to duplicate
+            for helper in (getattr(self, "_neural", None), getattr(self, "_cadence", None)):
+                if helper is not None:
+                    try:
+                        helper.close()
+                    except Exception:
+                        log.error("Fasih: cannot close a speech helper", exc_info=True)
+            if stuck:
                 log.error("Fasih: speech thread did not stop; leaving the engine to it")
                 return
             self.__player.close()
-            if getattr(self, "_neural", None) is not None:
-                self._neural.close()
-            if getattr(self, "_cadence", None) is not None:
-                self._cadence.close()
             self.__lib.RHVoice_delete_tts_engine(self.__tts_engine)
             self.__tts_engine = None
         finally:
+            # 2.23: Rawi's process and Barq's engine are let go when the last Fasih closes (another synthesizer chosen);
+            # Convert text to audio runs a second Fasih beside NVDA's, so they stay while one is still open
+            SynthDriver._live = max(0, getattr(SynthDriver, "_live", 1) - 1)
+            if SynthDriver._live == 0:
+                try:
+                    from .arabic import ar_tashkeel
+                    ar_tashkeel.reset_sessions()
+                except Exception:
+                    log.error("Fasih: cannot close the diacritizers", exc_info=True)
             super().terminate()
 
     def speak(self, speechSequence):
@@ -2104,6 +2121,8 @@ class SynthDriver(SynthDriver):
         rate, pitch, volume, boost = self.__rate, self.__pitch, self.__volume, self.__rate_boost
         langs = self.__voice_languages
 
+        last_index = next((x.index for x in reversed(seq) if isinstance(x, IndexCommand)), None)
+
         def job():
             # 2.2: whatever goes wrong while preparing, say all gets its one "done" and is not left waiting
             _busy[:] = ["preparing", primary, b"", time.time()]
@@ -2112,6 +2131,12 @@ class SynthDriver(SynthDriver):
             except Exception:
                 log.error("Fasih: speech failed", exc_info=True)
                 if not self.__cancel_flag.is_set():
+                    # 2.23: the last index too, so say all moves on from the text that could not be spoken
+                    if last_index is not None:
+                        try:
+                            synthIndexReached.notify(synth=self, index=last_index)
+                        except Exception:
+                            pass
                     synthDoneSpeaking.notify(synth=self)
             finally:
                 if _busy[0] == "preparing":
