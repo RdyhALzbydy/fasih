@@ -33,6 +33,12 @@ for src, want in [("21", "yirmi bir"), ("1.250", "bin iki yüz elli"), ("3. sın
                   ("3,5", "üç virgül beş"), ("14:30", "on dört otuz"), ("12.10.2026", "on iki Ekim iki bin yirmi altı")]:
     check("tr " + src, tr_prep.prepare(src), want)
 
+# 2.23 (issue 14): training labels: the language's preparation first, then only sentence ends become commas
+_ms = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "make_ssml.py"), encoding="utf-8").read()
+_nsm = {"re": re}; exec(_ms[_ms.index("def ends_to_commas"):_ms.index("tsv, out_ssml")], _nsm)
+check("labels: German ordinal", _nsm["ends_to_commas"](de_prep.prepare("Am 3. Oktober kommt er.")), "Am dritten Oktober kommt er.")
+check("labels: German thousands", _nsm["ends_to_commas"](de_prep.prepare("Das kostet 1.250 Euro. Wirklich.")), "Das kostet ein tausend zwei hundert fünfzig Euro, Wirklich.")
+
 # the engine's readings
 LABELS = os.path.join(REPO, "build", "rhvoice", "b", "src", "utils", "RHVoice-make-hts-labels")
 

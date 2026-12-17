@@ -445,6 +445,18 @@ check("spell Persian pe", _ptn.get_single_char_name("\u067E"), "بَاءٌ فَ�
 check("spell lam-alef ligature", _ptn.get_single_char_name("\uFEFB"), "لَامْ أَلِف")
 # 2.1: English and French front ends
 import en_prep as _ep
+
+# 2.23 (issue 16): a clock time's AM. / p.m. that ends a sentence keeps the full stop
+check("en: AM. at a sentence end", _ep.prepare("It's 9:30 AM. See you then."), "It's nine thirty A M. See you then.")
+check("en: p.m. at a sentence end", _ep.prepare("The meeting is at 3:05 p.m. We will start."), "The meeting is at three oh five P M. We will start.")
+check("en: a.m. inside a sentence", _ep.prepare("At 9:30 a.m. sharp."), "At nine thirty A M sharp.")
+# 2.23 (issue 15): the driver never cuts at a dot after a digit (an ordinal's, a number's)
+_src = open(os.path.join(REPO, "addon_src", "synthDrivers", "fasih", "__init__.py"), encoding="utf-8").read()
+_ns2 = {"re": re, "_sentence_groups": lambda p: [p]}
+exec(_src[_src.index("# 2.23: a dot right after a digit"):_src.index("\n", _src.index("_SENT_END_RUN = "))], _ns2)
+exec(_src[_src.index("def _sentences"):_src.index("# 2.0.1: the engine drops")], _ns2)
+check("sentences: not cut at an ordinal", len(_ns2["_sentences"]("Bu bina Osmanlı döneminde yapıldı ve 21. yüzyılın başında onarıldı.")), 1)
+check("sentences: still cut at a sentence end", len(_ns2["_sentences"]("هذه جملة أولى طويلة بما يكفي. وهذه جملة ثانية طويلة أيضا.")), 2)
 for _t, _w in [("$12.50", "12 dollars and 50 cents"), ("€20", "20 euros"), ("1990s", "nineteen nineties"),
                ("2026-12-04", "the fourth of December twenty twenty-six"), ("Ctrl+Alt+Del", "Control Alt Delete"),
                ("Alt+F4", "Alt F four"), ("e.g.", "for example"), ("Dr. Smith", "Doctor Smith"), ("A & B", "A and B"),
@@ -453,7 +465,7 @@ for _t, _w in [("$12.50", "12 dollars and 50 cents"), ("€20", "20 euros"), ("1
     check("English: " + _t, _ep.prepare(_t), _w)
 # 2.22: ordinals, clock times, and short weekday and month names in dates
 for _t, _w in [("21st", "twenty-first"), ("12th", "twelfth"), ("the 2st thing", "the 2st thing"), ("at 10:45", "at ten forty-five"),
-               ("3:05 pm", "three oh five P M"), ("9:00 a.m.", "nine A M"), ("at 15:00", "at fifteen hundred"),
+               ("3:05 pm", "three oh five P M"), ("9:00 a.m.", "nine A M."), ("at 15:00", "at fifteen hundred"),
                ("10:45:30", "10:45:30"), ("Mon, Dec 16, 2026", "Monday, December 16, twenty twenty-six"),
                ("Open Mon-Fri.", "Open Monday to Friday."), ("Fri, Sat and Sun", "Friday, Saturday and Sunday"),
                ("See you Fri. Bring food.", "See you Friday. Bring food."), ("Due 5 Jan.", "Due 5 January."),
