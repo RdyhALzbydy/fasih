@@ -238,6 +238,134 @@ static void rec_p256(const float *P, const float *x, float *out) {
 }
 #define HAVE_AVX2_KERNEL 1
 #endif
+
+/* ---------------------------------------------------------------- round two: int8 weights in memory
+ * Kind 3 tensors (int8, one fp32 scale per row) can be kept quantised instead of dequantised at load:
+ * the dot product widens int8 to fp32 with one instruction per 16 weights and applies the row scale once
+ * after the reduction. Four bytes of weights become one, so the recurrent matrix that the hot loop streams
+ * every timestep is a quarter of the traffic. Deterministic: no threading, no dynamic activation
+ * quantisation, and the same file gives the same output on any machine with the same kernel.
+ * A host without AVX2/AVX-512 dequantises at load instead (rd_q's f pointer) and runs the 2.2 kernels. */
+static int8_t *qih[2][2], *qhh[2][2];
+static float *sih[2][2], *shh[2][2];
+static int8_t *qpw, *qvw; static float *spw, *svw;
+
+static void rows_i8_portable(const int8_t *Q, const float *s, int rows, int n, const float *x, float *out) {
+    for (int r = 0; r < rows; r++) {
+        const int8_t *q = Q + (size_t)r * n;
+        float acc = 0;
+        for (int i = 0; i < n; i++) acc += (float)q[i] * x[i];
+        out[r] = acc * s[r];
+    }
+}
+static void (*rows_i8_fn)(const int8_t *, const float *, int, int, const float *, float *) = rows_i8_portable;
+#ifdef HAVE_AVX2_KERNEL
+__attribute__((target("avx2,fma")))
+static void rows_i8_avx2(const int8_t *Q, const float *s, int rows, int n, const float *x, float *out) {
+    int r = 0;
+    for (; r + 4 <= rows; r += 4) {
+        const int8_t *q0 = Q + (size_t)r * n, *q1 = q0 + n, *q2 = q1 + n, *q3 = q2 + n;
+        __m256 a0 = _mm256_setzero_ps(), a1 = a0, a2 = a0, a3 = a0, b0 = a0, b1 = a0, b2 = a0, b3 = a0;
+        for (int i = 0; i < n; i += 16) {
+            __m256 xa = _mm256_loadu_ps(x + i), xb = _mm256_loadu_ps(x + i + 8);
+            a0 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q0 + i)))), xa, a0);
+            b0 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q0 + i + 8)))), xb, b0);
+            a1 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q1 + i)))), xa, a1);
+            b1 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q1 + i + 8)))), xb, b1);
+            a2 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q2 + i)))), xa, a2);
+            b2 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q2 + i + 8)))), xb, b2);
+            a3 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q3 + i)))), xa, a3);
+            b3 = _mm256_fmadd_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q3 + i + 8)))), xb, b3);
+        }
+        __m256 v[4] = {_mm256_add_ps(a0, b0), _mm256_add_ps(a1, b1), _mm256_add_ps(a2, b2), _mm256_add_ps(a3, b3)};
+        for (int k = 0; k < 4; k++) {
+            __m128 l = _mm_add_ps(_mm256_castps256_ps128(v[k]), _mm256_extractf128_ps(v[k], 1));
+            l = _mm_add_ps(l, _mm_movehl_ps(l, l)); l = _mm_add_ss(l, _mm_shuffle_ps(l, l, 1));
+            out[r + k] = _mm_cvtss_f32(l) * s[r + k];
+        }
+    }
+    for (; r < rows; r++) rows_i8_portable(Q + (size_t)r * n, s + r, 1, n, x, out + r);
+}
+__attribute__((target("avx2,fma")))
+static void proj_i8_avx2(const int8_t *Q, const float *s, int rows, int in, const float *X, int n, float *out) {
+    int t = 0;
+    for (; t + 2 <= n; t += 2) {
+        const float *x0 = X + (size_t)t * in, *x1 = x0 + in;
+        for (int r = 0; r < rows; r += 4) {
+            const int8_t *q0 = Q + (size_t)r * in, *q1 = q0 + in, *q2 = q1 + in, *q3 = q2 + in;
+            __m256 a0 = _mm256_setzero_ps(), a1 = a0, a2 = a0, a3 = a0, b0 = a0, b1 = a0, b2 = a0, b3 = a0;
+            for (int i = 0; i < in; i += 8) {
+                __m256 xa = _mm256_loadu_ps(x0 + i), xb = _mm256_loadu_ps(x1 + i), w;
+                w = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q0 + i)))); a0 = _mm256_fmadd_ps(w, xa, a0); b0 = _mm256_fmadd_ps(w, xb, b0);
+                w = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q1 + i)))); a1 = _mm256_fmadd_ps(w, xa, a1); b1 = _mm256_fmadd_ps(w, xb, b1);
+                w = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q2 + i)))); a2 = _mm256_fmadd_ps(w, xa, a2); b2 = _mm256_fmadd_ps(w, xb, b2);
+                w = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64((const __m128i *)(q3 + i)))); a3 = _mm256_fmadd_ps(w, xa, a3); b3 = _mm256_fmadd_ps(w, xb, b3);
+            }
+            __m256 v[8] = {a0, a1, a2, a3, b0, b1, b2, b3};
+            for (int k = 0; k < 8; k++) {
+                __m128 l = _mm_add_ps(_mm256_castps256_ps128(v[k]), _mm256_extractf128_ps(v[k], 1));
+                l = _mm_add_ps(l, _mm_movehl_ps(l, l)); l = _mm_add_ss(l, _mm_shuffle_ps(l, l, 1));
+                out[(size_t)(t + k / 4) * G + r + (k & 3)] = _mm_cvtss_f32(l) * s[r + (k & 3)];
+            }
+        }
+    }
+    for (; t < n; t++) rows_i8_avx2(Q, s, rows, in, X + (size_t)t * in, out + (size_t)t * G);
+}
+__attribute__((target(AVX512_TARGET)))
+static void rows_i8_avx512(const int8_t *Q, const float *s, int rows, int n, const float *x, float *out) {
+    int r = 0;
+    for (; r + 4 <= rows; r += 4) {
+        const int8_t *q0 = Q + (size_t)r * n, *q1 = q0 + n, *q2 = q1 + n, *q3 = q2 + n;
+        __m512 a0 = _mm512_setzero_ps(), a1 = a0, a2 = a0, a3 = a0, b0 = a0, b1 = a0, b2 = a0, b3 = a0;
+        for (int i = 0; i < n; i += 32) {
+            __m512 xa = _mm512_loadu_ps(x + i), xb = _mm512_loadu_ps(x + i + 16);
+            a0 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q0 + i)))), xa, a0);
+            b0 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q0 + i + 16)))), xb, b0);
+            a1 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q1 + i)))), xa, a1);
+            b1 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q1 + i + 16)))), xb, b1);
+            a2 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q2 + i)))), xa, a2);
+            b2 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q2 + i + 16)))), xb, b2);
+            a3 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q3 + i)))), xa, a3);
+            b3 = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q3 + i + 16)))), xb, b3);
+        }
+        out[r] = _mm512_reduce_add_ps(_mm512_add_ps(a0, b0)) * s[r];
+        out[r + 1] = _mm512_reduce_add_ps(_mm512_add_ps(a1, b1)) * s[r + 1];
+        out[r + 2] = _mm512_reduce_add_ps(_mm512_add_ps(a2, b2)) * s[r + 2];
+        out[r + 3] = _mm512_reduce_add_ps(_mm512_add_ps(a3, b3)) * s[r + 3];
+    }
+    for (; r < rows; r++) rows_i8_portable(Q + (size_t)r * n, s + r, 1, n, x, out + r);
+}
+__attribute__((target(AVX512_TARGET)))
+static void proj_i8_avx512(const int8_t *Q, const float *s, int rows, int in, const float *X, int n, float *out) {
+    int t = 0;
+    for (; t + 2 <= n; t += 2) {
+        const float *x0 = X + (size_t)t * in, *x1 = x0 + in;
+        for (int r = 0; r < rows; r += 4) {
+            const int8_t *q0 = Q + (size_t)r * in, *q1 = q0 + in, *q2 = q1 + in, *q3 = q2 + in;
+            __m512 a0 = _mm512_setzero_ps(), a1 = a0, a2 = a0, a3 = a0, b0 = a0, b1 = a0, b2 = a0, b3 = a0;
+            for (int i = 0; i < in; i += 16) {
+                __m512 xa = _mm512_loadu_ps(x0 + i), xb = _mm512_loadu_ps(x1 + i), w;
+                w = _mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q0 + i)))); a0 = _mm512_fmadd_ps(w, xa, a0); b0 = _mm512_fmadd_ps(w, xb, b0);
+                w = _mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q1 + i)))); a1 = _mm512_fmadd_ps(w, xa, a1); b1 = _mm512_fmadd_ps(w, xb, b1);
+                w = _mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q2 + i)))); a2 = _mm512_fmadd_ps(w, xa, a2); b2 = _mm512_fmadd_ps(w, xb, b2);
+                w = _mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(q3 + i)))); a3 = _mm512_fmadd_ps(w, xa, a3); b3 = _mm512_fmadd_ps(w, xb, b3);
+            }
+            float *o0 = out + (size_t)t * G + r, *o1 = o0 + G;
+            o0[0] = _mm512_reduce_add_ps(a0) * s[r]; o0[1] = _mm512_reduce_add_ps(a1) * s[r + 1];
+            o0[2] = _mm512_reduce_add_ps(a2) * s[r + 2]; o0[3] = _mm512_reduce_add_ps(a3) * s[r + 3];
+            o1[0] = _mm512_reduce_add_ps(b0) * s[r]; o1[1] = _mm512_reduce_add_ps(b1) * s[r + 1];
+            o1[2] = _mm512_reduce_add_ps(b2) * s[r + 2]; o1[3] = _mm512_reduce_add_ps(b3) * s[r + 3];
+        }
+    }
+    for (; t < n; t++) rows_i8_avx512(Q, s, rows, in, X + (size_t)t * in, out + (size_t)t * G);
+}
+static void (*proj_i8_k)(const int8_t *, const float *, int, int, const float *, int, float *) = 0;
+/* rows in blocks of 16, as proj_fn does, so a block of int8 weights (8 KB at in=512) stays in L1 */
+static void proj_i8_fn(const int8_t *Q, const float *s, int rows, int in, const float *X, int n, float *out) {
+    for (int r0 = 0; r0 < rows; r0 += 16) proj_i8_k(Q + (size_t)r0 * in, s + r0, 16, in, X, n, out + r0);
+}
+#endif
+
 static int use_avx2 = 0;
 static void proj_portable(const float *W, int rows, int in, const float *X, int n, float *out) {
     for (int t = 0; t < n; t++) rows_portable(W, rows, in, X + (size_t)t * in, out + (size_t)t * G);
@@ -268,8 +396,11 @@ static int cpu_has(const char *what) {
 #endif
 static void pick_kernel(void) {
 #ifdef HAVE_AVX2_KERNEL
-    if (cpu_has("avx2") && cpu_has("fma")) { rows_fn = rows_avx2; proj_k = proj_avx2; use_avx2 = 1; upk_w = getenv("RAWI_NO_PACK") ? 0 : 8;
+    /* 2.23: RAWI_NO_AVX2 runs the portable kernels, as on a processor without AVX2, so that path can be tested */
+    if (cpu_has("avx2") && cpu_has("fma") && !getenv("RAWI_NO_AVX2")) { rows_fn = rows_avx2; proj_k = proj_avx2; use_avx2 = 1; upk_w = getenv("RAWI_NO_PACK") ? 0 : 8;
+        rows_i8_fn = rows_i8_avx2; proj_i8_k = proj_i8_avx2;
         if (cpu_has("avx512f") && !getenv("RAWI_NO_AVX512")) { rows_fn = rows_avx512; proj_k = proj_avx512; if (upk_w) upk_w = 16;
+            rows_i8_fn = rows_i8_avx512; proj_i8_k = proj_i8_avx512;
             /* 2.2: the half-precision weights need F16C to be made (to_half): every AVX-512 processor has it (asking for it
              * by name needs a runtime zig's Windows build does not have), and the AVX2 path never uses them */
             if (getenv("RAWI_FP16")) use_h = 1; } }
@@ -279,6 +410,8 @@ static void pick_kernel(void) {
  * is not a multiple of 32 is run with the portable kernels instead of reading past its rows */
 static void fit_kernel(void) {
     if (E % 32) { rows_fn = rows_portable; proj_k = proj_portable; use_h = 0; upk_w = 0; }
+    /* the int8 kernels read 32 (AVX-512) or 16 (AVX2) weights at a time and need whole vectors */
+    if (E % 32) { rows_i8_fn = rows_i8_portable; proj_i8_k = NULL; }
 }
 static float sigm(float x) { return 1.0f / (1.0f + expf(-x)); }
 
@@ -306,29 +439,98 @@ static float *rd_f(FILE *f, size_t n) {
     for (size_t i = 0; i < n; i++) if (!isfinite(p[i])) { free(p); return NULL; }    /* finite weights only */
     return p;
 }
+
+/* 2.2b (round two): mixed-precision container, version 3. Each tensor is preceded by one kind byte and a
+ * rows/cols pair. 0 fp32, 1 fp16, 2 int8 with one fp32 scale per 32-wide block, 3 int8 with one fp32 scale
+ * per row, 4 int4 packed two per byte with one fp32 scale per 32-wide block. Everything is dequantised to
+ * fp32 at load, so the kernels above run unchanged and the arithmetic is identical on every CPU. */
+static int keep_q = 0;                 /* 1: keep kind-3 tensors as int8 in memory (set once kernels are known) */
+static float *rd_q(FILE *f, int rows, int cols, int8_t **qq, float **ss) {
+    if (qq) *qq = NULL;
+    if (ss) *ss = NULL;
+    unsigned char kind; uint32_t r, c;
+    size_t n = (size_t)rows * cols;
+    float *p;
+    if (n == 0 || n > ((size_t)1 << 28)) return NULL;
+    if (fread(&kind, 1, 1, f) != 1 || fread(&r, 4, 1, f) != 1 || fread(&c, 4, 1, f) != 1) return NULL;
+    if ((int)r != rows || (int)c != cols) return NULL;
+    p = malloc(n * sizeof *p);
+    if (!p) return NULL;
+    if (kind == 0) { if (fread(p, sizeof *p, n, f) != n) goto bad; }
+    else if (kind == 1) {
+        uint16_t *b = malloc(n * 2);
+        if (!b || fread(b, 2, n, f) != n) { free(b); goto bad; }
+        for (size_t i = 0; i < n; i++) p[i] = h2f(b[i]);
+        free(b);
+    } else if (kind == 2 || kind == 3) {
+        int blk = kind == 2 ? 32 : cols;
+        size_t ns = n / (size_t)blk;
+        int8_t *q = malloc(n); float *s = malloc(ns * sizeof *s);
+        if (!q || !s || fread(q, 1, n, f) != n || fread(s, sizeof *s, ns, f) != ns) { free(q); free(s); goto bad; }
+        if (kind == 3 && keep_q && qq && ss) { *qq = q; *ss = s; free(p); return NULL; }   /* stay quantised */
+        for (size_t i = 0; i < n; i++) p[i] = (float)q[i] * s[i / (size_t)blk];
+        free(q); free(s);
+    } else if (kind == 4) {
+        size_t ns = n / 32;
+        uint8_t *b = malloc(n / 2); float *s = malloc(ns * sizeof *s);
+        if (!b || !s || fread(b, 1, n / 2, f) != n / 2 || fread(s, sizeof *s, ns, f) != ns) { free(b); free(s); goto bad; }
+        for (size_t i = 0; i < n; i++) {
+            uint8_t v = b[i / 2];
+            int nib = (i & 1) ? (int)(v >> 4) : (int)(v & 15);
+            if (nib > 7) nib -= 16;
+            p[i] = (float)nib * s[i / 32];
+        }
+        free(b); free(s);
+    } else goto bad;
+    for (size_t i = 0; i < n; i++) if (!isfinite(p[i])) goto bad;
+    return p;
+bad:
+    free(p); return NULL;
+}
+
 static int load(const pchar *path) {
     FILE *f = FOPEN(path); if (!f) return 0;
     char m[4]; uint32_t h[6];
     /* 2.2: one exit for every failure (the file was left open), and sizes checked before anything is allocated */
     int ok = 0;
-    if (fread(m, 1, 4, f) != 4 || memcmp(m, "RAWN", 4) || fread(h, 4, 6, f) != 6 || (h[0] != 1 && h[0] != 2) || h[3] != H || h[4] != 2) goto done;
+    if (fread(m, 1, 4, f) != 4 || memcmp(m, "RAWN", 4) || fread(h, 4, 6, f) != 6 || (h[0] != 1 && h[0] != 2 && h[0] != 3) || h[3] != H || h[4] != 2) goto done;
     wver = (int)h[0]; V = h[1]; E = h[2]; D = h[5];
     if (E == 0 || E % 8 || E > 512 || V == 0 || V > 65536 || D == 0 || D > 1024) goto done;
+    if (wver == 3) {                       /* round two: mixed precision */
+#ifdef HAVE_AVX2_KERNEL
+        keep_q = rows_i8_fn != rows_i8_portable && !getenv("RAWI_NO_QKEEP");   /* kernels exist and nothing said no */
+#else
+        keep_q = 0;
+#endif
+        emb = rd_q(f, (int)V, (int)E, NULL, NULL); if (!emb) goto done;    /* the embedding stays fp32: 118 KB */
+        for (int l = 0; l < 2; l++) for (int d = 0; d < 2; d++) {
+            int in = l == 0 ? (int)E : 2 * H;
+            wih[l][d] = rd_q(f, G, in, &qih[l][d], &sih[l][d]);
+            whh[l][d] = rd_q(f, G, H, &qhh[l][d], &shh[l][d]);
+            bb[l][d] = rd_q(f, 1, G, NULL, NULL);
+            if ((!wih[l][d] && !qih[l][d]) || (!whh[l][d] && !qhh[l][d]) || !bb[l][d]) goto done;
+        }
+        pw = rd_q(f, 1, 2 * H, &qpw, &spw); pb = rd_q(f, 1, 1, NULL, NULL);
+        vw = rd_q(f, D, 2 * H, &qvw, &svw); vb = rd_q(f, 1, D, NULL, NULL);
+        if ((!pw && !qpw) || !pb || (!vw && !qvw) || !vb) goto done;
+    } else {
     emb = rd_f(f, (size_t)V * E); if (!emb) goto done;
     for (int l = 0; l < 2; l++) for (int d = 0; d < 2; d++) {
         size_t in = l == 0 ? E : 2 * H;
         wih[l][d] = rd_f(f, (size_t)G * in); whh[l][d] = rd_f(f, (size_t)G * H); bb[l][d] = rd_f(f, G);
         if (!wih[l][d] || !whh[l][d] || !bb[l][d]) goto done;
     }
-    fit_kernel();
-#ifdef HAVE_AVX2_KERNEL
-    if (use_h) for (int l = 0; l < 2; l++) for (int d = 0; d < 2; d++) { uhh[l][d] = malloc((size_t)G * H * 2); if (!uhh[l][d]) goto done; to_half(whh[l][d], uhh[l][d], (size_t)G * H); }
-#endif
-#ifdef HAVE_AVX2_KERNEL
-    if (upk_w) for (int l = 0; l < 2; l++) for (int d = 0; d < 2; d++) { upk[l][d] = malloc((size_t)G * H * sizeof(float)); if (!upk[l][d]) goto done; pack_u(whh[l][d], upk[l][d], upk_w); }
-#endif
     pw = rd_f(f, 2 * H); pb = rd_f(f, 1); vw = rd_f(f, (size_t)D * 2 * H); vb = rd_f(f, D);
     ok = pw && pb && vw && vb;
+    }
+    fit_kernel();
+#ifdef HAVE_AVX2_KERNEL
+    if (use_h) for (int l = 0; l < 2; l++) for (int d = 0; d < 2; d++) { if (!whh[l][d]) continue; uhh[l][d] = malloc((size_t)G * H * 2); if (!uhh[l][d]) goto done; to_half(whh[l][d], uhh[l][d], (size_t)G * H); }
+#endif
+#ifdef HAVE_AVX2_KERNEL
+    if (upk_w) for (int l = 0; l < 2; l++) for (int d = 0; d < 2; d++) { if (!whh[l][d]) continue; upk[l][d] = malloc((size_t)G * H * sizeof(float)); if (!upk[l][d]) goto done; pack_u(whh[l][d], upk[l][d], upk_w); }
+#endif
+    if (wver == 3) ok = 1;             /* every v3 read is checked above */
 done:
     fclose(f);
     return ok;     /* on failure the process exits at once, which frees what was read */
@@ -343,18 +545,24 @@ static void dirpass(int l, int d, const float *x, int in, int n, float *y, float
             if (!tbl[d]) { tbl[d] = malloc((size_t)V * G * sizeof(float)); tblok[d] = calloc(V, 1); }
             for (int t = 0; t < n; t++) {
                 int64_t c = ids[t]; float *e = tbl[d] + (size_t)c * G;
-                if (!tblok[d][c]) { rows_fn(W, G, in, x + (size_t)t * in, e); for (int g = 0; g < G; g++) e[g] += B[g]; tblok[d][c] = 1; }
+                if (!tblok[d][c]) {
+                    if (qih[l][d]) rows_i8_fn(qih[l][d], sih[l][d], G, in, x + (size_t)t * in, e);
+                    else rows_fn(W, G, in, x + (size_t)t * in, e);
+                    for (int g = 0; g < G; g++) e[g] += B[g]; tblok[d][c] = 1;
+                }
                 memcpy(proj + (size_t)t * G, e, G * sizeof(float));
             }
         } else {
-            proj_fn(W, G, in, x, n, proj);
+            if (qih[l][d]) proj_i8_fn(qih[l][d], sih[l][d], G, in, x, n, proj);
+            else proj_fn(W, G, in, x, n, proj);
             for (int t = 0; t < n; t++) { float *pt = proj + (size_t)t * G; for (int g = 0; g < G; g++) pt[g] += B[g]; }
         }
         float h[H] = {0}, c[H] = {0}, z[G];
         for (int s = 0; s < n; s++) {
             int t = d ? n - 1 - s : s; const float *pt = proj + (size_t)t * G;
 #ifdef HAVE_AVX2_KERNEL
-            if (use_h) rows_h512(uhh[l][d], G, H, h, z);
+            if (qhh[l][d]) rows_i8_fn(qhh[l][d], shh[l][d], G, H, h, z);
+            else if (use_h) rows_h512(uhh[l][d], G, H, h, z);
             else if (upk_w == 16) rec_p512(upk[l][d], h, z);
             else if (upk_w == 8) rec_p256(upk[l][d], h, z);
             else
@@ -444,8 +652,9 @@ static int run(const pchar *wpath, int want_conf) {
         for (uint32_t i = 0; i < n; i++) {
             const float *hh = y1 + (size_t)i * 2 * H;
             float p0, mx = -1e30f; int arg = 0;
-            rows_fn(pw, 1, 2 * H, hh, &p0); float p = pb[0] + p0;
-            rows_fn(vw, (int)D, 2 * H, hh, lg);
+            if (qpw) rows_i8_fn(qpw, spw, 1, 2 * H, hh, &p0); else rows_fn(pw, 1, 2 * H, hh, &p0);
+            float p = pb[0] + p0;
+            if (qvw) rows_i8_fn(qvw, svw, (int)D, 2 * H, hh, lg); else rows_fn(vw, (int)D, 2 * H, hh, lg);
             for (uint32_t j = 0; j < D; j++) { lg[j] += vb[j]; if (lg[j] > mx) { mx = lg[j]; arg = (int)j; } }
             float pr = sigm(p);
             if (p > 0) {
