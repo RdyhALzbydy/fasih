@@ -372,6 +372,8 @@ _CURRENCY = {
     "ج.م": "جنيه مصري", "د.ك": "دينار كويتي", "د.ع": "دينار عراقي",
     "ل.ل": "ليرة لبنانية", "ل.س": "ليرة سورية", "د.أ": "دينار أردني",
     "ر.ق": "ريال قطري", "د.ب": "دينار بحريني", "ر.ع": "ريال عماني",
+    # 2.23: the currency written as a word, so 2.50 دولار is two dollars and fifty cents, as 2.50 ريال already was
+    "دولار": "دولار", "يورو": "يورو", "جنيه": "جنيه",
 }
 
 _SYMBOLS = {
@@ -470,6 +472,14 @@ def _x_times(t, opts):
             return 12, "ظهرا"
         return h - 12, "مساء"
 
+    def written(given, h, period):
+        """The part of the day written after the time, unless the 24-hour value says otherwise (15:30 ص)."""
+        g = given.strip()
+        g = {"ص": "صباحا", "م": "مساء"}.get(g, g)
+        if (h >= 13 or h == 0) and g.startswith(("ص", "فجر")):
+            return period
+        return g
+
     def repl(m):
         h, mi = int(m.group(1)), int(m.group(2))
         if not (0 <= h <= 23 and 0 <= mi <= 59):
@@ -479,8 +489,7 @@ def _x_times(t, opts):
         to = {40: "إلا ثلثا", 45: "إلا ربعا", 50: "إلا عشر دقائق", 55: "إلا خمس دقائق"}.get(mi)
         hh, period = day_part((h + 1) % 24 if to else h)
         if given:
-            g = given.strip()
-            period = {"ص": "صباحا", "م": "مساء"}.get(g, g)
+            period = written(given, h, period)
             if to and h % 12 == 11:          # 11:45 م is a quarter to midnight; 11:45 ص a quarter to noon
                 period = "ليلا" if period == "مساء" else "ظهرا"
         # «الساعة الآن 1:00»: the word is already there, it is not said twice
@@ -500,7 +509,7 @@ def _x_times(t, opts):
             base += " ودقيقتان"
         elif mi:
             base += " و%s %s" % (_cardinal(mi, fem=True), "دقائق" if 3 <= mi <= 10 else "دقيقة")
-        return base + " " + period
+        return base + (" " + period if period else "")
 
     # durations: what a phone shows for a recording, a call or a video (0:05, 1:23, 00:01:23, 3:21 / 4:05)
     def dur(h, mi, se):
@@ -547,16 +556,19 @@ def _x_times(t, opts):
         out = repl_clock(h, mi, given, before)
         if se is not None and int(se):
             # 12:00:05 ص: the seconds before the part of the day
-            words, period = out.rsplit(" ", 1)
-            out = "%s و%s %s" % (words, _cardinal(int(se), fem=True), "ثوان" if 3 <= int(se) <= 10 else "ثانية") + " " + period
+            sec = "و%s %s" % (_cardinal(int(se), fem=True), "ثوان" if 3 <= int(se) <= 10 else "ثانية")
+            words, _sp, period = out.rpartition(" ")
+            if period in ("صباحا", "مساء", "ظهرا", "عصرا", "ليلا", "فجرا") or period.startswith(("صباح", "مساء", "ظهر", "عصر", "ليل", "فجر")):
+                out = "%s %s %s" % (words, sec, period)
+            else:                       # 2.23: no part of the day: the seconds simply come last
+                out = "%s %s" % (out, sec)
         return out + ("" if not given or not given[-1:].isspace() else " ")
 
     def repl_clock(h, mi, given, before):
         to = {40: "إلا ثلثا", 45: "إلا ربعا", 50: "إلا عشر دقائق", 55: "إلا خمس دقائق"}.get(mi)
         hh, period = day_part((h + 1) % 24 if to else h)
         if given:
-            g = given.strip()
-            period = {"ص": "صباحا", "م": "مساء"}.get(g, g)
+            period = written(given, h, period)
             if to and h % 12 == 11:          # 11:45 م is a quarter to midnight; 11:45 ص a quarter to noon
                 period = "ليلا" if period == "مساء" else "ظهرا"
         # «الساعة الآن 1:00»: the word is already there, it is not said twice
@@ -576,7 +588,7 @@ def _x_times(t, opts):
             base += " ودقيقتان"
         elif mi:
             base += " و%s %s" % (_cardinal(mi, fem=True), "دقائق" if 3 <= mi <= 10 else "دقيقة")
-        return base + " " + period
+        return base + (" " + period if period else "")
 
     t = re.sub(r"(?<![\d:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])(?:\s*(" + period_words + r"))?", one, t)
     # an hour alone after الساعة: الساعة 1 م is الساعة الواحدة مساء, الساعة 3 is الساعة الثالثة
@@ -585,8 +597,13 @@ def _x_times(t, opts):
         if not 0 <= h <= 24:
             return m.group(0)
         g = (m.group(2) or "").strip()
-        hh = h % 12 or 12
-        period = {"ص": "صباحا", "م": "مساء"}.get(g, g)
+        # 2.23: an hour alone says its part of the day when the hour carries one (الساعة 13, الساعة 0), and a written ص
+        # that the 24-hour value contradicts gives way to it; 1 to 12 alone stay as written
+        hh, period = day_part(h % 24)
+        if 1 <= h <= 12:
+            hh, period = h, ""
+        if g:
+            period = written(g, h % 24, period)
         return m.group(0)[:m.start(1) - m.start()] + hour_name(hh) + (" " + period if period else "")
     return re.sub(r"(?<=الساعة\s)(\d{1,2})(?![\d:.,٫])(\s*" + period_words + r")?", bare, t)
 
@@ -601,7 +618,8 @@ def _x_currency(t, opts):
             continue        # 2.23: most symbols are not in the text; each pass over a long line costs time
         esym = re.escape(sym)
         # amount then symbol (2.23: anchored and capped, or a long digit run made each try scan the rest: quadratic)
-        t = re.sub(r"(?<![\d.])(\d{1,15}(?:\.\d{1,15})?)\s*" + esym,
+        word = re.search("[\u0621-\u064A]$", sym) is not None
+        t = re.sub(r"(?<![\d.])(\d{1,15}(?:\.\d{1,15})?)\s*" + esym + ("(?![\u0621-\u064A])" if word else ""),
                    lambda m: _amount_words(m.group(1), _CURRENCY[sym], _gen_at(m.string, m.start())), t)
         # symbol then amount (mostly $, £, €)
         if sym in ("$", "£", "€", "¥"):
@@ -863,7 +881,8 @@ def normalize(text, opts=None):
         # emoji presentation selectors and joiners carry no sound
         t = re.sub("[\uFE0E\uFE0F\u200D]", "", t)
         # 1,250,000 -> 1250000 (groups of exactly three digits only)
-        t = re.sub(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,]|\.\d)", lambda m: m.group(0).replace(",", ""), t)
+        # 2.23: also before a decimal part (1,500.75): the commas were read out
+        t = re.sub(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?![\d,])", lambda m: m.group(0).replace(",", ""), t)
         # 2.1: 1.500.000 (dots between groups of three, as in Lebanon) is a thousands separator, not a version
         t = re.sub(r"(?<![\d.])\d{1,3}(?:\.\d{3}){2,}(?![\d.])", lambda m: m.group(0).replace(".", ""), t)
         t = re.sub(r"(?<![\d.])(\d{1,3})\.(\d{3})(?=\s*(?:ل\.ل|ليرة|ل\.س|دينار|ريال|درهم|جنيه|\$|€))", r"\1\2", t)
@@ -893,6 +912,14 @@ def normalize(text, opts=None):
         t = re.sub(r"(?<![\u0621-\u064A])و\s+(?=\d)", "و", t)
         # file names: تقرير_المبيعات_2025 -> words
         t = re.sub(r"(?<=[\u0621-\u064A\w])_(?=[\u0621-\u064A\w])", " ", t)
+        # 2.23: a phone number with a country code (+1) or an area code in brackets ((555)) is read digit by digit
+        # before the range rules see its dashes (+1 (555) 123-4567 was read as a range "...إلى أربعة آلاف...")
+        if o.get("phone"):
+            def _tel(m):
+                s = m.group(0)
+                return (" زائد " if s.lstrip().startswith("+") else " ") + _spell_digits(re.sub(r"\D", "", s)) + " "
+            t = re.sub(r"(?<![\w+])(?:\+\d{1,3}[\s\-.]*(?:\(\d{1,4}\)[\s\-.]*)?|\(\d{1,4}\)[\s\-.]*)\d[\d\s\-.]{4,}\d(?!\d)",
+                       _tel, t)
         # "1 - 20" is a range too, unless the text is arithmetic
         if "=" not in t:
             t = re.sub(r"(?<=\d) [-–] (?=\d)", " إلى ", t)
