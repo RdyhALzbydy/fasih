@@ -219,17 +219,46 @@ def parse(voice):
 _front = {}
 
 
+# 2.23: the text module is Python that runs inside NVDA, so before it is loaded every .py file in its folder must be
+# one of the three published files, byte for byte (the same SHA-256 the download checked); anything else is refused
+TEXT_SHA256 = {
+    "__init__.py": "d114c0f0b6040cfae056794e6adc801e01cdabf07c9459c7852ec616c36bf272",
+    "phonetise_buckwalter.py": "f837d8303e4b76f3936b9dcdf2b354c48187a5d16b3033a14663cbb85d4b6182",
+    "symbols.py": "25c1a7d8c34844e3693be03c832184f5c922d262e5bd1faeb5b3edef9ff7648d",
+}
+
+
+def _check_text_files(path):
+    import hashlib
+    names = [n for n in os.listdir(path) if n.lower().endswith((".py", ".pyc", ".pyd", ".pyw"))]
+    for n in names:
+        want = TEXT_SHA256.get(n)
+        if want is None:
+            raise RuntimeError("unexpected file in the neural text module: %s" % n)
+        with open(os.path.join(path, n), "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != want:
+                raise RuntimeError("the neural text module was changed after it was downloaded: %s" % n)
+    if "__init__.py" not in names:
+        raise RuntimeError("the neural text module is missing")
+
+
 def front_end(base):
     """tts_arabic's text module, imported from base/text without touching sys.path for anything else."""
     path = os.path.join(base, "text")
     mod = _front.get(path)
     if mod is None:
+        _check_text_files(path)
         name = "fasih_neural_text"
         spec = importlib.util.spec_from_file_location(name, os.path.join(path, "__init__.py"),
                                                       submodule_search_locations=[path])
         mod = importlib.util.module_from_spec(spec)
         sys.modules[name] = mod
-        spec.loader.exec_module(mod)
+        try:
+            spec.loader.exec_module(mod)
+        except BaseException:
+            for k in [k for k in sys.modules if k == name or k.startswith(name + ".")]:
+                del sys.modules[k]          # 2.23: no half-built module is left behind for the next try
+            raise
         _fix_fixed_words(sys.modules.get(name + ".phonetise_buckwalter"))
         _front[path] = mod
     return mod
@@ -528,10 +557,20 @@ class Host:
              os.path.join(self.base, self.vocoder["files"][0]), str(int(self.vocoder.get("hop", 256))), str(threads)]
             + self._espeak_args(),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags, bufsize=0)
-        head = _read(p.stdout, 4)
-        if struct.unpack("<I", head)[0] != 1:
+        # 2.23: the start is given a minute (onnxruntime and the models load; an antivirus may scan them), then the
+        # process is stopped instead of NVDA's speech waiting for ever; a process that fails to start is never left behind
+        try:
+            with _deadline(p, 60):
+                head = _read(p.stdout, 4)
+            status = struct.unpack("<I", head)[0]
+        except (OSError, EOFError, struct.error):
             _stop(p)
-            if self._uses_nvda_espeak():
+            raise RuntimeError("the neural voice could not be loaded")
+        if status != 1:
+            _stop(p)
+            # 2.23: only the host's own eSpeak answer (0xFFFFFFFF) blames eSpeak NG; any other failure (a damaged
+            # model, onnxruntime) no longer turns NVDA's eSpeak off for every English neural voice
+            if status == 0xFFFFFFFF and self._uses_nvda_espeak():
                 # 2.2: NVDA's own eSpeak NG would not work in the host: not used again, so the dialog offers the
                 # download, as before
                 try:
@@ -573,10 +612,11 @@ class Host:
             try:
                 p.stdin.write(b"P" + struct.pack("<I", len(data)) + data)
                 p.stdin.flush()
-                (n,) = struct.unpack("<I", _read(p.stdout, 4))
-                if n == 0xFFFFFFFF:
-                    return ""
-                return _read(p.stdout, n).decode("utf-8", "replace") if n else ""
+                with _deadline(p, 30):
+                    (n,) = struct.unpack("<I", _read(p.stdout, 4))
+                    if n == 0xFFFFFFFF:
+                        return ""
+                    return _read(p.stdout, n).decode("utf-8", "replace") if n else ""
             except (OSError, EOFError, struct.error):
                 _stop(p)
                 self.proc = None
@@ -600,14 +640,15 @@ class Host:
                         p.stdin.write(b"C")
                         p.stdin.flush()
                         stopped = True
-                    (n,) = struct.unpack("<I", _read(p.stdout, 4))
-                    if n == 0:
-                        ended = True
-                        return
-                    if n == 0xFFFFFFFF:
-                        ended = True
-                        raise RuntimeError("the neural voice could not read this text")
-                    data = _read(p.stdout, 2 * n)
+                    with _deadline(p, 30):            # 2.23: a block that never comes stops the process
+                        (n,) = struct.unpack("<I", _read(p.stdout, 4))
+                        if n == 0:
+                            ended = True
+                            return
+                        if n == 0xFFFFFFFF:
+                            ended = True
+                            raise RuntimeError("the neural voice could not read this text")
+                        data = _read(p.stdout, 2 * n)
                     if not stopped:
                         yield data
             except (OSError, EOFError, struct.error):
@@ -622,11 +663,12 @@ class Host:
                         if not stopped:
                             p.stdin.write(b"C")
                             p.stdin.flush()
-                        while True:
-                            (n,) = struct.unpack("<I", _read(p.stdout, 4))
-                            if n in (0, 0xFFFFFFFF):
-                                break
-                            _read(p.stdout, 2 * n)
+                        with _deadline(p, 5):          # 2.23: the rest of a stopped reply, at most 5 seconds
+                            while True:
+                                (n,) = struct.unpack("<I", _read(p.stdout, 4))
+                                if n in (0, 0xFFFFFFFF):
+                                    break
+                                _read(p.stdout, 2 * n)
                     except Exception:
                         _stop(p)
                         self.proc = None
@@ -650,6 +692,24 @@ def _read(f, n):
             raise EOFError
         buf += chunk
     return buf
+
+
+class _deadline:
+    """2.23: within the block, the process must answer before `seconds` have passed, or it is stopped, which ends the
+    read that was waiting with an error (a pipe read cannot be given a timeout on Windows)."""
+
+    def __init__(self, p, seconds):
+        self.p, self.seconds, self.t = p, seconds, None
+
+    def __enter__(self):
+        self.t = threading.Timer(self.seconds, _stop, (self.p,))
+        self.t.daemon = True
+        self.t.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.t.cancel()
+        return False
 
 
 def _stop(p):
