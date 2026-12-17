@@ -1336,43 +1336,66 @@ def _fix_invalid_shadda(text):
 def _fix_allah_diacritics(text):
     """Force the correct diacritization of the divine name الله and its common
     attached forms. The Rawi model sometimes leaves it bare (الله) or drops the
-    shadda on the doubled lam (لِلْهِ instead of لِلَّهِ), which makes the neural
-    voice mispronounce the most important word in Arabic religious text. We
-    only ever rewrite these exact whole-word forms — a word merely CONTAINING
-    the same letters is left alone."""
+    shadda on the doubled lam (لِلْهِ instead of لِلَّهِ), which makes the voice
+    mispronounce the most important word in Arabic religious text. Only whole
+    words that are the name with its prefixes are touched; a word merely
+    CONTAINING the same letters is left alone.
+
+    2.23: only the name's own marks are set (no vowel on the alif and first lam, shadda and fatha on the second lam); a
+    prefix keeps the vowel written on it (or gets its usual one), and the case ending written on the ha (اللَّهِ) is
+    kept, where the whole word used to be replaced and the ending lost. The prefixed forms وَلِلَّه، فَلِلَّه، أَبِاللَّه،
+    يَاللَّه and فَبِاللَّه are covered too."""
     import re as _re
-    # (bare-skeleton whole word) -> correct diacritized form
-    forms = [
-        ("\u0627\u0644\u0644\u0647\u0645",
-         "\u0627\u0644\u0644\u064e\u0651\u0647\u064f\u0645\u064e\u0651"),   # اللهم
-        ("\u0648\u0627\u0644\u0644\u0647",
-         "\u0648\u064e\u0627\u0644\u0644\u064e\u0651\u0647"),              # والله
-        ("\u0628\u0627\u0644\u0644\u0647",
-         "\u0628\u0650\u0627\u0644\u0644\u064e\u0651\u0647"),              # بالله
-        ("\u062a\u0627\u0644\u0644\u0647",
-         "\u062a\u064e\u0627\u0644\u0644\u064e\u0651\u0647"),              # تالله
-        ("\u0641\u0627\u0644\u0644\u0647",
-         "\u0641\u064e\u0627\u0644\u0644\u064e\u0651\u0647"),              # فالله
-        ("\u0627\u0644\u0644\u0647",
-         "\u0627\u0644\u0644\u064e\u0651\u0647"),                         # الله
-        ("\u0644\u0644\u0647",
-         "\u0644\u0650\u0644\u064e\u0651\u0647"),                         # لله
-    ]
-    # strip existing marks from each token, compare the skeleton to our keys
-    marks = "\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0670"
+    MARKS = "\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0670"
+    F, K, SH = "\u064E", "\u0650", "\u0651"
+    # the usual vowel of each prefix, used when none is written
+    PV = {"\u0648": F, "\u0641": F, "\u0628": K, "\u062A": F, "\u0643": F, "\u0644": K, "\u0623": F}
+    # skeletons: [wa|fa]? [a]? [bi|ta|ka]? + allah ; [wa|fa]? + lillah ; ya + allah ; allahumma
+    core = _re.compile("^((?:[\u0648\u0641])?(?:\u0623)?(?:[\u0628\u062A\u0643])?)(\u0627\u0644\u0644\u0647)(\u0645?)$"
+                       "|^((?:[\u0648\u0641])?\u0644)(\u0644\u0647)$|^(\u064A\u0627)(\u0627?\u0644\u0644\u0647)$")
 
-    def _skel(tok):
-        return "".join(c for c in tok if c not in marks)
-
-    table = dict(forms)
-
-    def _one(m):
+    def one(m):
         tok = m.group(0)
-        return table.get(_skel(tok), tok)
+        letters, marks = [], []
+        for ch in tok:
+            if ch in MARKS:
+                if letters:
+                    marks[-1] += ch
+            elif ch != "\u0640":
+                letters.append(ch); marks.append("")
+        sk = "".join(letters)
+        c = core.match(sk)
+        if not c:
+            return tok
+        if c.group(2):                                 # (prefixes) + الله (+ م)
+            pre, name, mim = c.group(1), c.group(2), c.group(3)
+        elif c.group(5):                               # (wa|fa) + لِ + لَّه
+            pre, name, mim = c.group(4), c.group(5), ""
+        else:                                          # يا + (ا)للّه
+            pre, name, mim = c.group(6), c.group(7), ""
+        out = []
+        for i, ch in enumerate(pre):
+            mk = marks[i] if marks[i] else PV.get(ch, "")
+            if pre == "\u064A\u0627":
+                mk = marks[i] if i == 0 and marks[i] else (F if i == 0 else "")
+            out.append(ch + mk)
+        n0 = len(pre)
+        nm = list(name)
+        end = marks[n0 + len(nm) - 1] if not mim else ""          # the case ending on the ha, as written
+        end = "".join(x for x in end if x not in (SH, "\u0652")) # no shadda or sukun on the ha
+        if len(nm) == 4:                                          # الله: alif and first lam unvowelled
+            # after a prefix the alif is a wasla (ٱ), which the grammar drops after any prefixes (أَبِٱللَّه too)
+            out.append(("\u0671" if pre else nm[0]) + nm[1])
+        # (لله: the prefix li- is the first lam, so the name is only lam and ha here)
+        dag = "\u0670" if "\u0670" in marks[n0 + len(nm) - 2] else ""
+        out.append(nm[-2] + SH + F + dag)                         # the second lam: shadda and fatha (and a written dagger)
+        if mim:
+            out.append(nm[-1] + "\u064F" + "\u0645" + SH + F)    # اللَّهُمَّ
+        else:
+            out.append(nm[-1] + end)
+        return "".join(out)
 
-    # 2.23: a word is a run of Arabic letters and marks, so one followed by punctuation (اللهم. or الله،) is
-    # matched too; it was split at spaces only, and the commonest place for اللهم, before a full stop, was missed
-    return _re.sub("[\u0621-\u064A\u064B-\u0652\u0670\u0671]+", _one, text)
+    return _re.sub("[\u0621-\u064A\u064B-\u0652\u0670\u0640]+", one, text)
 
 
 def _spell_leading_zero_runs(text):
