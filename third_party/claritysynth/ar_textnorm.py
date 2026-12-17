@@ -597,13 +597,15 @@ def _x_currency(t, opts):
     # symbol-suffixed or symbol-prefixed amounts: 1500$  $1500  20 ر.س
     keys = sorted(_CURRENCY.keys(), key=len, reverse=True)
     for sym in keys:
+        if sym not in t:
+            continue        # 2.23: most symbols are not in the text; each pass over a long line costs time
         esym = re.escape(sym)
-        # amount then symbol
-        t = re.sub(r"(\d+(?:\.\d+)?)\s*" + esym,
+        # amount then symbol (2.23: anchored and capped, or a long digit run made each try scan the rest: quadratic)
+        t = re.sub(r"(?<![\d.])(\d{1,15}(?:\.\d{1,15})?)\s*" + esym,
                    lambda m: _amount_words(m.group(1), _CURRENCY[sym], _gen_at(m.string, m.start())), t)
         # symbol then amount (mostly $, £, €)
         if sym in ("$", "£", "€", "¥"):
-            t = re.sub(esym + r"\s*(\d+(?:\.\d+)?)",
+            t = re.sub(esym + r"\s*(\d{1,15}(?:\.\d{1,15})?)(?![\d.])",
                        lambda m: _amount_words(m.group(1), _CURRENCY[sym], _gen_at(m.string, m.start())), t)
     return t
 
@@ -633,9 +635,9 @@ def _x_percent(t, opts):
     if not opts.get("percent"):
         return t
     # 2.22: the Arabic percent sign (U+066A) too; it was left after the number and dropped by the engine
-    t = re.sub(r"(\d+(?:\.\d+)?)\s*[%\u066a]",
+    t = re.sub(r"(?<![\d.])(\d{1,15}(?:\.\d{1,15})?)\s*[%\u066a]",
                lambda m: _cardinal_dec(m.group(1)) + " بالمئة", t)
-    t = re.sub(r"(\d+(?:\.\d+)?)\s*‰",
+    t = re.sub(r"(?<![\d.])(\d{1,15}(?:\.\d{1,15})?)\s*‰",
                lambda m: _cardinal_dec(m.group(1)) + " بالألف", t)
     return t
 
@@ -848,6 +850,9 @@ def normalize(text, opts=None):
         o.update({k: v for k, v in opts.items() if k in DEFAULTS})
     try:
         t = _to_ascii_digits(text)
+        # 2.23: a run of 16 digits or more (a hash, a code, a log line) is no number anyone reads: it is spelled digit by
+        # digit before the other rules, which would otherwise spend time on it that grows with its square
+        t = re.sub(r"\d{16,}", lambda m: " " + _spell_digits(m.group(0)) + " ", t)
         t = t.replace("\u066B", ".").replace("\u066C", ",")
         # honorifics written as one sign or as a bracketed letter
         for a, b in () if not o.get("honorifics") else (("\uFDFA", " صلى الله عليه وسلم "), ("\uFDFB", " جل جلاله "), ("\uFDFD", " بسم الله الرحمن الرحيم "),
