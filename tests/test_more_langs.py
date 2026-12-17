@@ -43,7 +43,7 @@ check("labels: German thousands", _nsm["ends_to_commas"](de_prep.prepare("Das ko
 # loaded; with only Fasih's language pack, or none, RHVoice's load as before
 import types as _ty
 _drv = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "addon_src", "synthDrivers", "fasih", "__init__.py"), encoding="utf-8").read()
-_nsd = {"os": os, "log": _ty.SimpleNamespace(info=lambda *a: None)}
+_nsd = {"os": os, "log": _ty.SimpleNamespace(info=lambda *a: None, warning=lambda *a: None)}
 exec(_drv[_drv.index("def _info_value"):_drv.index("SHARED_LANGUAGE_FILES = ")], _nsd)
 _td = tempfile.mkdtemp()
 def _mk(n, sub, lang=None, voice=None):
@@ -61,6 +61,9 @@ check("Turkish: both voices: RHVoice's language and voice left out", _f([_RL, _F
 check("Turkish: only Fasih's pack: RHVoice's as before", _f([_RL, _FP, _RV, _AV]), ["RHVoice-language-Turkish", "RHVoice-voice-Turkish-Seda", "RHVoice-voice-fasih-khaled"])
 check("Turkish: no Fasih pack: unchanged", _f([_RL, _RV, _AV]), ["RHVoice-language-Turkish", "RHVoice-voice-Turkish-Seda", "RHVoice-voice-fasih-khaled"])
 check("Turkish: only Fasih's", _f([_FP, _FV, _AV]), ["RHVoice-language-fasih-turkish", "RHVoice-voice-fasih-ayse", "RHVoice-voice-fasih-khaled"])
+check("Turkish: a Fasih voice without the pack still keeps RHVoice's language out", _f([_RL, _RV, _FV, _AV]), ["RHVoice-voice-fasih-ayse", "RHVoice-voice-fasih-khaled"])
+_RV2 = _mk("RHVoice-voice-multi", "data"); _mk("RHVoice-voice-multi", "data/a", voice="Russian"); _mk("RHVoice-voice-multi", "data/b", voice="turkish")
+check("Turkish: every voice folder of an add-on is looked at, in any case", _f([_RL, _FP, _RV2, _FV]), ["RHVoice-language-fasih-turkish", "RHVoice-voice-fasih-ayse"])
 shutil.rmtree(_td, ignore_errors=True)
 
 # the engine's readings

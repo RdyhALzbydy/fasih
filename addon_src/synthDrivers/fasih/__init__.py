@@ -1442,7 +1442,7 @@ def _info_value(path, key):
         with open(path, encoding="utf-8") as f:
             for line in f:
                 k, _, v = line.partition("=")
-                if k.strip() == key:
+                if k.strip().casefold() == key:
                     return v.strip()
     except OSError:
         pass
@@ -1454,46 +1454,66 @@ def _language_name(folder):
     return _info_value(os.path.join(folder, "language.info"), "name")
 
 
-def _voice_language(folder):
-    """The language of the voice in a folder (its voice.info, or one a level down), or None."""
+def _voice_languages(folder):
+    """The languages of every voice in a folder (its voice.info and those a level down), casefolded."""
+    out = set()
     lang = _info_value(os.path.join(folder, "voice.info"), "language")
-    if lang is None:
-        try:
-            for sub in os.listdir(folder):
-                lang = _info_value(os.path.join(folder, sub, "voice.info"), "language")
-                if lang:
-                    break
-        except OSError:
-            pass
-    return lang
+    if lang:
+        out.add(lang.casefold())
+    try:
+        subs = os.listdir(folder)
+    except OSError:
+        subs = []
+    for sub in subs:
+        lang = _info_value(os.path.join(folder, sub, "voice.info"), "language")
+        if lang:
+            out.add(lang.casefold())
+    return out
+
+
+# 2.2: the languages Fasih offers as language packs, whose names RHVoice may use for languages of its own
+PACK_LANGUAGES = {"german", "norwegian", "turkish"}
+
+
+def _is_fasih_pack(name):
+    return name.casefold().startswith("rhvoice-language-fasih-")
+
+
+def _is_fasih_voice(name):
+    return name.casefold().startswith("rhvoice-voice-fasih-")
 
 
 def _without_shadowed_languages(paths):
     """2.23 (issue 13): RHVoice keeps one language per name, the highest version, and RHVoice's own Turkish has the same
     name as Fasih's Turkish language and other sounds and labels, so with both, one side's voices were read with the
-    other's language and could not be understood. While a Fasih voice of such a language is installed (not merely its
-    language pack), the other add-ons' language of that name and their voices of it are not loaded; with only the pack,
-    or once the Fasih voice is removed, RHVoice's language and voices load as before. paths: (add-on name, folder)."""
-    fasih_langs = {_language_name(p) for name, p in paths if name.startswith("RHVoice-language-fasih-")} - {None}
-    if not fasih_langs:
-        return [p for _, p in paths]
-    active = {_voice_language(p) for name, p in paths if name.startswith("RHVoice-voice-fasih-")} & fasih_langs
-    out = []
+    other's language and could not be understood. While a Fasih voice of such a language is installed (with or without
+    Fasih's language pack), the other add-ons' language of that name and their voices of it are not loaded; with only
+    the pack, or once the Fasih voice is removed, RHVoice's language and voices load as before. paths: (add-on name,
+    folder) pairs; every info file is read once."""
+    info = []
     for name, p in paths:
-        fasih = name.startswith("RHVoice-language-fasih-") or name.startswith("RHVoice-voice-fasih-")
-        if not fasih and active:
-            lang = _language_name(p) or _voice_language(p)
-            if lang in active:
-                log.info("Fasih: %s (%s) is not loaded while a Fasih %s voice is installed" % (name, lang, lang))
-                continue
-        if name.startswith("RHVoice-language-fasih-") and _language_name(p) not in active and _other_has_language(paths, _language_name(p)):
+        lang = _language_name(p)
+        info.append((name, p, lang.casefold() if lang else None, _voice_languages(p)))
+    fasih_packs = {lang for name, _p, lang, _v in info if _is_fasih_pack(name) and lang}
+    active = set()
+    for name, _p, _lang, voices in info:
+        if _is_fasih_voice(name):
+            active |= voices & (PACK_LANGUAGES | fasih_packs)
+    others = {lang for name, _p, lang, _v in info if lang and not _is_fasih_pack(name)}
+    missing = active - fasih_packs
+    if missing:
+        log.warning("Fasih: a Fasih %s voice is installed without Fasih's %s language (Download voices offers it)"
+                    % (", ".join(sorted(missing)), ", ".join(sorted(missing))))
+    out = []
+    for name, p, lang, voices in info:
+        fasih = _is_fasih_pack(name) or _is_fasih_voice(name)
+        if not fasih and ((lang and lang in active) or (voices & active)):
+            log.info("Fasih: %s is not loaded while a Fasih voice of its language is installed" % name)
+            continue
+        if _is_fasih_pack(name) and lang not in active and lang in others:
             continue        # only the pack, and RHVoice has the language too: RHVoice's stays, as before the pack
         out.append(p)
     return out
-
-
-def _other_has_language(paths, lang):
-    return any(not n.startswith("RHVoice-language-fasih-") and _language_name(p) == lang for n, p in paths)
 
 
 SHARED_LANGUAGE_FILES = (("English", "ArabicEnglish/en", "cmulex.fst"), ("English", "ArabicEnglish/en", "cmulex.lts"))
