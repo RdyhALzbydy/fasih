@@ -758,6 +758,9 @@ namespace fasih_us
         const unit& pv=u[i-1];
         ok=ok&&pv.utt==u[i].utt&&contiguous(u,int64_t(i-1),int64_t(i))&&(pv.phone==uint32_t(A)||(UU>=0&&pv.phone==uint32_t(UU)));
         if(!ok) continue;
+        bool usable=true;
+        for(int k=0;k<6;++k) usable=usable&&u[i+k].quality!=255;    // 2.23: a pruned piece cannot be played
+        if(!usable) continue;
         for(int k=0;k<6;++k) name_mark[i+k]=1;
         name_any=true;
       }
@@ -983,18 +986,21 @@ namespace fasih_us
         const double base=target_cost_base(v,t);
         // (an exact branch-and-bound version of this scan was tried: same result, but slower than this
         //  plain table-lookup loop, so the plain loop stays)
-          {
+          // 2.23: the name's own pieces first; when none of them can be used (excluded, pruned), every lam and long a
+          // again, rather than nothing, which made the voice read another phone in its place
+          for(int pass=tname[i]?0:1;pass<2&&scored.empty();++pass)
+            {
             for(size_t pi=0;pi<pool.size();++pi)
               {
                 uint32_t id=pool[pi];
                 if(exclude_utt>=0&&int64_t(U[id].utt)==exclude_utt) continue;
                 if(U[id].quality==255) continue;   // pruned from this voice (its audio is gone)
-                if(tname[i]&&!v.name_unit(id)) continue;
+                if(pass==0&&!v.name_unit(id)) continue;
                 const uint8_t* cx=pc?pc+pi*NCX:U[id].ctx; float c=0;
                 for(int k=0;k<NCX;++k) c+=tab[size_t(k)*256+cx[k]];
                 scored.push_back({double(c)+base,id});
               }
-          }
+            }
         if(t.pred&&scored.size()>PRE)
           {
             std::nth_element(scored.begin(),scored.begin()+PRE,scored.end());
