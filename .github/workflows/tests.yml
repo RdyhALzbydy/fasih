@@ -33,8 +33,8 @@ jobs:
         run: |
           python tests/test_neural.py
           python tests/test_phonon.py
-          gcc -std=c99 -O2 -Wall -Wno-unused-result -o /tmp/phonon_host addon_src/phonon_host/phonon_host.c -lm -ldl
-          gcc -std=c99 -O2 -Wall -Wno-unused-result -Iunit/src/ort -o /tmp/neural_host addon_src/neural_host/neural_host.c -lm -ldl
+          gcc -std=c99 -O2 -Wall -Wno-unused-result -o /tmp/phonon_host addon_src/phonon_host/phonon_host.c addon_src/sonic/sonic.c -lm -ldl
+          gcc -std=c99 -O2 -Wall -Wno-unused-result -Iunit/src/ort -o /tmp/neural_host addon_src/neural_host/neural_host.c addon_src/sonic/sonic.c -lm -ldl
       - name: The engine patches apply, in order, to a fresh RHVoice checkout
         run: |
           git clone -q https://github.com/RHVoice/RHVoice /tmp/rhv && git -C /tmp/rhv checkout -q "$(cat engine/RHVOICE_BASE_COMMIT)"
