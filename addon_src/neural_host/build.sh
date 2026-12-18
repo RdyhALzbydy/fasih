@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 INC=../../unit/src/ort
-python3 -m ziglang cc -target x86_64-windows-gnu -O2 -s -std=c99 -Wno-unused-result -municode -I$INC -o neural_host.exe neural_host.c
-python3 -m ziglang cc -target x86_64-linux-gnu -O2 -s -std=c99 -Wno-unused-result -I$INC -o neural_host neural_host.c -lm -ldl
+python3 -m ziglang cc -target x86_64-windows-gnu -O2 -s -std=c99 -Wno-unused-result -municode -I$INC -o neural_host.exe neural_host.c ../sonic/sonic.c
+python3 -m ziglang cc -target x86_64-linux-gnu -O2 -s -std=c99 -Wno-unused-result -I$INC -o neural_host neural_host.c ../sonic/sonic.c -lm -ldl
 rm -f neural_host.pdb neural_host.lib
 ls -la neural_host.exe neural_host

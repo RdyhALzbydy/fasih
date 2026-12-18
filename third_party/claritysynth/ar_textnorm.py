@@ -593,7 +593,8 @@ def _x_currency(t, opts):
                    lambda m: _amount_words(m.group(1), _CURRENCY[sym], _gen_at(m.string, m.start())), t)
         # symbol then amount (mostly $, £, €)
         if sym in ("$", "£", "€", "¥"):
-            t = re.sub(esym + r"\s*(\d{1,15}(?:\.\d{1,15})?)(?![\d.])",
+            # (2.23: a full stop may follow, as at the end of a sentence; a number's own decimals may not)
+            t = re.sub(esym + r"\s*(\d{1,15}(?:\.\d{1,15})?)(?!\d|\.\d)",
                        lambda m: _amount_words(m.group(1), _CURRENCY[sym], _gen_at(m.string, m.start())), t)
     return t
 
@@ -602,6 +603,9 @@ def _x_currency(t, opts):
 _MINOR = {"دولار": "سنت", "يورو": "سنت", "جنيه": "قرش", "جنيه مصري": "قرش", "ريال": "هللة", "درهم": "فلس",
           "دينار كويتي": "فلس", "دينار بحريني": "فلس", "دينار أردني": "قرش", "دينار عراقي": "فلس",
           "ريال قطري": "درهم", "ريال عماني": "بيسة", "ليرة لبنانية": "قرش", "ليرة سورية": "قرش"}
+
+
+_MINOR_VOWELLED = {"سنت": "سِنْت", "قرش": "قِرْش", "فلس": "فِلْس", "هللة": "هَلَلَة"}
 
 
 def _amount_words(num, unit, gen=False):
@@ -613,7 +617,8 @@ def _amount_words(num, unit, gen=False):
         minor = _MINOR.get(unit)
         if minor and len(frac) <= 2:
             # cents and the like: the fractional part counts the minor unit, which is named
-            return "%s %s و%s %s" % (w, unit, _cardinal(frac.ljust(2, "0")), minor)
+            # (2.23: the minor unit vowelled, so the diacritizer has nothing to guess: سِنْت, not سَنْتَ)
+            return "%s %s و%s %s" % (w, unit, _cardinal(frac.ljust(2, "0")), _MINOR_VOWELLED.get(minor, minor))
         # 2.2: more digits than the minor unit has ($0.005), or no minor unit (yen): read as a decimal, never cut
         return "%s %s" % (_cardinal_dec(num), unit)
     return "%s %s" % (_cardinal(num, gen=gen), unit)
@@ -888,7 +893,7 @@ def normalize(text, opts=None):
             def _tel(m):
                 s = m.group(0)
                 return (" زائد " if s.lstrip().startswith("+") else " ") + _spell_digits(re.sub(r"\D", "", s)) + " "
-            t = re.sub(r"(?<![\w+])(?:\+\d{1,3}[\s\-.]*(?:\(\d{1,4}\)[\s\-.]*)?|\(\d{1,4}\)[\s\-.]*)\d[\d\s\-.]{4,}\d(?!\d)",
+            t = re.sub(r"(?<![\w+])(?:\+\d{1,3}[\s\-.]*(?:\(\d{1,4}\)[\s\-.]*)?|\(\d{2,4}\)[\s\-.]*)\d[\d\s\-.]{4,}\d(?!\d)",
                        _tel, t)
         # "1 - 20" is a range too, unless the text is arithmetic
         if "=" not in t:

@@ -40,6 +40,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <math.h>
+#include "../sonic/sonic.h"
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
@@ -136,55 +137,31 @@ static void rs_run(const float *x, int64_t n, int final, Buf *out) {
 }
 
 /* ---- speed: WSOLA (as in neural_host); frames of 30 ms, 20 ms above 2.5x so a fast syllable is not skipped ---- */
-typedef struct {
-    double tempo; int N, Hs, D; float *win, *ola;
-    float *in; int64_t in_len, in_cap, in_base, k, prev;
-} Wsola;
-static Wsola ws;
+/* 2.23: the speed changed with Sonic (as Fasih's own voices are, quality 1), which drops or repeats whole pitch periods
+ * and stays smooth at a screen reader's faster rates; the 30 ms slices of the WSOLA it replaces were heard as a choppy,
+ * broken-up voice there (reported by Abdulmajeed Almarzoqi) */
+static struct { double tempo; sonicStream so; } ws;
 static void ws_start(double tempo) {
     ws.tempo = tempo;
-    ws.N = (int)(RATE * (tempo > 2.5 ? 0.020 : 0.030)) & ~1;
-    ws.Hs = ws.N / 2; ws.D = (int)(RATE * (tempo > 2.5 ? 0.005 : 0.008));
-    free(ws.win); free(ws.ola);
-    ws.win = xmalloc(sizeof(float) * ws.N);
-    ws.ola = calloc(ws.N, sizeof(float));
-    if (!ws.ola) exit(70);
-    for (int i = 0; i < ws.N; i++) ws.win[i] = 0.5f - 0.5f * cosf(2.0f * 3.14159265f * i / ws.N);
-    ws.in_len = 0; ws.in_base = 0; ws.k = 0; ws.prev = -1;
+    if (ws.so) sonicDestroyStream(ws.so);
+    ws.so = NULL;
+    if (tempo > 0.99 && tempo < 1.01) return;
+    ws.so = sonicCreateStream(RATE, 1);
+    if (!ws.so) exit(70);
+    sonicSetSpeed(ws.so, (float)tempo);
+    sonicSetQuality(ws.so, 1);
 }
-static float ws_at(int64_t i) { i -= ws.in_base; return (i >= 0 && i < ws.in_len) ? ws.in[i] : 0.0f; }
 static void ws_run(const float *x, int64_t n, int final, Buf *out) {
-    if (ws.tempo > 0.99 && ws.tempo < 1.01) { buf_push(out, x, n); return; }
-    if (ws.in_len + n > ws.in_cap) { ws.in_cap = (ws.in_len + n) * 2 + 4096; ws.in = xrealloc(ws.in, sizeof(float) * ws.in_cap); }
-    if (n > 0) { memcpy(ws.in + ws.in_len, x, sizeof(float) * n); ws.in_len += n; }
-    for (;;) {
-        int64_t nominal = (int64_t)(ws.k * ws.Hs * ws.tempo);
-        if (!final && nominal + ws.D + ws.N > ws.in_base + ws.in_len) break;
-        if (final && nominal >= ws.in_base + ws.in_len) break;
-        int64_t best = nominal;
-        if (ws.prev >= 0) {
-            int64_t nat = ws.prev + ws.Hs; double bc = -1e30;
-            for (int64_t d = -ws.D; d <= ws.D; d += 2) {
-                int64_t c = nominal + d; if (c < ws.in_base) continue;
-                double acc = 0;
-                for (int i = 0; i < ws.N; i += 2) acc += (double)ws_at(nat + i) * ws_at(c + i);
-                if (acc > bc) { bc = acc; best = c; }
-            }
-        }
-        for (int i = 0; i < ws.N; i++) ws.ola[i] += ws.win[i] * ws_at(best + i);
-        buf_push(out, ws.ola, ws.Hs);
-        memmove(ws.ola, ws.ola + ws.Hs, sizeof(float) * ws.Hs);
-        memset(ws.ola + ws.Hs, 0, sizeof(float) * ws.Hs);
-        ws.prev = best; ws.k++;
-        int64_t keep = (int64_t)(ws.k * ws.Hs * ws.tempo) - ws.D - 2;
-        if (ws.prev + ws.Hs < keep) keep = ws.prev + ws.Hs;
-        if (keep > ws.in_base) {
-            int64_t drop = keep - ws.in_base; if (drop > ws.in_len) drop = ws.in_len;
-            memmove(ws.in, ws.in + drop, sizeof(float) * (ws.in_len - drop));
-            ws.in_len -= drop; ws.in_base += drop;
-        }
+    if (!ws.so) { buf_push(out, x, n); return; }
+    while (n > 0) {
+        int k = n > 65536 ? 65536 : (int)n;
+        if (!sonicWriteFloatToStream(ws.so, (float *)x, k)) exit(70);
+        x += k; n -= k;
     }
-    if (final) buf_push(out, ws.ola, ws.Hs);
+    if (final) sonicFlushStream(ws.so);
+    float tmp[4096];
+    int got;
+    while ((got = sonicReadFloatFromStream(ws.so, tmp, 4096)) > 0) buf_push(out, tmp, got);
 }
 
 /* ---- silence: none before speech, none after it, and no pause inside longer than max_pause ---- */
@@ -359,7 +336,10 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         double e = 0; for (size_t i = 0; i < n; i++) e += (double)pcm[i] * pcm[i];
         if (n && sqrt(e / n) > sg.thr) { rq.voiced_raw += (int64_t)n; rq.quiet_raw = 0; rq.voiced_frames = rq.frames_in; }
         else if (rq.voiced_raw) rq.quiet_raw += (int64_t)n;
-        if (rq.voiced_raw && rq.quiet_raw >= (int64_t)(0.40 * RATE) && rq.frames_in >= rq.frames_est * 7 / 10) {
+        /* 2.23: after 1.5 s, not 0.4 s: the model pauses 0.5 to 0.7 s at a comma, which cut a long sentence's last words
+         * (WhatsApp's «...، ١١:٤٥ م، تم التسليم»), and it ends by itself a quarter of a second after its last word, so
+         * only a model that goes on making silence is stopped here (reported by Abdulmajeed Almarzoqi) */
+        if (rq.voiced_raw && rq.quiet_raw >= (int64_t)(1.5 * RATE) && rq.frames_in >= rq.frames_est * 7 / 10) {
             rq.ended = 1;
             return false;
         }

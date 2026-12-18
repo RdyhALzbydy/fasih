@@ -397,20 +397,25 @@ check("lost hamza restored", _tsn["_restore_hamza"]("سأل", "سَالَ"), "س
 check("no kasra on hamza above alif", _tsn["_restore_hamza"]("الأحداث", "ٱلْأِحْدَاث"), "ٱلْأَحْدَاث")
 
 # 2.23 (audit): amounts, times, phone numbers, long digit runs, joined names, and the forms of the divine name
-for _src, _want in [("المبلغ 1,500.75 دولار", "المبلغ ألف وخمسمئة دولار وخمسة وسبعون سنت"),
-                    ("السعر 2.50 دولار", "السعر اثنان دولار وخمسون سنت"), ("لدي 3 دولارات", "لدي ثلاثة دولارات"),
+for _src, _want in [("المبلغ 1,500.75 دولار", "المبلغ ألف وخمسمئة دولار وخمسة وسبعون سِنْت"),
+                    ("السعر 2.50 دولار", "السعر اثنان دولار وخمسون سِنْت"),
+                    ("السعر $12.50.", "السعر اثنا عشر دولار وخمسون سِنْت."),
+                    ("(3) 2020-2021", "(ثلاثة) ألفان وعشرون إلى ألفين وواحد وعشرين"), ("لدي 3 دولارات", "لدي ثلاثة دولارات"),
                     ("الساعة 13", "الساعة الواحدة مساء"), ("الساعة 0", "الساعة الثانية عشرة ليلا"),
                     ("الساعة 15:30 ص", "الساعة الثالثة والنصف مساء"),
                     ("الساعة 10:05:30", "الساعة العاشرة وخمس دقائق وثلاثون ثانية صباحا"),
                     ("من 10 - 20 صفحة", "من عشرة إلى عشرين صفحة")]:
     check("textnorm " + _src, _tn.normalize(_src), _want)
 check("textnorm phone with country code", "إلى" not in _tn.normalize("اتصل على +1 (555) 123-4567"), True)
+check("textnorm phone with area code", "إلى" not in _tn.normalize("(03) 123 4567"), True)
+check("textnorm $12.50.75 not money", "دولار" in _tn.normalize("$12.50.75"), False)
 _t0 = _tm.time(); _tn.normalize("الرقم " + "7" * 20000 + " انتهى")
 check("textnorm 20,000 digits in under 3 s", _tm.time() - _t0 < 3, True)
 _spec = importlib.util.spec_from_file_location("fasih_ar_g2p", os.path.join(REPO, "addon_src", "arabic", "ar_g2p.py"))
 _ag = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_ag)      # the add-on's own, not ClaritySynth's copy
 for _src, _want in [("لله", "لِلَّه"), ("ولله", "وَلِلَّه"), ("اللهِ", "اللَّهِ"), ("أبالله", "أَبِٱللَّه"),
-                    ("اللهم.", "اللَّهُمَّ."), ("عبدالله", "عبدالله"), ("الله،", "اللَّه،")]:
+                    ("اللهم.", "اللَّهُمَّ."), ("عبدالله", "عبدالله"), ("الله،", "اللَّه،"),
+                    ("يالله", "يَاللَّه"), ("قُلْ هُوَ ٱللَّهُ أَحَدٌ", "قُلْ هُوَ ٱللَّهُ أَحَدٌ"), ("بِٱللَّهِ", "بِٱللَّهِ")]:
     check("divine name " + _src, _ag._fix_allah_diacritics(_src), _want)
 check("textnorm honorific sign", _tn.normalize("النبي \uFDFA"), "النبي صلى الله عليه وسلم")
 check("textnorm (رض)", _tn.normalize("عمر (رض) قال"), "عمر رضي الله عنه قال")

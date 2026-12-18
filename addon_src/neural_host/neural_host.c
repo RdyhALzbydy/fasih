@@ -30,6 +30,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
+#include "../sonic/sonic.h"
 #include "onnxruntime_c_api.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -174,81 +175,33 @@ static int phonemes(void) {
  * its pitch. 30 ms Hann frames at 50% overlap; each frame is taken within +-8 ms of its nominal place where it best
  * continues the previous one (cross-correlation), so periods line up and nothing is smeared. Streaming: input comes
  * block by block, output is given as soon as it is final. */
-typedef struct {
-    double tempo;
-    int N, Hs, D;
-    float *win, *ola;
-    float *in; int64_t in_len, in_cap, in_base;   /* input samples [in_base, in_base+in_len) */
-    int64_t k;                                     /* next frame */
-    int64_t prev;                                  /* where the previous frame was taken (absolute), -1 at the start */
-} Wsola;
-static Wsola ws;
-
+/* 2.23: the speed changed with Sonic (quality 1, as Fasih's own voices), smooth at a screen reader's faster rates where
+ * the WSOLA it replaces was heard as choppy (reported by Abdulmajeed Almarzoqi) */
+static struct { double tempo; sonicStream so; } ws;
 static void ws_start(double tempo, int rate) {
     ws.tempo = tempo;
-    ws.N = (int)(rate * 0.030) & ~1;
-    ws.Hs = ws.N / 2;
-    ws.D = (int)(rate * 0.008);
-    free(ws.win); free(ws.ola);
-    ws.win = xmalloc(sizeof(float) * ws.N);
-    ws.ola = calloc(ws.N, sizeof(float));
-    for (int i = 0; i < ws.N; i++) ws.win[i] = 0.5f - 0.5f * cosf(2.0f * 3.14159265f * i / ws.N);
-    ws.in_len = 0; ws.in_base = 0; ws.k = 0; ws.prev = -1;
+    if (ws.so) sonicDestroyStream(ws.so);
+    ws.so = sonicCreateStream(rate, 1);
+    if (!ws.so) exit(70);
+    sonicSetSpeed(ws.so, (float)tempo);
+    sonicSetQuality(ws.so, 1);
 }
 static void ws_push(const float *x, int64_t n) {
-    if (ws.in_len + n > ws.in_cap) {
-        ws.in_cap = (ws.in_len + n) * 2 + 4096;
-        ws.in = xrealloc(ws.in, sizeof(float) * ws.in_cap);
+    while (n > 0) {
+        int k = n > 65536 ? 65536 : (int)n;
+        if (!sonicWriteFloatToStream(ws.so, (float *)x, k)) exit(70);
+        x += k; n -= k;
     }
-    memcpy(ws.in + ws.in_len, x, sizeof(float) * n);
-    ws.in_len += n;
 }
-static float ws_at(int64_t i) {
-    i -= ws.in_base;
-    return (i >= 0 && i < ws.in_len) ? ws.in[i] : 0.0f;
-}
-/* makes every frame whose input is all here (or all of it, at the end); out gets the final samples */
+/* the sound made so far (the caller flushes the stream at the end); out holds cap samples */
 static int64_t ws_run(float *out, int64_t cap, int final) {
+    (void)final;
     int64_t made = 0;
-    for (;;) {
-        int64_t nominal = (int64_t)(ws.k * ws.Hs * ws.tempo);
-        int64_t need = nominal + ws.D + ws.N;
-        if (!final && need > ws.in_base + ws.in_len) break;
-        if (final && nominal >= ws.in_base + ws.in_len) break;
-        if (made + 2 * ws.Hs > cap) break;
-        int64_t best = nominal;
-        if (ws.prev >= 0) {
-            /* the frame that best continues the previous one: its natural next frame is prev + Hs */
-            int64_t nat = ws.prev + ws.Hs;
-            double bc = -1e30;
-            for (int64_t d = -ws.D; d <= ws.D; d += 2) {
-                int64_t c = nominal + d;
-                if (c < ws.in_base) continue;
-                double acc = 0;
-                for (int i = 0; i < ws.N; i += 2) acc += (double)ws_at(nat + i) * ws_at(c + i);
-                if (acc > bc) { bc = acc; best = c; }
-            }
-        }
-        for (int i = 0; i < ws.N; i++) ws.ola[i] += ws.win[i] * ws_at(best + i);
-        memcpy(out + made, ws.ola, sizeof(float) * ws.Hs);
-        made += ws.Hs;
-        memmove(ws.ola, ws.ola + ws.Hs, sizeof(float) * ws.Hs);
-        memset(ws.ola + ws.Hs, 0, sizeof(float) * ws.Hs);
-        ws.prev = best;
-        ws.k++;
-        /* input before what any later frame can use is dropped */
-        int64_t keep = (int64_t)(ws.k * ws.Hs * ws.tempo) - ws.D - 2;
-        if (ws.prev + ws.Hs < keep) keep = ws.prev + ws.Hs;
-        if (keep > ws.in_base) {
-            int64_t drop = keep - ws.in_base;
-            if (drop > ws.in_len) drop = ws.in_len;
-            memmove(ws.in, ws.in + drop, sizeof(float) * (ws.in_len - drop));
-            ws.in_len -= drop; ws.in_base += drop;
-        }
-    }
-    if (final && made + ws.Hs <= cap) {           /* the last half frame */
-        memcpy(out + made, ws.ola, sizeof(float) * ws.Hs);
-        made += ws.Hs;
+    while (made < cap) {
+        int k = cap - made > 65536 ? 65536 : (int)(cap - made);
+        int got = sonicReadFloatFromStream(ws.so, out + made, k);
+        if (got <= 0) break;
+        made += got;
     }
     return made;
 }
@@ -383,7 +336,8 @@ static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, 
         emit(w + from, to - from, gain, last);
     } else {
         if (to > from) ws_push(w + from, to - from);
-        int64_t cap = (int64_t)((ws.in_len + ws.N * 2) / ws.tempo) + ws.N * 2;
+        if (last) sonicFlushStream(ws.so);
+        int64_t cap = sonicSamplesAvailable(ws.so) + 16;
         float *o = xmalloc(sizeof(float) * cap);
         emit(o, ws_run(o, cap, last), gain, last);
         free(o);

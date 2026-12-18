@@ -1386,6 +1386,8 @@ def _fix_allah_diacritics(text):
         if len(nm) == 4:                                          # الله: alif and first lam unvowelled
             # after a prefix the alif is a wasla (ٱ), which the grammar drops after any prefixes (أَبِٱللَّه too)
             out.append(("\u0671" if pre else nm[0]) + nm[1])
+        elif len(nm) == 3 and pre.endswith("\u064a\u0627"):   # يا + للّه: the first lam, unvowelled (يَاللَّه)
+            out.append(nm[0])
         # (لله: the prefix li- is the first lam, so the name is only lam and ha here)
         dag = "\u0670" if "\u0670" in marks[n0 + len(nm) - 2] else ""
         out.append(nm[-2] + SH + F + dag)                         # the second lam: shadda and fatha (and a written dagger)
@@ -1395,7 +1397,8 @@ def _fix_allah_diacritics(text):
             out.append(nm[-1] + end)
         return "".join(out)
 
-    return _re.sub("[\u0621-\u064A\u064B-\u0652\u0670\u0640]+", one, text)
+    # (2.23: the alif wasla is part of a word again, so the mushaf's ٱللَّه is left as written, not taken for لِلَّه)
+    return _re.sub("[\u0621-\u064A\u064B-\u0652\u0670\u0671\u0640]+", one, text)
 
 
 def _spell_leading_zero_runs(text):
