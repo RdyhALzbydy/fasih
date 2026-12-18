@@ -40,7 +40,7 @@ rm -f "$B"/trainer/code/scripts/fetch_*.py
 # the speech host it starts, and the setup
 mkdir -p "$B/sapi"; cp "$HERE"/sapi/fasih_sapi_x64.dll "$HERE"/sapi/fasih_sapi_x86.dll "$HERE"/sapi/fasih_sapi_host.py "$HERE"/sapi/fasih_sapi_setup.py "$HERE"/sapi/fasih_sapi_elevated.py "$B/sapi/"
 cp "$HERE/install.py" "$B/"     # 2.2: on removal, the voice packs, settings and SAPI registration (asked once)
-mkdir -p "$B/samples"; cp "$HERE"/samples/*.wav "$B/samples/"   # Listen, in Tools > Fasih > Download voices
+# 2.23: voice samples are no longer shipped: Listen plays each voice's sample from voices.json (sampleUrl), cached once
 mkdir -p "$B/doc/en" "$B/doc/ar"         # help pages generated from the READMEs, so they never fall behind
 python3 "$REPO/tools/md2html.py" "$REPO/README.md" "$B/doc/en/readme.html" en
 python3 "$REPO/tools/md2html.py" "$HERE/doc/ar/readme.md" "$B/doc/ar/readme.html" ar

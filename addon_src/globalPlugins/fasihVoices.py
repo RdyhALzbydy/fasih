@@ -576,14 +576,15 @@ def _newer(available, installed):
 
 
 def _sample(bundle):
-	"""A short recording of a Fasih voice, shipped with the add-on (samples/<Name>.wav)."""
+	"""A short recording of a Fasih voice: a copy shipped with an older add-on (samples/<Name>.wav), or, from 2.23, the
+	sample online next to the voice's pack (sampleUrl in voices.json)."""
 	if not isinstance(bundle, FasihVoiceBundle):
 		return None
 	import os
 	path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "samples", bundle._voice.get("name", "") + ".wav")
 	if os.path.isfile(path):
 		return path
-	# voices added after the add-on was built keep their recording online, next to their pack
+	# 2.23: every voice's recording is online, next to its pack
 	url = bundle._voice.get("sampleUrl")
 	return url if url and url.startswith("https://") else None
 
