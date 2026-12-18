@@ -478,6 +478,7 @@ class DownloadDialog(wx.Dialog):
 		self.worker = _Downloader(items, folder)
 		sizer = wx.BoxSizer(wx.VERTICAL)
 		self.gauge = wx.Gauge(self, range=1000, size=(400, -1))
+		self.gauge.SetName(_("Download progress"))     # 2.23: NVDA says what the bar is for, not only "progress bar"
 		sizer.Add(self.gauge, flag=wx.EXPAND | wx.ALL, border=8)
 		label = wx.StaticText(self, label=_("&Progress:"))
 		sizer.Add(label, flag=wx.LEFT | wx.RIGHT, border=8)
@@ -493,7 +494,8 @@ class DownloadDialog(wx.Dialog):
 		self._lastText = ""
 		self._spoken = _SpokenProgress()
 		self.CentreOnScreen()
-		self.status.SetFocus()
+		# 2.23: focus on Cancel; the status box is rewritten every half second and was read again and again
+		self.cancelButton.SetFocus()
 
 	def ShowModal(self):
 		self.worker.start()
@@ -586,13 +588,24 @@ def _sample(bundle):
 	return url if url and url.startswith("https://") else None
 
 
+MAX_SAMPLE = 8 * 1024 * 1024
+
+
 def _play_sample(path):
 	"""Plays a bundled sample, or fetches an online one (cached in the temp folder) and plays it."""
 	import nvwave, os, tempfile, threading
 	if not path.startswith("https://"):
 		nvwave.playWaveFile(path, asynchronous=True)
 		return
-	cache = os.path.join(tempfile.gettempdir(), "fasih-sample-%s-%s" % (hashlib.md5(path.encode("utf-8")).hexdigest()[:8], os.path.basename(path.split("?")[0])))
+	# 2.23: cached in Fasih's own folder of the NVDA settings, not under a guessable name in the shared temp folder,
+	# and read with a size cap (a sample is a few hundred KB)
+	try:
+		import globalVars
+		base = os.path.join(globalVars.appArgs.configPath, "Fasih-config", "samples")
+		os.makedirs(base, exist_ok=True)
+	except Exception:
+		base = tempfile.mkdtemp(prefix="fasih-sample-")
+	cache = os.path.join(base, "%s.wav" % hashlib.sha256(path.encode("utf-8")).hexdigest()[:16])
 
 	def run():
 		try:
@@ -600,8 +613,8 @@ def _play_sample(path):
 				import urllib.request
 				req = urllib.request.Request(path, headers={"User-Agent": "Fasih NVDA add-on"})
 				with urllib.request.urlopen(req, timeout=20) as r:
-					data = r.read()
-				if data[:4] != b"RIFF":
+					data = r.read(MAX_SAMPLE + 1)
+				if len(data) > MAX_SAMPLE or data[:4] != b"RIFF":
 					raise ValueError("not a WAV file")
 				with open(cache + ".tmp", "wb") as f:
 					f.write(data)
@@ -1756,6 +1769,7 @@ class LearnDialog(wx.Dialog):
 		self.status = wx.StaticText(self, label=_("{voice} is learning from its recordings. This takes one to three minutes; you can go on using NVDA.").format(voice=name))
 		s.Add(self.status, 0, wx.ALL, 8)
 		self.gauge = wx.Gauge(self, range=100, size=(360, -1))
+		self.gauge.SetName(_("Learning progress"))     # 2.23: NVDA says what the bar is for, not only "progress bar"
 		s.Add(self.gauge, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
 		cancel = wx.Button(self, wx.ID_CANCEL, _("&Cancel"))
 		cancel.Bind(wx.EVT_BUTTON, self.onCancel)
@@ -2179,6 +2193,7 @@ class ConvertDialog(wx.Dialog):
 		grid.Add(row, 1, wx.EXPAND)
 		main.Add(grid, 0, wx.EXPAND | wx.ALL, 8)
 		self.gauge = wx.Gauge(self, range=100)
+		self.gauge.SetName(_("Conversion progress"))     # 2.23: NVDA says what the bar is for, not only "progress bar"
 		main.Add(self.gauge, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
 		self.status = wx.StaticText(self, label="")
 		main.Add(self.status, 0, wx.EXPAND | wx.ALL, 8)
@@ -2532,6 +2547,7 @@ class DiacritizeDialog(wx.Dialog):
 		row.Add(self.stop, 0)
 		main.Add(row, 0, wx.ALL, 8)
 		self.gauge = wx.Gauge(self, range=100)
+		self.gauge.SetName(_("Diacritization progress"))     # 2.23: NVDA says what the bar is for, not only "progress bar"
 		main.Add(self.gauge, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
 		self.status = wx.StaticText(self, label="")
 		main.Add(self.status, 0, wx.ALL, 8)
