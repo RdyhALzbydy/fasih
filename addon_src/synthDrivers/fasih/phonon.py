@@ -492,50 +492,80 @@ class Host:
 
     def speak(self, text, tempo=1.0, pitch=1.0, gain=1.0, eq=(0.0, 0.0, 0.0), max_pause=0.3, cancel=None):
         """Yields 16-bit mono PCM blocks at 24 kHz (with the lock held by the caller's generator use); a set cancel event
-        ends it at the next frame."""
+        ends it at the host's next frame.
+
+        2.23: the stop ('C') goes out from a watcher thread as soon as cancel is set. It used to go out only when the
+        next block came, and none comes while the host holds the start of a sentence back, so a stop waited for that
+        (a quarter to half a second at Rate boost) and the next thing NVDA said waited behind it. Both sides take a
+        lock and nothing is sent once the reply has ended, so a late 'C' never stops the next sentence (the host also
+        ignores a 'C' that comes while it is idle)."""
         data = text.encode("utf-8")
         if not data:
             return
         p = self.proc
         req = b"S" + struct.pack("<I", len(data)) + data + struct.pack("<7f", tempo, pitch, gain, eq[0], eq[1], eq[2], max_pause)
-        stopped = ended = False
+        lock = threading.Lock()
+        state = {"ended": False, "stopped": False}
+        finished = threading.Event()
+
+        def stop():
+            with lock:
+                if state["ended"] or state["stopped"]:
+                    return
+                state["stopped"] = True
+                try:
+                    p.stdin.write(b"C")
+                    p.stdin.flush()
+                except (OSError, ValueError):
+                    pass                                # the host is gone: the read below says so
+
+        def watch():
+            while not finished.is_set():
+                if cancel.wait(0.02):
+                    stop()
+                    return
+
+        def end():
+            with lock:
+                state["ended"] = True
+
         try:
             p.stdin.write(req)
             p.stdin.flush()
+            if cancel is not None:
+                threading.Thread(target=watch, name="FasihPhononStop", daemon=True).start()
             while True:
-                if cancel is not None and cancel.is_set() and not stopped:
-                    p.stdin.write(b"C")
-                    p.stdin.flush()
-                    stopped = True
                 with _deadline(p, 30):
                     (n,) = struct.unpack("<I", _read(p.stdout, 4))
                     if n == 0:
-                        ended = True
+                        end()
                         return
                     if n == 0xFFFFFFFF:
-                        ended = True
+                        end()
                         raise RuntimeError("the Phonon voice could not read this text")
                     block = _read(p.stdout, 2 * n)
-                if not stopped:
+                if cancel is not None and cancel.is_set():
+                    stop()
+                elif not state["stopped"]:
                     yield block
         except (OSError, EOFError, struct.error):
             _stop(p)
             self.proc = None
             raise
         finally:
-            if not ended and self.proc is p:
+            finished.set()
+            if not state["ended"] and self.proc is p:
                 # the caller stopped reading: the rest of this reply is stopped and read here, or the next sentence
                 # would be answered with it
                 try:
-                    if not stopped:
-                        p.stdin.write(b"C")
-                        p.stdin.flush()
+                    stop()
                     with _deadline(p, 5):
                         while True:
                             (n,) = struct.unpack("<I", _read(p.stdout, 4))
                             if n in (0, 0xFFFFFFFF):
                                 break
                             _read(p.stdout, 2 * n)
+                    end()
                 except Exception:
                     _stop(p)
                     self.proc = None

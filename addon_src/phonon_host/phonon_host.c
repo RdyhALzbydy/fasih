@@ -14,8 +14,9 @@
  *   - speed: WSOLA time-scaling (as in neural_host), with shorter frames at high speed so syllables stay whole;
  *   - tone: three filters (low shelf 250 Hz, peak 2.5 kHz, high shelf 6 kHz) bring each voice to Fasih's balance;
  *   - level: the voice's gain, then a look-ahead limiter, as in neural_host;
- *   - no break in the middle: sound is held back at the start until what is ready lasts longer than what is left to
- *     make will take, at the speed this computer has shown so far (on a fast computer, after the first frame).
+ *   - no break in the middle, with smooth start ('H' 1): sound is held back at the start until what is ready lasts
+ *     longer than what is left to make will take, at the speed this computer has shown so far (on a fast computer,
+ *     60 ms of sound, or longer when the runtime hands its frames over in batches).
  *
  * Protocol (stdin/stdout, little endian):
  *   start: the host writes uint32 1 (CPU) or 2 (graphics card) when the model is loaded, or 0xFFFFFFFF and exits.
@@ -268,11 +269,18 @@ static int16_t lim_step(float in) {
 /* ---- output, held back at the start until it cannot run dry ---- */
 static int16_t *held; static int64_t held_n, held_cap;
 static int started, stop_seen, failed_write;
+/* 2.23: the time spent waiting for the driver to take the sound. Its queue runs at most 3 s ahead of what is heard,
+ * so a long sentence, made faster than it is spoken, waits here; that wait is not the computer's pace and is left out
+ * of every time measured below. Counted in, it made a fast computer look as slow as the speech itself after a few
+ * sentences read, and every sentence after that (at Rate boost above all) was held back 150 to 400 ms. */
+static double out_wait;
 static void send_now(const int16_t *p, int64_t n) {
     if (n <= 0) return;
+    double t = now_s();
     wr_u32((uint32_t)n);
     if (fwrite(p, 2, n, out_f) != (size_t)n) failed_write = 1;
     fflush(out_f);
+    out_wait += now_s() - t;
 }
 static void out_pcm(const int16_t *p, int64_t n) {
     if (started) { send_now(p, n); return; }
@@ -283,12 +291,21 @@ static void release_held(void) { started = 1; send_now(held, held_n); held_n = 0
 
 /* ---- one request ---- */
 static struct {
-    float gain; double tempo, t0, spent, worst, last_t, t_first; int64_t first_frames, frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
-    int ended; Buf a, b, c;
+    float gain; double tempo, t0, spent, worst, last_t, t_first, start_wait; int64_t first_frames, frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
+    int ended, calls; Buf a, b, c;
 } rq;
 /* learned from the sentences already spoken: frames of speech for each letter (this voice's pace), and how long this
- * computer takes to make one frame; so the start of a sentence holds back what it needs, neither more nor less */
-static double learned_fpl = 0.0, learned_per = 0.0;
+ * computer takes to make one frame; so the start of a sentence holds back what it needs, neither more nor less.
+ * learned_wait: the longest wait between two hand-overs of frames near the start of a sentence. A runtime may hand
+ * frames over in batches (OnjLouis's build of 2026-10: two single frames, then three or more at a time), so the sound
+ * already sent must last through that wait, whatever the average pace. */
+static double learned_fpl = 0.0, learned_per = 0.0, learned_wait = 0.0;
+/* the least sound held back at the start of a sentence: two frames at Rate boost. One frame (as when the computer is
+ * fast enough that nothing else is needed) left the first word with a break whenever the second frame came a little
+ * late; this much is what neural_host's Phonon mode held, and it did not break (2026-12). */
+#define START_FLOOR_S 0.06
+/* the hand-overs whose waits are learned: the first ones after the start-up, while little sound is ahead */
+#define START_CALLS 6
 /* 2.23: Fasih's timing log (Fasih-config\\timing.log, when the user turned it on), inherited from NVDA's environment */
 static FILE *prof_f;
 static int hold_mode = 1;     /* 'H': whether a sentence waits until it can no longer break (1) or starts at once (0) */
@@ -320,9 +337,11 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         if (c == 'C') { stop_seen = 1; return false; }
         if (c == 'Q' || c == EOF) { stop_seen = 2; return false; }
     }
-    double t = now_s();
+    double t = now_s() - out_wait;                      /* the time spent making sound, not waiting to send it */
     int64_t frames = (int64_t)(n / 1920 ? n / 1920 : 1);
     double step = (t - rq.last_t) / (double)frames;        /* what each of these frames took */
+    rq.calls++;
+    if (rq.calls >= 2 && rq.calls <= START_CALLS && t - rq.last_t > rq.start_wait) rq.start_wait = t - rq.last_t;
     rq.last_t = t;
     rq.spent = t - rq.t0;
     if (rq.frames_in == 0) { rq.t_first = t; rq.first_frames = frames; }   /* the first frames carry the start-up */
@@ -354,7 +373,12 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
          * is spoken; the margin below covers such hiccups. */
         double per = rq.spent / (double)rq.frames_in;
         if (rq.frames_in - rq.first_frames >= 3) per = (t - rq.t_first) / (double)(rq.frames_in - rq.first_frames);
-        if (learned_per > 0) per = rq.frames_in - rq.first_frames >= 8 ? 0.7 * per + 0.3 * learned_per : 0.5 * (per + learned_per);
+        /* 2.23: before three frames past the start-up, the pace measured so far is mostly the start-up itself (about
+         * as long as two frames): it made every sentence at Rate boost look too slow to start, and wait 8 frames
+         * (150 to 400 ms) before any sound. The pace learned on the sentences before is the better guess there. */
+        if (learned_per > 0)
+            per = rq.frames_in - rq.first_frames >= 8 ? 0.7 * per + 0.3 * learned_per
+                : rq.frames_in - rq.first_frames >= 3 ? 0.5 * (per + learned_per) : learned_per;
         double out_per = 0.080 / rq.tempo;                 /* seconds of sound one frame gives, after the speed */
         /* a short text whose sound has stopped for a tenth of a second is said: nothing is left to wait for */
         int word_done = rq.frames_est * out_per < 0.35 && rq.voiced_raw > 0 && rq.quiet_raw >= (int64_t)(0.10 * RATE);
@@ -376,6 +400,10 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
          * ones say too little, and a guess too low there breaks the speech a few seconds in */
         int sure = word_done || rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
+        /* 2.23: never less than the floor, nor less than the longest wait for frames seen near the start of the
+         * sentences before (with a margin); a word that is over (word_done), or shorter than that, is sent whole */
+        double least = START_FLOOR_S > 1.25 * learned_wait ? START_FLOOR_S : 1.25 * learned_wait;
+        if (need < least && !word_done) need = least;
         if (!hold_mode) { need = 0; sure = 1; }      /* at once: the first sound goes as soon as it is made */
         if (sure && (double)held_n / RATE >= need) {
             if (prof_f) fprintf(prof_f, "phonon: sound starts %.0f ms into the sentence, %lld of about %lld frames made, %.1f ms a frame (%.1f ms of sound each), %.0f ms held back\n",
@@ -431,13 +459,13 @@ static int speak(void) {
     bq_set(&eq[1], 1, 2500.0, CLAMP(em, -9.0f, 9.0f), 0.9);
     bq_set(&eq[2], 2, 6000.0, CLAMP(eh, -9.0f, 9.0f), 0.7);
     lim_start();
-    rq.gain = gain; rq.tempo = tempo; rq.t0 = now_s(); rq.spent = 0; rq.frames_in = 0;
+    rq.gain = gain; rq.tempo = tempo; out_wait = 0; rq.t0 = now_s(); rq.spent = 0; rq.frames_in = 0;
     /* the frames still to come that hold speech: about 0.6 a letter (measured), so 0.7 a letter and 2 more; harakat,
      * spaces and punctuation are not counted (the model's closing silence is made too, but nothing waits for it) */
     rq.letters = letters(text);
     rq.frames_est = (int64_t)((learned_fpl > 0 ? learned_fpl * 1.15 : 0.9) * rq.letters + 3);
     rq.voiced_frames = 0;
-    rq.worst = 0; rq.last_t = rq.t0; rq.quiet_raw = rq.voiced_raw = 0; rq.ended = 0;
+    rq.worst = 0; rq.last_t = rq.t0; rq.quiet_raw = rq.voiced_raw = 0; rq.ended = 0; rq.calls = 0; rq.start_wait = 0;
     started = 0; held_n = 0; stop_seen = 0; failed_write = 0;
     PttsResult res; memset(&res, 0, sizeof res);
     bool ok = p_speak(eng, text, on_frame, NULL, &res);
@@ -460,6 +488,13 @@ static int speak(void) {
         if (rq.frames_in - rq.first_frames >= 3) {
             double per = (rq.last_t - rq.t_first) / (double)(rq.frames_in - rq.first_frames);
             learned_per = learned_per <= 0 ? per : per > learned_per ? 0.5 * learned_per + 0.5 * per : 0.8 * learned_per + 0.2 * per;
+        }
+        /* the longest wait near the start, learned the same way: a runtime that hands frames over in batches does it
+         * in every sentence, so it is learned in two or three; one stall (another program busy) moves it only part of
+         * the way, and never past a quarter of a second */
+        if (rq.calls > START_CALLS) {
+            double w = rq.start_wait < 0.25 ? rq.start_wait : 0.25;
+            learned_wait = w > learned_wait ? 0.5 * learned_wait + 0.5 * w : 0.8 * learned_wait + 0.2 * w;
         }
     }
     if (prof_f) fprintf(prof_f, "phonon: %lld letters, %lld frames made in %.0f ms (%.1fx as fast as spoken)\n", (long long)rq.letters,
