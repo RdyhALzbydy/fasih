@@ -293,7 +293,7 @@ class Host:
 		def apply_missing(st, packs_only=False):
 			return fasih._fill_missing_packs(st)       # 2.2: only what is missing, never a premium voice
 		fasih._apply_quality = apply_missing
-		self.synth = fasih.SynthDriver()
+		self.synth = fasih.SynthDriver(standalone=True)
 		# the user's own Fasih options from NVDA (secondary voice, diacritizer, emojis, case endings...); rate, volume and the
 		# voice come from the SAPI5 program
 		settings = _nvda_ini_settings()

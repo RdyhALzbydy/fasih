@@ -34,7 +34,7 @@ def new_synth(target):
     """A Fasih driver instance of its own whose sound goes to target.writer. Its settings are never saved, so NVDA's
     own Fasih settings are not touched."""
     from synthDrivers import fasih as driver
-    s = driver.SynthDriver()
+    s = driver.SynthDriver(standalone=True)
     s.saveSettings = lambda *a, **k: None
     if getattr(driver, "_post_filter", None) is not None:
         s._post_filter = driver._loud.Output(6.0)          # its own, not the one NVDA's speech goes through

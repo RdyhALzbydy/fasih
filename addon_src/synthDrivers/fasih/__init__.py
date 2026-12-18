@@ -22,6 +22,7 @@
 import sys
 import os.path
 import shutil
+import json
 import queue
 from collections import OrderedDict, defaultdict
 import threading
@@ -98,6 +99,41 @@ def _voice_usable(name):
     except Exception:
         pass
     return True
+
+
+# 2.23: a saved voice that is briefly not installed (mid-update, a disabled pack) is remembered here, so the stand-in
+# NVDA saves in its place does not replace it for good: it comes back at the next start when it is installed again
+_WANTED = os.path.join(config_path, "wanted_voices.json")
+
+
+def _wanted_get(kind):
+    try:
+        with open(_WANTED, encoding="utf-8") as f:
+            return (json.load(f) or {}).get(kind)
+    except (OSError, ValueError):
+        return None
+
+
+def _wanted_set(kind, voice):
+    try:
+        try:
+            with open(_WANTED, encoding="utf-8") as f:
+                d = json.load(f) or {}
+        except (OSError, ValueError):
+            d = {}
+        if voice:
+            d[kind] = voice
+        else:
+            d.pop(kind, None)
+        if d:
+            os.makedirs(config_path, exist_ok=True)
+            with open(_WANTED + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(_WANTED + ".tmp", _WANTED)
+        elif os.path.exists(_WANTED):
+            os.remove(_WANTED)
+    except OSError:
+        pass
 
 
 def _note_missing_voice(voice, fallback, kind):
@@ -532,9 +568,14 @@ class AudioPlayer:
             player.stop()
 
     def pause(self, switch):
-        player = self.get_player()
-        if player is not None:
-            player.pause(switch)
+        # 2.23: every player pauses (a sentence can play at another sample rate than the current one)
+        with self.__lock:
+            players = list(self.__players.values())
+        for player in players:
+            try:
+                player.pause(switch)
+            except Exception:
+                log.error("Fasih: pause", exc_info=True)
 
     def idle(self):
         self._drain()
@@ -649,6 +690,7 @@ class MarkCallback:
     def __call__(self, name, user_data):
         try:
             index = int(name)
+            self.index = index           # 2.23: lastIndex says the last mark reached (it was always None)
             self.__player.on_index(index)
             return 1
         except Exception:
@@ -1134,6 +1176,24 @@ def _en_bilingual_breaks(t, longest=11):
 
 
 _AR_SCRIPT = re.compile("[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+class _EitherSet:
+    """2.23: set when either event is: the synthesizer's shared stop flag, or one utterance's own stop."""
+
+    def __init__(self, a, b):
+        self.a, self.b = a, b
+
+    def is_set(self):
+        return self.a.is_set() or self.b.is_set()
+
+    def wait(self, timeout=None):
+        end = None if timeout is None else time.time() + timeout
+        while not self.is_set():
+            if end is not None and time.time() >= end:
+                return False
+            self.a.wait(0.05)
+        return True
 
 
 _prepare_lock = threading.Lock()     # one sentence is prepared at a time, also when a stopped one is still finishing
@@ -1676,8 +1736,18 @@ class SynthDriver(SynthDriver):
         return [p.encode("utf-8") for p in _without_shadowed_languages(paths)]
 
     _live = 0          # 2.23: Fasih instances open (NVDA's, and Convert text to audio's)
+    _standalone = False
 
-    def __init__(self):
+    def __init__(self, standalone=False):
+        # 2.23: NVDA's Fasih registers with NVDA's settings as every synthesizer does (saving, profile switches), which
+        # the base class does and which was skipped. Convert text to audio and the speech host for other programs make
+        # Fasih instances of their own (standalone): they are kept out, or their rate and voice would be saved as yours
+        self._standalone = standalone
+        if not standalone:
+            try:
+                super().__init__()
+            except Exception:
+                log.error("Fasih: cannot register with NVDA's settings", exc_info=True)
         try:
             self.__init()
             SynthDriver._live += 1
@@ -2105,7 +2175,10 @@ class SynthDriver(SynthDriver):
                     ar_tashkeel.reset_sessions()
                 except Exception:
                     log.error("Fasih: cannot close the diacritizers", exc_info=True)
-            super().terminate()
+            # 2.23: a standalone Fasih (Convert text to audio, the host for other programs) never registered, and before
+            # NVDA 2027.1 the base terminate() saves the synthesizer's settings: its own would have replaced yours
+            if not getattr(self, "_standalone", False):
+                super().terminate()
 
     def speak(self, speechSequence):
         seq = _attach_lone_numbers(list(speechSequence),
@@ -2122,6 +2195,10 @@ class SynthDriver(SynthDriver):
         langs = self.__voice_languages
 
         last_index = next((x.index for x in reversed(seq) if isinstance(x, IndexCommand)), None)
+        # 2.23: this utterance's own stop, set by cancel() and never cleared: its sentences prepared ahead stop for good,
+        # instead of going on (and holding the preparation lock) once the shared flag is cleared for the next utterance
+        token = threading.Event()
+        self._utt_token = token
 
         def job():
             # 2.2: whatever goes wrong while preparing, say all gets its one "done" and is not left waiting
@@ -2149,7 +2226,7 @@ class SynthDriver(SynthDriver):
             if pf is not None:
                 pf.trim_next = True      # 1.3: no dead air before the first sound
                 pf._trim_tail = []
-            cancel = self.__cancel_flag
+            cancel = _EitherSet(self.__cancel_flag, token)
             state = {}         # last pitch/rate/volume/char-mode command, re-sent when the voice changes
             cur = [None, []]   # voice, items of the segment being built
             spoke = [False]
@@ -2372,6 +2449,9 @@ class SynthDriver(SynthDriver):
                 self.__tts_queue.get_nowait()
         except queue.Empty:
             self.__cancel_flag.set()
+            tok = getattr(self, "_utt_token", None)
+            if tok is not None:
+                tok.set()
             self.__tts_queue.put(self.__cancel_flag.clear)
             self.__player.stop()
             if _busy[0] is not None:
@@ -2482,7 +2562,15 @@ class SynthDriver(SynthDriver):
         return sv if sv in self._get_availableSecondaryvoices() else "auto"
 
     def _set_secondaryVoice(self, v):
-        if v and v != "auto" and v not in self._get_availableSecondaryvoices():
+        avail = self._get_availableSecondaryvoices()
+        if not getattr(self, "_secondary_restored", False) and not self._standalone:
+            self._secondary_restored = True       # 2.23: as for the voice: a remembered secondary voice that is back
+            w = _wanted_get("secondary")
+            if w and w != v and w in avail:
+                v = w
+        if not self._standalone:
+            _wanted_set("secondary", v if (v and v != "auto" and v not in avail) else None)
+        if v and v != "auto" and v not in avail:
             _note_missing_voice(v, self._secondary_profile() or "", "secondary")      # 2.2: said once, not silent
         self._secondary = v if v in self._get_availableSecondaryvoices() else "auto"
         sv = self._secondary_profile()
@@ -2544,6 +2632,18 @@ class SynthDriver(SynthDriver):
 
     def _set_voice(self, voice):
         voice = voice.split("+")[0]          # profiles saved by earlier builds, e.g. "Jamal+SLT"
+        # 2.23: the first voice set after the start (NVDA's saved one) gives way to a remembered voice that is back
+        if not getattr(self, "_voice_restored", False) and not self._standalone:
+            self._voice_restored = True
+            w = _wanted_get("primary")
+            if w and w != voice and (w in self.__profiles or self._is_neural(w)):
+                log.info("Fasih: %s is installed again and is used instead of %s" % (w, voice))
+                voice = w
+        if voice and (voice in self.__profiles or self._is_neural(voice)):
+            if not self._standalone:
+                _wanted_set("primary", None)          # a voice that is installed: nothing to bring back
+        elif voice and not self._standalone:
+            _wanted_set("primary", voice)
         if self._is_neural(voice) and any(v == voice and lang != "ar" for v, _l, lang in self._neural_voices()):
             # an English neural voice reads text in other languages, as the secondary voice; Arabic is never read with it
             log.debugWarning("Fasih: %s is a secondary voice, not Fasih's voice; keeping %s" % (voice, self.__profile))
