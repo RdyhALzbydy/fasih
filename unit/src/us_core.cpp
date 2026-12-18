@@ -2262,8 +2262,14 @@ namespace fasih_us
   // 2.23: background learning threads are owned, not detached: when the engine is closed (Fasih switched off, NVDA
   // quitting) they are told to stop between steps and waited for, so none runs on after its DLL is unloaded
   static std::mutex g_net_threads_mutex;
-  static std::vector<std::thread> g_net_threads;
   static std::atomic<bool> g_net_stop{false};
+  // a learning thread still running when the library is unloaded without the engine being closed first (a program
+  // quitting) is told to stop and waited for here, instead of the process being aborted for a thread left running
+  struct net_threads: std::vector<std::thread>
+  {
+    ~net_threads(){ g_net_stop.store(true); for(auto& x: *this) if(x.joinable()) x.join(); }
+  };
+  static net_threads g_net_threads;
 
   void voice::start_background_net(std::shared_ptr<const voice> v)
   {
@@ -2278,7 +2284,7 @@ namespace fasih_us
     {
       std::lock_guard<std::mutex> lock(g_net_threads_mutex);
       g_net_stop.store(true);
-      t.swap(g_net_threads);
+      t.swap(static_cast<std::vector<std::thread>&>(g_net_threads));
     }
     for(auto& x: t) if(x.joinable()) x.join();
     g_net_stop.store(false);
@@ -2291,7 +2297,8 @@ namespace fasih_us
     const std::string file=join_path(folder,"join.fasihnet");
     try
       {
-        if(net.load(*this,file)) { if(std::getenv("FASIH_PROFILE")) std::fprintf(stderr,"join net: loaded (%.1f%% vs %.1f%%)\n",100*net.acc_net,100*net.acc_raw); return; }
+        if(net.load(*this,file)) { if(std::FILE* po=prof_out()) std::fprintf(po,"voice network of %s loaded: picks the right piece %.1f%% of the time, %.1f%% without it\n",folder.c_str(),100*net.acc_net,100*net.acc_raw); return; }
+        if(std::FILE* po=prof_out()) std::fprintf(po,"voice network of %s: %s\n",folder.c_str(),file_exists(file)?"learned by an older Fasih or for other recordings, learned again":"not learned yet");
         if(!may_build) return;
 #ifdef _WIN32
         SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);

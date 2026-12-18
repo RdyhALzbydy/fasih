@@ -1840,13 +1840,15 @@ msgstr "الفرنسية: أصوات فصيح"
 msgid ""
 "Checked Premium voices use a neural network, learned from the voice's own "
 "recordings, to choose which recorded pieces to join, so joins follow the way"
-" the speaker talks. A voice learns once, when you first check it (one to "
-"three minutes); what it learned is kept with the voice."
+" the speaker talks. A voice learns once, when you first check it (a few "
+"minutes); what it learned is kept with the voice, and only that voice uses "
+"it. Learn again forgets what the selected voice learned and learns it anew."
 msgstr ""
 "الأصوات الممتازة المحدَّدة تستعمل شبكة عصبية تعلّمت من تسجيلات الصوت نفسه، "
 "لتختار المقاطع المسجَّلة التي توصل بعضها ببعض، فيأتي الوصل على طريقة كلام "
-"المتحدث. ويتعلّم الصوت مرة واحدة عند أول تحديد له (من دقيقة إلى ثلاث دقائق)،"
-" ويُحفظ ما تعلّمه مع الصوت."
+"المتحدث. ويتعلّم الصوت مرة واحدة عند أول تحديد له (بضع دقائق)، ويُحفظ ما "
+"تعلّمه مع الصوت، ولا يستعمله غيره. أما «أعد التعلّم» فيُنسي الصوتَ المحدَّد "
+"ما تعلّمه ويعلّمه من جديد."
 
 msgid "not learned yet"
 msgstr "لم يتعلّم بعد"
@@ -1855,11 +1857,9 @@ msgid "Fasih: learning {voice}"
 msgstr "فصيح: {voice} يتعلّم"
 
 msgid ""
-"{voice} is learning from its recordings. This takes one to three minutes; "
-"you can go on using NVDA."
-msgstr ""
-"{voice} يتعلّم من تسجيلاته. يستغرق ذلك من دقيقة إلى ثلاث دقائق، ويمكنك "
-"متابعة استعمال NVDA."
+"{voice} is learning from its recordings. This takes a few minutes; you can "
+"go on using NVDA."
+msgstr "{voice} يتعلّم من تسجيلاته. يستغرق ذلك بضع دقائق، ويمكنك متابعة استعمال NVDA."
 
 msgid "{voice} could not learn its network. See NVDA's log for details."
 msgstr "تعذّر على {voice} أن يتعلّم شبكته. راجع سجل NVDA لمعرفة التفاصيل."
@@ -2596,3 +2596,22 @@ msgstr ""
 
 msgid "Longest piece of a sentence (characters, 0 for no limit)"
 msgstr "أطول جزء من الجملة (بالأحرف، و0 بلا حد)"
+
+msgid "&Learn again"
+msgstr "أ&عد التعلّم"
+
+msgid "learned by an older Fasih, will learn again"
+msgstr "تعلّم بإصدار أقدم من فصيح، وسيتعلّم من جديد"
+
+#. Translators: how often a voice's network picks the recorded piece that really comes next, against the plain comparison
+msgid "learned: picks the right piece {net}% of the time, {plain}% without it"
+msgstr "تعلَّم: يختار المقطع الصحيح في {net}% من المرات، و{plain}% بدونها"
+
+msgid "off"
+msgstr "معطَّلة"
+
+msgid ""
+"Forget what {voice} learned and learn it again from its recordings? This "
+"takes a few minutes."
+msgstr "أتريد أن يُنسى ما تعلّمه {voice} وأن يتعلّم من تسجيلاته من جديد؟ يستغرق ذلك بضع دقائق."
+
