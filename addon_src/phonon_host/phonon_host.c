@@ -11,7 +11,7 @@
  *   - the silence the model puts before and after speech is cut (Fasih adds its own pauses between sentences), and a
  *     pause inside a sentence never lasts longer than Fasih's voices make it at that speed;
  *   - pitch: the sound is resampled (cubic), which raises or lowers it, and the time-scaling below gives back the length;
- *   - speed: WSOLA time-scaling (as in neural_host), with shorter frames at high speed so syllables stay whole;
+ *   - speed: Sonic (quality 1), as Fasih's own voices and neural_host, smooth at a screen reader's fast rates;
  *   - tone: three filters (low shelf 250 Hz, peak 2.5 kHz, high shelf 6 kHz) bring each voice to Fasih's balance;
  *   - level: the voice's gain, then a look-ahead limiter, as in neural_host;
  *   - no break in the middle, with smooth start ('H' 1): sound is held back at the start until what is ready lasts
@@ -137,7 +137,7 @@ static void rs_run(const float *x, int64_t n, int final, Buf *out) {
     }
 }
 
-/* ---- speed: WSOLA (as in neural_host); frames of 30 ms, 20 ms above 2.5x so a fast syllable is not skipped ---- */
+/* ---- speed: Sonic, quality 1 (2.23; it replaced WSOLA) ---- */
 /* 2.23: the speed changed with Sonic (as Fasih's own voices are, quality 1), which drops or repeats whole pitch periods
  * and stays smooth at a screen reader's faster rates; the 30 ms slices of the WSOLA it replaces were heard as a choppy,
  * broken-up voice there (reported by Abdulmajeed Almarzoqi) */
