@@ -5,6 +5,8 @@
 # release), so it never clips or reshapes the waveform. That lets Fasih play about 6 dB
 # louder than before, so volume 100 is as loud as other screen-reader voices.
 import array
+import ctypes
+import os
 
 BLOCK = 48                 # 2 ms at 24 kHz: look-ahead and gain-update step
 CEIL = 0.97 * 32767        # highest sample value the limiter lets through
@@ -14,9 +16,38 @@ TRIM_LEVEL = 200           # about -44 dBFS: below this, the start of an utteran
 TRIM_KEEP = 120            # 5 ms at 24 kHz kept before the first sound, so its onset is not cut
 
 
+def _native():
+    """fasih_audio.dll's copy of this stage (identical sound, several times faster, and it does not hold Python's
+    lock, so the voices converting text to audio run truly side by side); None means the Python code below."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.environ.get("FASIH_AUDIO_LIB", ""), os.path.join(here, "lib", "x64", "fasih_audio.dll")):
+        if p and os.path.isfile(p):
+            try:
+                L = ctypes.CDLL(p)
+                L.fa_limit_size.restype = ctypes.c_int
+                L.fa_limit_reset.argtypes = (ctypes.c_void_p, ctypes.c_double)
+                L.fa_limit_process.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p)
+                L.fa_limit_flush.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
+                return L
+            except (OSError, AttributeError):
+                pass
+    return None
+
+
+_lib = []
+
+
+def _get_native():
+    if not _lib:
+        _lib.append(_native() if os.environ.get("FASIH_PY_LIMITER") != "1" else None)
+    return _lib[0]
+
+
 class Output:
     def __init__(self, gain_db=6.0):
         self.makeup = 10 ** (gain_db / 20.0)
+        self._n = _get_native()
+        self._st = ctypes.create_string_buffer(self._n.fa_limit_size()) if self._n else None
         self.trim_next = False     # set when an utterance starts: drop its leading silence
         self.trim_enabled = True
         self._trim_tail = []
@@ -34,6 +65,9 @@ class Output:
         return array.array("h")
 
     def reset(self):
+        if self._n:
+            self._n.fa_limit_reset(self._st, self.makeup)
+            return
         self._x1 = 0.0
         self._y1 = 0.0
         self._held = []        # the delayed block (already high-passed and amplified)
@@ -79,6 +113,10 @@ class Output:
             a = self._trim(a)
         if not a:
             return b""
+        if self._n:
+            out = array.array("h", bytes(2 * (len(a) + BLOCK)))
+            w = self._n.fa_limit_process(self._st, a.buffer_info()[0], len(a), out.buffer_info()[0])
+            return out[:w].tobytes()
         buf = self._carry + self._prep(a)
         out = array.array("h")
         nfull = len(buf) // BLOCK * BLOCK
@@ -92,6 +130,10 @@ class Output:
 
     def flush(self):
         """End of an utterance: play what is still held back."""
+        if self._n:
+            out = array.array("h", bytes(4 * BLOCK))
+            w = self._n.fa_limit_flush(self._st, out.buffer_info()[0])
+            return out[:w].tobytes()
         out = array.array("h")
         tail = self._carry
         self._carry = []
