@@ -65,6 +65,27 @@ ns["_fill_missing_packs"](ns["_quality_file_state"]())
 check("the SAPI5 host writes a missing bundled voice too", os.path.isfile(aseel))
 shutil.rmtree(tmp, ignore_errors=True)
 
+# 2.23: Breathiness is computed from the base: it must give exactly the voice the b6, b12 and b20 patches give
+import re as _re
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_src = open(os.path.join(_root, "addon_src", "synthDrivers", "fasih", "__init__.py"), encoding="utf-8").read()
+_ns = {"re": _re, "sys": sys}
+exec(_src[_src.index("BREATHINESS_DB = "):_src.index("def _write_voice(")], _ns)
+for _v in ("Aseel", "Elise", "Riad"):
+    _d = os.path.join(_root, "voices", _v, "variants")
+    if not os.path.isfile(os.path.join(_d, "base.data")):
+        continue
+    _raw = open(os.path.join(_d, "base.data"), "rb").read()
+    for _name, _db in _ns["BREATHINESS_DB"].items():
+        _pp = os.path.join(_d, _name + ".patch")
+        if not os.path.isfile(_pp):
+            continue
+        _pd = open(_pp, "rb").read(); _want = bytearray(_raw); _n = struct.unpack_from("<I", _pd, 4)[0]; _i = 8
+        for _k in range(_n):
+            _off, _ln = struct.unpack_from("<QI", _pd, _i); _i += 12; _want[_off:_off + _ln] = _pd[_i:_i + _ln]; _i += _ln
+        _got = bytearray(_raw)
+        check("breathiness %s %s computed exactly" % (_v, _name), _ns["_breathiness"](_got, _db) and _got == _want)
+
 print("\n%d failure(s)" % fails)
 if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
     sys.exit(1 if fails else 0)

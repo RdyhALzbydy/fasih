@@ -74,6 +74,29 @@ for V in "$REPO"/voices/*/; do
   cp "$V"/variants/* "$D/data/variants/$VN/"
   # Sharpening variants double the add-on's size: left out unless FASIH_SHARP=1 (they stay in the repository)
   [ -n "${FASIH_SHARP:-}" ] || rm -f "$D/data/variants/$VN/sharp.patch"
+  # 2.23: Breathiness (b6, b12, b20) is made from the base by the driver; each patch is dropped only when the driver's
+  # own computation gives exactly the same voice, so a voice it does not match keeps its patch
+  python3 - "$HERE/synthDrivers/fasih/__init__.py" "$D/data/variants/$VN" <<'PY'
+import re, sys, os, struct
+src = open(sys.argv[1], encoding="utf-8").read(); d = sys.argv[2]
+ns = {"re": re, "sys": sys}
+exec(src[src.index("BREATHINESS_DB = "):src.index("def _write_voice(")], ns)
+base = os.path.join(d, "base.data")
+if os.path.isfile(base):
+    raw = open(base, "rb").read()
+    for name, db in ns["BREATHINESS_DB"].items():
+        pp = os.path.join(d, name + ".patch")
+        if not os.path.isfile(pp):
+            continue
+        pd = open(pp, "rb").read(); want = bytearray(raw); n = struct.unpack_from("<I", pd, 4)[0]; i = 8
+        for _ in range(n):
+            off, ln = struct.unpack_from("<QI", pd, i); i += 12; want[off:off + ln] = pd[i:i + ln]; i += ln
+        got = bytearray(raw)
+        if ns["_breathiness"](got, db) and got == want:
+            os.remove(pp)
+        else:
+            print("kept %s (not computed exactly)" % pp)
+PY
   # 2.22: no voice.data: Fasih writes it from variants/base.data when it first starts (the same 11 to 16 MB were shipped twice)
   # modulation postfilter, on by default (the Modulation postfilter setting removes it)
   [ -s "$V/variants/ms_gain.txt" ] && cp "$V/variants/ms_gain.txt" "$D/data/voices/$VN/24000/"

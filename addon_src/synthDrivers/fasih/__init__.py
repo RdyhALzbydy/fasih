@@ -1419,6 +1419,43 @@ def _patch_edits(pd, size):
     return edits if pos == len(pd) else None
 
 
+BREATHINESS_DB = {"b6": -6.0, "b12": -12.0, "b20": -20.0}
+
+
+def _breathiness(b, db):
+    """2.23: the Breathiness setting made from the base voice: every aperiodicity model's static values 1 to the last
+    are lowered by db and kept at or below 0, as the voice was trained (RHV_BAP_OFFSET_DB). This is exactly what the
+    b6, b12 and b20 patches held (checked byte for byte for Aseel, Elise and Riad), so they are no longer shipped.
+    Pure Python (no numpy in NVDA): about 5,000 models of 42 numbers. b is changed in place; False if the file is
+    not a voice this understands."""
+    from array import array
+    i = b.find(b"[DATA]\n")
+    if i < 0:
+        return False
+    head = bytes(b[:i]).decode("latin1")
+    m = re.search(r"VECTOR_LENGTH\[BAP\]:(\d+)", head)
+    pm = re.search(r"STREAM_PDF\[BAP\]:(\d+)-(\d+)", head)
+    if not m or not pm:
+        return False
+    D = int(m.group(1)); base = i + len(b"[DATA]\n")
+    a, e = base + int(pm.group(1)) + 4 * 5, base + int(pm.group(2)) + 1      # after the 5 state counts
+    n = (e - a) // 4
+    if n <= 0 or n % (6 * D) or e > len(b):
+        return False
+    v = array("f")
+    v.frombytes(bytes(b[a:e]))
+    if sys.byteorder != "little":
+        v.byteswap()
+    for k in range(0, n, 6 * D):
+        for j in range(k + 1, k + D):
+            x = v[j] + db
+            v[j] = x if x < 0.0 else 0.0
+    if sys.byteorder != "little":
+        v.byteswap()
+    b[a:e] = v.tobytes()
+    return True
+
+
 def _write_voice(st, name, vd, vdir2):
     var = os.path.join(vdir2, "base.data")
     if not os.path.isfile(var):
@@ -1428,7 +1465,10 @@ def _write_voice(st, name, vd, vdir2):
         b = bytearray(f.read())
     patches = []
     if st["breathiness"] != "b0":
-        patches.append(st["breathiness"] + ".patch")
+        if os.path.isfile(os.path.join(vdir2, st["breathiness"] + ".patch")):
+            patches.append(st["breathiness"] + ".patch")          # a voice pack that carries its own
+        elif st["breathiness"] in BREATHINESS_DB and not _breathiness(b, BREATHINESS_DB[st["breathiness"]]):
+            log.error("Fasih: cannot set the breathiness of %s" % name)
     if st["sharpening"]:
         patches.append("sharp.patch")
     if st.get("repair"):
