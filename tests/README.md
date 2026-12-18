@@ -11,6 +11,7 @@ Needing nothing built:
 - `test_audio_marks.py`: index marks never cut the wave.
 - `test_trainer.py`: the voice trainer.
 - `test_neural.py`: neural voices are offered only once downloaded.
+- `test_phonon.py`: Phonon voices are offered only once downloaded, Arabic ones as Fasih voices and the others as secondary voices; every haraka reaches the model, a final one Fasih keeps is said, and rate, pitch and volume follow Fasih's voices. With `FASIH_TEST_PHONON_LIB` (a Linux `libptts_ffi.so`) and `FASIH_TEST_PHONON_MODEL` (an Arabic model folder), `phonon_host` is made to speak, stop and speak again.
 - `test_cadence.py`: Cadence Pulse's catalogue and text (speaking needs `FASIH_TEST_CADENCE` and `FASIH_CADENCE_LIB`).
 - `test_updates.py`: version order and the checks on a downloaded update.
 - `test_sapi_elevated.py`: the administrator step of Fasih in other programs installs only what was checked.

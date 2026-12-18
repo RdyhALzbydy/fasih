@@ -3024,6 +3024,432 @@ class _UpdateChecker(object):
 		self.check(manual=False)
 
 
+# --- Phonon voices (2.23): optional downloads, listed live from where their authors publish them -------------------
+# The runtime (ptts_ffi.dll, libunwind.dll) and the base model come inside OnjLouis's Phonon add-on release
+# (github.com/OnjLouis/phononNVDA, its latest release; only those files are kept), the other languages are his language
+# packs, and the voices' languages and genders come from Gradium's voice catalogue (huggingface.co/gradium/phonon-voices).
+# Opening the window reads these three lists (a few kilobytes); nothing else is downloaded until a component is checked
+# and Download is pressed. Each download is checked against the SHA-256 its publisher gives for it.
+_PH_REPO = "OnjLouis/phononNVDA"
+_PH_RELEASE = "https://api.github.com/repos/%s/releases/latest" % _PH_REPO
+_PH_DOWNLOAD = "https://github.com/%s/releases/download/" % _PH_REPO
+_PH_PACKS = "https://raw.githubusercontent.com/%s/main/addon/data/phonon-language-packs.json" % _PH_REPO
+_PH_VOICES = "https://huggingface.co/gradium/phonon-voices/resolve/main/voices.jsonl"
+# what is kept from the Phonon add-on: its runtime, its base model, and the licences that come with them
+_PH_RUNTIME_MEMBERS = {
+	"synthDrivers/phononLocal/bin/ptts_ffi.dll": "bin/ptts_ffi.dll",
+	"synthDrivers/phononLocal/bin/libunwind.dll": "bin/libunwind.dll",
+	"data/phonon/": "models/base/",
+	"doc/en/Licenses/": "licenses/",
+}
+
+
+def _phonon_module():
+	import sys
+	for name, mod in list(sys.modules.items()):
+		if name.endswith("synthDrivers.fasih.phonon") and mod is not None:
+			return mod
+	import importlib.util
+	path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "synthDrivers", "fasih", "phonon.py")
+	spec = importlib.util.spec_from_file_location("fasih_phonon_gui", path)
+	mod = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(mod)
+	return mod
+
+
+def _phonon_catalogue():
+	"""What can be downloaded now: [{"kind": "runtime"|"model", "key", "url", "sha256", "size", "version"}] and Gradium's
+	voices ({name: {language, locale, gender, description}}). Raises when the lists cannot be read."""
+	items = []
+	r = requests.get(_PH_RELEASE, timeout=TIMEOUT, headers={"Accept": "application/vnd.github+json"})
+	r.raise_for_status()
+	rel = r.json()
+	asset = next((a for a in rel.get("assets", []) if a.get("name") == "phonon-update.json"), None)
+	if asset:
+		u = requests.get(asset["browser_download_url"], timeout=TIMEOUT)
+		u.raise_for_status()
+		upd = u.json()
+		url = str(upd.get("url", ""))
+		sha = str(upd.get("sha256", ""))
+		# only a file of OnjLouis's own releases, with its hash, is taken
+		if url.startswith(_PH_DOWNLOAD) and re.fullmatch("[0-9a-f]{64}", sha):
+			items.append({"kind": "runtime", "key": "runtime", "url": url, "sha256": sha, "size": int(upd.get("size") or 0),
+				"version": str(upd.get("version", ""))})
+	p = requests.get(_PH_PACKS, timeout=TIMEOUT)
+	p.raise_for_status()
+	for code, e in sorted(p.json().items()):
+		if not re.fullmatch("[a-z]{2,3}", code) or not isinstance(e, dict) or not re.fullmatch("[0-9a-f]{64}", str(e.get("sha256", ""))):
+			continue
+		ver = str(e.get("version", "1"))
+		if not re.fullmatch("[0-9A-Za-z.\\-]+", ver):
+			continue
+		items.append({"kind": "model", "key": code, "url": "%slanguage-packs-v%s/phonon-%s.zip" % (_PH_DOWNLOAD, ver, code),
+			"sha256": e["sha256"], "size": int(e.get("size") or 0), "version": ver})
+	voices = {}
+	try:
+		v = requests.get(_PH_VOICES, timeout=TIMEOUT)
+		v.raise_for_status()
+		for line in v.text.splitlines():
+			try:
+				d = json.loads(line)
+			except ValueError:
+				continue
+			if isinstance(d, dict) and d.get("name"):
+				voices[d["name"]] = {k: d.get(k) for k in ("language", "locale", "gender", "description")}
+	except Exception:
+		log.debugWarning("Fasih: Gradium's Phonon voice catalogue could not be read", exc_info=True)
+	return items, voices
+
+
+def _phonon_place(item, path, base):
+	"""Puts one downloaded component in the Phonon folder; returns the manifest change as (kind, key, entry)."""
+	saved = []
+	with zipfile.ZipFile(path) as z:
+		if item["kind"] == "runtime":
+			pairs = []
+			for member, dest in _PH_RUNTIME_MEMBERS.items():
+				if member.endswith("/"):
+					pairs += [(n, dest + n[len(member):]) for n in z.namelist() if n.startswith(member) and not n.endswith("/")]
+				elif member in z.namelist():
+					pairs.append((member, dest))
+		else:
+			pairs = [(n, "models/%s/%s" % (item["key"], n)) for n in z.namelist() if not n.endswith("/")]
+		for member, dest in pairs:
+			parts = [x for x in dest.split("/") if x]
+			if any(x in ("..", ".") or ":" in x or "\\" in x for x in parts):
+				continue                                  # nothing is written outside the Phonon folder
+			target = os.path.join(base, *parts)
+			os.makedirs(os.path.dirname(target), exist_ok=True)
+			with z.open(member) as f_in, open(target + ".part", "wb") as f_out:
+				shutil.copyfileobj(f_in, f_out)
+			os.replace(target + ".part", target)
+			saved.append("/".join(parts))
+	def languages(d):
+		try:
+			with open(os.path.join(base, *d.split("/"), "config.json"), encoding="utf-8") as f:
+				return [str(x) for x in json.load(f).get("languages", [])]
+		except (OSError, ValueError):
+			return []
+	if item["kind"] == "runtime":
+		if "bin/ptts_ffi.dll" not in saved:
+			raise RuntimeError("the Phonon release holds no runtime")
+		return [("runtime", None, {"files": ["bin/ptts_ffi.dll", "bin/libunwind.dll"], "library": "bin/ptts_ffi.dll",
+					"version": item["version"], "sha256": item["sha256"]}),
+				("models", "base", {"dir": "models/base", "languages": languages("models/base") or ["en", "fr", "de", "es", "pt"],
+					"version": item["version"], "sha256": item["sha256"], "with_runtime": True})]
+	d = "models/%s" % item["key"]
+	return [("models", item["key"], {"dir": d, "languages": languages(d) or [item["key"]], "version": item["version"],
+		"sha256": item["sha256"]})]
+
+
+def _phonon_engine():
+	"""The running Fasih's Phonon engine (its hosts hold the files open), or None."""
+	try:
+		import synthDriverHandler
+		synth = synthDriverHandler.getSynth()
+		if synth is not None and synth.name == "fasih":
+			return getattr(synth, "_phonon", None)
+	except Exception:
+		pass
+	return None
+
+
+class PhononVoicesDialog(wx.Dialog):
+	"""Fasih menu > Phonon voices: Gradium's Phonon voices, as their authors publish them today. Arabic voices join
+	Fasih's voices; the others are secondary voices. Settings opens Phonon's own options."""
+
+	def __init__(self, parent):
+		super().__init__(parent, title=_("Phonon voices"))
+		self.pm = _phonon_module()
+		self.base = self.pm.folder()
+		self.items, self.voices_info = [], {}
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		intro = wx.StaticText(self, label=_(
+			"Phonon voices are optional and are not part of Fasih: Gradium's Phonon model, with the runtime and language packs "
+			"OnjLouis publishes for his Phonon add-on. The list below is what they publish today; nothing is downloaded until "
+			"you check it and press Download. The engine comes with English, French, German, Spanish and Portuguese voices; "
+			"Arabic and other languages are packs. Arabic Phonon voices are Fasih voices and read Fasih's diacritics and yours; "
+			"the others are secondary voices, which read Latin text. They run in a separate program, never inside NVDA, and "
+			"are not for commercial use (CC BY-NC 4.0)."))
+		intro.Wrap(560)
+		sizer.Add(intro, flag=wx.ALL, border=8)
+		self.status = wx.StaticText(self, label=_("Looking for Phonon voices..."))
+		sizer.Add(self.status, flag=wx.LEFT | wx.RIGHT, border=8)
+		sizer.Add(wx.StaticText(self, label=_("&Components:")), flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+		self.list = wx.CheckListBox(self, size=(560, 200))
+		sizer.Add(self.list, flag=wx.EXPAND | wx.ALL, border=8)
+		buttons = wx.BoxSizer(wx.HORIZONTAL)
+		self.installButton = wx.Button(self, label=_("&Download checked"))
+		self.removeButton = wx.Button(self, label=_("&Remove checked"))
+		self.settingsButton = wx.Button(self, label=_("&Settings..."))
+		close = wx.Button(self, wx.ID_CLOSE, _("&Close"))
+		for b in (self.installButton, self.removeButton, self.settingsButton, close):
+			buttons.Add(b, flag=wx.RIGHT, border=6)
+		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
+		self.Bind(wx.EVT_BUTTON, self.onInstall, self.installButton)
+		self.Bind(wx.EVT_BUTTON, self.onRemove, self.removeButton)
+		self.Bind(wx.EVT_BUTTON, lambda e: PhononSettingsDialog(self).ShowModal(), self.settingsButton)
+		self.Bind(wx.EVT_BUTTON, lambda e: self.Close(), close)
+		self.Bind(wx.EVT_CHECKLISTBOX, self.onToggle, self.list)
+		self.Bind(wx.EVT_CLOSE, lambda e: self.Destroy())
+		self.SetEscapeId(wx.ID_CLOSE)
+		self.SetSizerAndFit(sizer)
+		self.installButton.Disable()
+		self.refresh()
+		self.CentreOnScreen()
+		self.list.SetFocus()
+		threading.Thread(target=self._fetch, name="FasihPhononCatalogue", daemon=True).start()
+
+	def _fetch(self):
+		try:
+			items, voices = _phonon_catalogue()
+			err = None
+		except Exception as e:
+			log.error("Fasih: the Phonon voice lists could not be read", exc_info=True)
+			items, voices, err = [], {}, _plain_download_error(e)
+		wx.CallAfter(self._fetched, items, voices, err)
+
+	def _fetched(self, items, voices, err):
+		if not self:
+			return
+		self.items, self.voices_info = items, voices
+		if err:
+			self.status.SetLabel(_("The list of Phonon voices could not be read. {error} Installed components are listed.").format(error=err))
+		elif not items:
+			self.status.SetLabel(_("No Phonon voices are published at the moment. Installed components are listed."))
+		else:
+			self.status.SetLabel(_("Phonon voices published today: check what you want, then press Download checked."))
+		self.installButton.Enable(bool(items))
+		self.refresh()
+		ui.message(self.status.GetLabel())
+
+	@staticmethod
+	def _language(code):
+		try:
+			name = languageHandler.getLanguageDescription(code)
+		except Exception:
+			name = None
+		return name or code
+
+	def _rows(self):
+		"""[(item or None, key, kind)]: the published components, then installed ones no longer published."""
+		m = self.pm.read_manifest(self.base)
+		rows = [(it, it["key"], it["kind"]) for it in self.items]
+		known = {it["key"] for it in self.items}
+		if m.get("runtime") and "runtime" not in known:
+			rows.insert(0, (None, "runtime", "runtime"))
+		for key in m["models"]:
+			if key != "base" and key not in known:
+				rows.append((None, key, "model"))
+		return rows
+
+	def _installed(self, m, key, kind):
+		if kind == "runtime":
+			return bool(self.pm.runtime_library(self.base, m))
+		return key in self.pm.models(self.base, m)
+
+	def refresh(self):
+		m = self.pm.read_manifest(self.base)
+		self.rows = self._rows()
+		self.list.Clear()
+		for it, key, kind in self.rows:
+			if kind == "runtime":
+				label = _("Phonon engine, with English, French, German, Spanish and Portuguese voices")
+			else:
+				label = _("{language} voices").format(language=self._language(key))
+			installed = self._installed(m, key, kind)
+			entry = (m.get("runtime") if kind == "runtime" else m["models"].get(key)) or {}
+			if installed and it and entry.get("sha256") and entry.get("sha256") != it["sha256"]:
+				state = _("installed; a newer version is published ({size}): check it to update").format(size=_size(it["size"]))
+			elif installed:
+				state = _("installed")
+			elif it:
+				state = _size(it["size"]) if it["size"] else _("size not known")
+			else:
+				state = _("no longer published")
+			self.list.Append("%s (%s)" % (label, state))
+
+	def onToggle(self, evt):
+		i = evt.GetInt()
+		ui.message(_("checked") if self.list.IsChecked(i) else _("not checked"))
+
+	def onInstall(self, evt):
+		m = self.pm.read_manifest(self.base)
+		chosen = []
+		for i in self.list.GetCheckedItems():
+			it, key, kind = self.rows[i]
+			if it is None:
+				continue
+			entry = (m.get("runtime") if kind == "runtime" else m["models"].get(key)) or {}
+			if not self._installed(m, key, kind) or entry.get("sha256") != it["sha256"]:
+				chosen.append(it)
+		if not chosen:
+			messageBox(_("Check the components to download first."), _("Phonon voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
+			return
+		runtime = next((it for it in self.items if it["kind"] == "runtime"), None)
+		if not self.pm.runtime_library(self.base, m) and runtime and runtime not in chosen:
+			if messageBox(_("Phonon voices need the Phonon engine, so it will be downloaded too ({size}). Continue?").format(
+					size=_size(runtime["size"])), _("Phonon voices"), wx.YES_NO | wx.ICON_QUESTION, parent=self) != wx.YES:
+				return
+			chosen.insert(0, runtime)
+		try:
+			os.makedirs(self.base, exist_ok=True)
+			tmp = tempfile.mkdtemp(dir=self.base)
+		except OSError:
+			messageBox(_("Fasih could not write to its settings folder. Check that the disk is not full, then try again."),
+				_("Error"), style=wx.OK | wx.ICON_ERROR, parent=self)
+			return
+		items = [(it["key"], it["url"], None, it["sha256"]) for it in chosen]
+		dlg = DownloadDialog(self, _("Downloading Phonon voices"), items, tmp)
+		result = dlg.ShowModal()
+		worker = dlg.worker
+		dlg.Destroy()
+		if result == wx.ID_CANCEL:
+			threading.Thread(target=lambda: (worker.join(60), shutil.rmtree(tmp, ignore_errors=True)), daemon=True).start()
+			return
+		if result != wx.ID_OK:
+			shutil.rmtree(tmp, ignore_errors=True)
+			messageBox(_("The Phonon voices could not be downloaded. {error}").format(error=worker.error), _("Error"),
+				style=wx.OK | wx.ICON_ERROR, parent=self)
+			return
+		eng = _phonon_engine()
+		if eng is not None:
+			eng.close()                       # a running model's files cannot be replaced on Windows
+		try:
+			for it in chosen:
+				changes = _phonon_place(it, worker.paths[it["key"]], self.base)
+
+				def apply(mm, changes=changes):
+					for kind, key, entry in changes:
+						if kind == "runtime":
+							mm["runtime"] = entry
+						else:
+							mm["models"][key] = entry
+						# a model that changed is measured again the first time its voices speak
+						mm["cal"] = {v: c for v, c in mm["cal"].items() if kind == "runtime" or self.pm.parse(v)[0] != key}
+					mm["voices"].update(self.voices_info)
+				self.pm.update_manifest(self.base, apply)
+		except Exception:
+			log.error("Fasih: Phonon voices could not be installed", exc_info=True)
+			messageBox(_("The Phonon voices could not be installed. See NVDA's log for details."), _("Error"), wx.OK | wx.ICON_ERROR, parent=self)
+		finally:
+			shutil.rmtree(tmp, ignore_errors=True)
+		self.refresh()
+		vs = self.pm.voices(self.base)
+		if any(lang == "ar" for _v, _l, lang in vs):
+			ui.message(_("Phonon voices are ready. Choose an Arabic one in NVDA's Speech settings, and any other as the secondary voice; their names end in Phonon."))
+		elif vs:
+			ui.message(_("Phonon voices are ready. They read Latin text: choose one as the secondary voice in NVDA's Speech settings; their names end in Phonon."))
+
+	def onRemove(self, evt):
+		m = self.pm.read_manifest(self.base)
+		chosen = [(key, kind) for i in self.list.GetCheckedItems() for _it, key, kind in [self.rows[i]] if self._installed(m, key, kind)]
+		if not chosen:
+			messageBox(_("Check the installed components to remove first."), _("Phonon voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
+			return
+		msg = _("Remove {n} component(s)? A Phonon voice in use is replaced by a Fasih voice.").format(n=len(chosen))
+		if any(kind == "runtime" for _k, kind in chosen):
+			msg += "\n\n" + _("Without the engine, no Phonon voice can speak: its English, French, German, Spanish and Portuguese voices go with it, and the language packs stay until you remove them.")
+		if messageBox(msg, _("Phonon voices"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent=self) != wx.YES:
+			return
+		eng = _phonon_engine()
+		if eng is not None:
+			eng.close()
+		for key, kind in chosen:
+			if kind == "runtime":
+				for d in ("bin", os.path.join("models", "base"), "licenses"):
+					shutil.rmtree(os.path.join(self.base, d), ignore_errors=True)
+			else:
+				shutil.rmtree(os.path.join(self.base, "models", key), ignore_errors=True)
+
+			def apply(mm, key=key, kind=kind):
+				if kind == "runtime":
+					mm["runtime"] = {}
+					mm["models"].pop("base", None)
+					gone = "base"
+				else:
+					mm["models"].pop(key, None)
+					gone = key
+				mm["cal"] = {v: c for v, c in mm["cal"].items() if self.pm.parse(v)[0] != gone}
+			self.pm.update_manifest(self.base, apply)
+		self.refresh()
+		ui.message(_("Removed"))
+
+
+class PhononSettingsDialog(wx.Dialog):
+	"""Phonon voices > Settings: how Phonon voices read. Fasih's own settings (rate, Full case endings, the pause at the
+	end of a sentence, the dictionary) apply to them as to every Fasih voice."""
+
+	def __init__(self, parent):
+		super().__init__(parent, title=_("Phonon settings"))
+		self.pm = _phonon_module()
+		self.base = self.pm.folder()
+		s = dict(self.pm.settings(self.base))
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		self.own = wx.CheckBox(self, label=_("Use &Phonon's own diacritics"))
+		self.own.SetValue(s["own_diacritics"])
+		sizer.Add(self.own, flag=wx.ALL, border=8)
+		note = wx.StaticText(self, label=_(
+			"Checked: an Arabic Phonon voice reads the text without Fasih's diacritizer (Rawi, Barq or both), and vowels it "
+			"as it was trained to. The harakat you write, and those of your pronunciation dictionary, are still read exactly "
+			"as Fasih reads them. Not checked: it reads Fasih's diacritics, like every Fasih voice."))
+		note.Wrap(520)
+		sizer.Add(note, flag=wx.LEFT | wx.RIGHT, border=8)
+		self.final = wx.CheckBox(self, label=_("Say the &final haraka of a sentence when Fasih keeps it"))
+		self.final.SetValue(s["final_vowels"])
+		sizer.Add(self.final, flag=wx.ALL, border=8)
+		note2 = wx.StaticText(self, label=_(
+			"Phonon stops on the last consonant of a sentence whatever its haraka. With Full case endings on, or the pause "
+			"at the end of sentences off, this has the last word's ending said all the same (البابُ is heard bābu), "
+			"without changing how the sentence ends in tune."))
+		note2.Wrap(520)
+		sizer.Add(note2, flag=wx.LEFT | wx.RIGHT, border=8)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		self.ownVar = wx.CheckBox(self, label=_("Model's own &variation"))
+		self.ownVar.SetValue(s["variation"] < 0)
+		row.Add(self.ownVar, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=12)
+		row.Add(wx.StaticText(self, label=_("Va&riation:")), flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+		self.var = wx.Slider(self, value=max(0, s["variation"]) if s["variation"] >= 0 else 60, minValue=0, maxValue=100)
+		self.var.SetName(_("Variation"))
+		row.Add(self.var, proportion=1)
+		sizer.Add(row, flag=wx.EXPAND | wx.ALL, border=8)
+		self.var.Enable(not self.ownVar.GetValue())
+		self.Bind(wx.EVT_CHECKBOX, lambda e: self.var.Enable(not self.ownVar.GetValue()), self.ownVar)
+		note3 = wx.StaticText(self, label=_("How much each reading may differ from the last; 0 reads a sentence the same way every time."))
+		note3.Wrap(520)
+		sizer.Add(note3, flag=wx.LEFT | wx.RIGHT, border=8)
+		self.gpu = wx.CheckBox(self, label=_("Use the &graphics card when it works (Vulkan); otherwise the processor"))
+		self.gpu.SetValue(s["gpu"])
+		sizer.Add(self.gpu, flag=wx.ALL, border=8)
+		self.log = wx.CheckBox(self, label=_("Show in NVDA's &log what each Phonon voice is given, piece by piece"))
+		self.log.SetValue(s["log_input"])
+		sizer.Add(self.log, flag=wx.ALL, border=8)
+		self.measure = wx.Button(self, label=_("&Measure the voices again"))
+		self.measure.SetToolTip(_("Every Phonon voice is matched to Fasih's own voices in loudness, speed and tone the first time it speaks; this does it again."))
+		sizer.Add(self.measure, flag=wx.ALL, border=8)
+		self.Bind(wx.EVT_BUTTON, self.onMeasure, self.measure)
+		buttons = self.CreateButtonSizer(wx.OK | wx.CANCEL)
+		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
+		self.Bind(wx.EVT_BUTTON, self.onOk, id=wx.ID_OK)
+		self.SetSizerAndFit(sizer)
+		self.CentreOnScreen()
+		self.own.SetFocus()
+
+	def onMeasure(self, evt):
+		self.pm.update_manifest(self.base, lambda m: m.__setitem__("cal", {}))
+		ui.message(_("Each Phonon voice will be measured again the next time it speaks."))
+
+	def onOk(self, evt):
+		self.pm.save_settings(self.base, {
+			"own_diacritics": self.own.GetValue(),
+			"final_vowels": self.final.GetValue(),
+			"variation": -1 if self.ownVar.GetValue() else int(self.var.GetValue()),
+			"gpu": self.gpu.GetValue(),
+			"log_input": self.log.GetValue(),
+		})
+		self.EndModal(wx.ID_OK)
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def __init__(self):
@@ -3037,6 +3463,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onVoices, item)
 		item = self.menu.Append(wx.ID_ANY, _("N&eural voices..."), _("Download optional neural voices (MixerTTS, FastPitch) with their vocoder"))
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onNeural, item)
+		item = self.menu.Append(wx.ID_ANY, _("Phonon voice&s..."), _("Download optional Phonon voices (Gradium) in Arabic and other languages, and set how they read"))
+		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onPhonon, item)
 		item = self.menu.Append(wx.ID_ANY, _("Cadence Pu&lse voices..."), _("Download the optional Cadence Pulse voices (Arabic and English), a small offline engine by Zakaria Belhadi"))
 		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onCadence, item)
 		item = self.menu.Append(wx.ID_ANY, _("Voice &networks..."), _("Choose which Premium voices use their neural network to join their recordings more naturally"))
@@ -3204,6 +3632,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			NeuralVoicesDialog(gui.mainFrame).Show()
 		except Exception:
 			log.error("Fasih: neural voices", exc_info=True)
+		finally:
+			gui.mainFrame.postPopup()
+
+	def onPhonon(self, evt=None):
+		gui.mainFrame.prePopup()
+		try:
+			PhononVoicesDialog(gui.mainFrame).Show()
+		except Exception:
+			log.error("Fasih: Phonon voices", exc_info=True)
 		finally:
 			gui.mainFrame.postPopup()
 

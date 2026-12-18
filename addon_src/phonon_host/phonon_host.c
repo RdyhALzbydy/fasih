@@ -1,0 +1,496 @@
+/* phonon_host: Fasih's out-of-process runner for optional Phonon voices (2.23).
+ *
+ * Phonon is Gradium's streaming speech model (github.com/gradium-ai/xn-ptts). Its Windows runtime (ptts_ffi.dll and
+ * libunwind.dll), as built by OnjLouis for his Phonon add-on (github.com/OnjLouis/phononNVDA), and the models are
+ * downloaded by the user (Fasih menu > Phonon voices); Fasih ships none of it. NVDA never loads the runtime: it runs
+ * here, in its own process, like the neural voices.
+ *
+ * usage: phonon_host <ptts library> <model folder> <language> [gpu: 0 or 1]
+ *
+ * The model speaks at 24 kHz in frames of 80 ms, as it makes them. This program turns them into Fasih's sound:
+ *   - the silence the model puts before and after speech is cut (Fasih adds its own pauses between sentences), and a
+ *     pause inside a sentence never lasts longer than Fasih's voices make it at that speed;
+ *   - pitch: the sound is resampled (cubic), which raises or lowers it, and the time-scaling below gives back the length;
+ *   - speed: WSOLA time-scaling (as in neural_host), with shorter frames at high speed so syllables stay whole;
+ *   - tone: three filters (low shelf 250 Hz, peak 2.5 kHz, high shelf 6 kHz) bring each voice to Fasih's balance;
+ *   - level: the voice's gain, then a look-ahead limiter, as in neural_host;
+ *   - no break in the middle: sound is held back at the start until what is ready lasts longer than what is left to
+ *     make will take, at the speed this computer has shown so far (on a fast computer, after the first frame).
+ *
+ * Protocol (stdin/stdout, little endian):
+ *   start: the host writes uint32 1 (CPU) or 2 (graphics card) when the model is loaded, or 0xFFFFFFFF and exits.
+ *   'V' uint32 n, name[n]          the voice (a file of the model's voices folder)  -> uint32 1, or 0
+ *   'L' uint32 n, code[n]          the language the text is normalized as            -> uint32 1, or 0
+ *   'T' float t                    sampling temperature (variation; 0 = none)         -> uint32 1, or 0
+ *   'W' uint32 n, text[n]          warm-up: says the text and throws the sound away, so the first sentence of a voice
+ *                                  does not pay for the model's first run (a quarter of a second)  -> uint32 1, or 0
+ *   'S' uint32 n, text[n] (UTF-8), float tempo, float pitch, float gain, float eq_low_db, float eq_mid_db,
+ *       float eq_high_db, float max_pause_s
+ *        -> blocks of uint32 count + int16 samples[count], ending with uint32 0 (0xFFFFFFFF: the request failed).
+ *   'C'  stop: the reply in progress ends at the next frame with its uint32 0. Ignored when idle.
+ *   'Q'  quit.
+ * Plain C99; built with zig cc for Windows and Linux (build.sh). Riad Assoum (رياض أَسُّوم). */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+#include <math.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#include <fcntl.h>
+#else
+#include <dlfcn.h>
+#include <poll.h>
+#include <time.h>
+#endif
+
+#define RATE 24000
+#define MAX_TEXT 16384
+
+typedef struct { uint32_t frames; size_t samples; double ttfa_ms, total_ms; } PttsResult;
+typedef bool (*FrameFn)(const float *, size_t, void *);
+static void *(*p_new)(const char *, uint32_t, const char *);
+static void *(*p_new_vulkan)(const char *, const char *, const char *);
+static bool (*p_speak)(void *, const char *, FrameFn, void *, PttsResult *);
+static bool (*p_set_voice)(void *, const char *);
+static bool (*p_set_language)(void *, const char *);
+static bool (*p_set_temperature)(void *, float);
+static const char *(*p_last_error)(const void *);
+static void *eng;
+
+static FILE *in_f, *out_f;
+static int rd(void *p, size_t n) { return fread(p, 1, n, in_f) == n; }
+static void wr_u32(uint32_t v) { fwrite(&v, 4, 1, out_f); }
+
+static void *xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p) { fprintf(stderr, "phonon_host: out of memory\n"); exit(70); }
+    return p;
+}
+static void *xrealloc(void *old, size_t n) {
+    void *p = realloc(old, n ? n : 1);
+    if (!p) { free(old); fprintf(stderr, "phonon_host: out of memory\n"); exit(70); }
+    return p;
+}
+
+static int pending(void) {
+#ifdef _WIN32
+    DWORD avail = 0;
+    if (!PeekNamedPipe(GetStdHandle(STD_INPUT_HANDLE), NULL, 0, NULL, &avail, NULL)) return 0;
+    return avail > 0;
+#else
+    struct pollfd p = {0, POLLIN, 0};
+    return poll(&p, 1, 0) > 0 && (p.revents & POLLIN);
+#endif
+}
+static double now_s(void) {
+#ifdef _WIN32
+    LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+#else
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+#endif
+}
+
+/* ---- growable float buffer ---- */
+typedef struct { float *d; int64_t n, cap; } Buf;
+static void buf_push(Buf *b, const float *x, int64_t n) {
+    if (n <= 0) return;
+    if (b->n + n > b->cap) { b->cap = (b->n + n) * 2 + 4096; b->d = xrealloc(b->d, sizeof(float) * b->cap); }
+    memcpy(b->d + b->n, x, sizeof(float) * n);
+    b->n += n;
+}
+
+/* ---- pitch: cubic (Catmull-Rom) resampling by p; p > 1 raises the pitch and shortens the sound ---- */
+static struct { double p, pos; Buf in; int64_t base; } rs;
+static void rs_start(double p) { rs.p = p; rs.pos = 1.0; rs.in.n = 0; rs.base = 0; }
+static float rs_at(int64_t i) { i -= rs.base; return (i >= 0 && i < rs.in.n) ? rs.in.d[i] : 0.0f; }
+static void rs_run(const float *x, int64_t n, int final, Buf *out) {
+    if (rs.p == 1.0) { buf_push(out, x, n); return; }
+    buf_push(&rs.in, x, n);
+    int64_t last = rs.base + rs.in.n;
+    for (;;) {
+        int64_t i = (int64_t)rs.pos;
+        if (i + 2 >= last && !final) break;
+        if (i >= last) break;
+        double t = rs.pos - i;
+        float y0 = rs_at(i - 1), y1 = rs_at(i), y2 = rs_at(i + 1), y3 = rs_at(i + 2);
+        float a = -0.5f * y0 + 1.5f * y1 - 1.5f * y2 + 0.5f * y3, b = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+        float c = -0.5f * y0 + 0.5f * y2, v = ((a * (float)t + b) * (float)t + c) * (float)t + y1;
+        buf_push(out, &v, 1);
+        rs.pos += rs.p;
+    }
+    int64_t keep = (int64_t)rs.pos - 2;
+    if (keep > rs.base) {
+        int64_t drop = keep - rs.base; if (drop > rs.in.n) drop = rs.in.n;
+        memmove(rs.in.d, rs.in.d + drop, sizeof(float) * (rs.in.n - drop));
+        rs.in.n -= drop; rs.base += drop;
+    }
+}
+
+/* ---- speed: WSOLA (as in neural_host); frames of 30 ms, 20 ms above 2.5x so a fast syllable is not skipped ---- */
+typedef struct {
+    double tempo; int N, Hs, D; float *win, *ola;
+    float *in; int64_t in_len, in_cap, in_base, k, prev;
+} Wsola;
+static Wsola ws;
+static void ws_start(double tempo) {
+    ws.tempo = tempo;
+    ws.N = (int)(RATE * (tempo > 2.5 ? 0.020 : 0.030)) & ~1;
+    ws.Hs = ws.N / 2; ws.D = (int)(RATE * (tempo > 2.5 ? 0.005 : 0.008));
+    free(ws.win); free(ws.ola);
+    ws.win = xmalloc(sizeof(float) * ws.N);
+    ws.ola = calloc(ws.N, sizeof(float));
+    if (!ws.ola) exit(70);
+    for (int i = 0; i < ws.N; i++) ws.win[i] = 0.5f - 0.5f * cosf(2.0f * 3.14159265f * i / ws.N);
+    ws.in_len = 0; ws.in_base = 0; ws.k = 0; ws.prev = -1;
+}
+static float ws_at(int64_t i) { i -= ws.in_base; return (i >= 0 && i < ws.in_len) ? ws.in[i] : 0.0f; }
+static void ws_run(const float *x, int64_t n, int final, Buf *out) {
+    if (ws.tempo > 0.99 && ws.tempo < 1.01) { buf_push(out, x, n); return; }
+    if (ws.in_len + n > ws.in_cap) { ws.in_cap = (ws.in_len + n) * 2 + 4096; ws.in = xrealloc(ws.in, sizeof(float) * ws.in_cap); }
+    if (n > 0) { memcpy(ws.in + ws.in_len, x, sizeof(float) * n); ws.in_len += n; }
+    for (;;) {
+        int64_t nominal = (int64_t)(ws.k * ws.Hs * ws.tempo);
+        if (!final && nominal + ws.D + ws.N > ws.in_base + ws.in_len) break;
+        if (final && nominal >= ws.in_base + ws.in_len) break;
+        int64_t best = nominal;
+        if (ws.prev >= 0) {
+            int64_t nat = ws.prev + ws.Hs; double bc = -1e30;
+            for (int64_t d = -ws.D; d <= ws.D; d += 2) {
+                int64_t c = nominal + d; if (c < ws.in_base) continue;
+                double acc = 0;
+                for (int i = 0; i < ws.N; i += 2) acc += (double)ws_at(nat + i) * ws_at(c + i);
+                if (acc > bc) { bc = acc; best = c; }
+            }
+        }
+        for (int i = 0; i < ws.N; i++) ws.ola[i] += ws.win[i] * ws_at(best + i);
+        buf_push(out, ws.ola, ws.Hs);
+        memmove(ws.ola, ws.ola + ws.Hs, sizeof(float) * ws.Hs);
+        memset(ws.ola + ws.Hs, 0, sizeof(float) * ws.Hs);
+        ws.prev = best; ws.k++;
+        int64_t keep = (int64_t)(ws.k * ws.Hs * ws.tempo) - ws.D - 2;
+        if (ws.prev + ws.Hs < keep) keep = ws.prev + ws.Hs;
+        if (keep > ws.in_base) {
+            int64_t drop = keep - ws.in_base; if (drop > ws.in_len) drop = ws.in_len;
+            memmove(ws.in, ws.in + drop, sizeof(float) * (ws.in_len - drop));
+            ws.in_len -= drop; ws.in_base += drop;
+        }
+    }
+    if (final) buf_push(out, ws.ola, ws.Hs);
+}
+
+/* ---- silence: none before speech, none after it, and no pause inside longer than max_pause ---- */
+#define BLK 240                                     /* 10 ms */
+static struct { int started; Buf quiet, part; double max_pause; float thr; } sg;
+static void sg_start(double max_pause) {
+    sg.started = 0; sg.quiet.n = 0; sg.part.n = 0; sg.max_pause = max_pause; sg.thr = 0.006f;   /* about -44 dBFS */
+}
+static void sg_block(const float *b, Buf *out) {
+    double e = 0; for (int i = 0; i < BLK; i++) e += (double)b[i] * b[i];
+    int loud = sqrt(e / BLK) > sg.thr;
+    if (!sg.started) {
+        if (!loud) { sg.quiet.n = 0; buf_push(&sg.quiet, b, BLK); return; }   /* keeps the 10 ms before the onset */
+        sg.started = 1;
+        buf_push(out, sg.quiet.d, sg.quiet.n); sg.quiet.n = 0;
+        buf_push(out, b, BLK); return;
+    }
+    if (!loud) { buf_push(&sg.quiet, b, BLK); return; }
+    int64_t cap = (int64_t)(sg.max_pause * RATE);
+    if (sg.quiet.n > cap) {
+        /* a long pause: its start and its end are kept (where the sound fades and comes back), its middle goes */
+        int64_t h = cap / 2;
+        buf_push(out, sg.quiet.d, h);
+        buf_push(out, sg.quiet.d + sg.quiet.n - (cap - h), cap - h);
+    } else buf_push(out, sg.quiet.d, sg.quiet.n);
+    sg.quiet.n = 0;
+    buf_push(out, b, BLK);
+}
+static void sg_run(const float *x, int64_t n, int final, Buf *out) {
+    buf_push(&sg.part, x, n);
+    int64_t k = 0;
+    for (; k + BLK <= sg.part.n; k += BLK) sg_block(sg.part.d + k, out);
+    memmove(sg.part.d, sg.part.d + k, sizeof(float) * (sg.part.n - k)); sg.part.n -= k;
+    if (final && sg.started) {
+        /* after the last word: 40 ms of its fading kept, faded out; the rest of the trailing silence goes */
+        int64_t keep = sg.quiet.n < RATE / 25 ? sg.quiet.n : RATE / 25;
+        for (int64_t i = 0; i < keep; i++) { float g = 1.0f - (float)i / (float)keep; float v = sg.quiet.d[i] * g; buf_push(out, &v, 1); }
+        sg.quiet.n = 0;
+    }
+}
+
+/* ---- tone: RBJ biquads ---- */
+typedef struct { double b0, b1, b2, a1, a2, z1, z2; int on; } Bq;
+static Bq eq[3];
+static void bq_set(Bq *f, int kind, double fc, double db, double q) {
+    f->z1 = f->z2 = 0; f->on = fabs(db) > 0.05;
+    if (!f->on) return;
+    double A = pow(10.0, db / 40.0), w = 2 * 3.14159265358979 * fc / RATE, cw = cos(w), sw = sin(w);
+    double b0, b1, b2, a0, a1, a2;
+    if (kind == 1) {                                /* peak */
+        double al = sw / (2 * q);
+        b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A;
+    } else {                                        /* shelves, slope 1 */
+        double al = sw / 2 * sqrt(2.0), sA = 2 * sqrt(A) * al;
+        if (kind == 0) {
+            b0 = A * ((A + 1) - (A - 1) * cw + sA); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - sA);
+            a0 = (A + 1) + (A - 1) * cw + sA; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - sA;
+        } else {
+            b0 = A * ((A + 1) + (A - 1) * cw + sA); b1 = -2 * A * ((A - 1) + (A + 1) * cw); b2 = A * ((A + 1) + (A - 1) * cw - sA);
+            a0 = (A + 1) - (A - 1) * cw + sA; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = (A + 1) - (A - 1) * cw - sA;
+        }
+    }
+    f->b0 = b0 / a0; f->b1 = b1 / a0; f->b2 = b2 / a0; f->a1 = a1 / a0; f->a2 = a2 / a0;
+}
+static float bq_step(Bq *f, float x) {
+    if (!f->on) return x;
+    double y = f->b0 * x + f->z1;
+    f->z1 = f->b1 * x - f->a1 * y + f->z2;
+    f->z2 = f->b2 * x - f->a2 * y;
+    return (float)y;
+}
+
+/* ---- level: look-ahead limiter (neural_host's) ---- */
+#define LA 240
+static struct { int pos; float ring[LA], req[LA]; double g, att, rel; } lim;
+static void lim_start(void) {
+    lim.pos = 0; lim.g = 1.0;
+    for (int k = 0; k < LA; k++) { lim.ring[k] = 0.0f; lim.req[k] = 1.0f; }
+    lim.att = 1.0 - exp(-4.0 / LA); lim.rel = 1.0 - exp(-1.0 / (RATE * 0.08));
+}
+static int16_t lim_step(float in) {
+    const float C = 0.97f;
+    float delayed = lim.ring[lim.pos], a = fabsf(in);
+    lim.ring[lim.pos] = in; lim.req[lim.pos] = a > C ? C / a : 1.0f;
+    lim.pos = (lim.pos + 1) % LA;
+    float target = 1.0f;
+    for (int k = 0; k < LA; k++) if (lim.req[k] < target) target = lim.req[k];
+    lim.g += (target - lim.g) * (target < lim.g ? lim.att : lim.rel);
+    float y = delayed * (float)lim.g;
+    if (y > C) y = C; else if (y < -C) y = -C;
+    return (int16_t)lrintf(y * 32767.0f);
+}
+
+/* ---- output, held back at the start until it cannot run dry ---- */
+static int16_t *held; static int64_t held_n, held_cap;
+static int started, stop_seen, failed_write;
+static void send_now(const int16_t *p, int64_t n) {
+    if (n <= 0) return;
+    wr_u32((uint32_t)n);
+    if (fwrite(p, 2, n, out_f) != (size_t)n) failed_write = 1;
+    fflush(out_f);
+}
+static void out_pcm(const int16_t *p, int64_t n) {
+    if (started) { send_now(p, n); return; }
+    if (held_n + n > held_cap) { held_cap = (held_n + n) * 2; held = xrealloc(held, sizeof(int16_t) * held_cap); }
+    memcpy(held + held_n, p, sizeof(int16_t) * n); held_n += n;
+}
+static void release_held(void) { started = 1; send_now(held, held_n); held_n = 0; }
+
+/* ---- one request ---- */
+static struct {
+    float gain; double tempo, t0, spent; int64_t frames_in, frames_est; Buf a, b, c;
+} rq;
+
+static void chain(const float *x, int64_t n, int final) {
+    rq.a.n = rq.b.n = rq.c.n = 0;
+    rs_run(x, n, final, &rq.a);
+    ws_run(rq.a.d, rq.a.n, final, &rq.b);
+    sg_run(rq.b.d, rq.b.n, final, &rq.c);
+    if (rq.c.n == 0 && !final) return;
+    int64_t tail = final ? LA : 0;
+    int16_t *pcm = xmalloc(sizeof(int16_t) * (rq.c.n + tail));
+    int64_t m = 0;
+    const float k = rq.gain;
+    for (int64_t i = 0; i < rq.c.n; i++) {
+        float v = rq.c.d[i];
+        for (int f = 0; f < 3; f++) v = bq_step(&eq[f], v);
+        pcm[m++] = lim_step(v * k);
+    }
+    for (int64_t i = 0; i < tail; i++) pcm[m++] = lim_step(0.0f);
+    out_pcm(pcm, m);
+    free(pcm);
+}
+
+static bool on_frame(const float *pcm, size_t n, void *user) {
+    (void)user;
+    if (pending()) {
+        int c = fgetc(in_f);
+        if (c == 'C') { stop_seen = 1; return false; }
+        if (c == 'Q' || c == EOF) { stop_seen = 2; return false; }
+    }
+    double t = now_s();
+    rq.spent = t - rq.t0;
+    rq.frames_in += (int64_t)(n / 1920 ? n / 1920 : 1);
+    chain(pcm, (int64_t)n, 0);
+    if (!started && sg.started) {
+        /* what is left will take spent/frames per frame to make; the sound held back must outlast that, with a margin */
+        double per = rq.spent / (double)rq.frames_in;
+        double out_per = 0.080 / rq.tempo;                 /* seconds of sound one frame gives, after the speed */
+        int64_t left = rq.frames_est - rq.frames_in; if (left < 0) left = 0;
+        double need = per > out_per ? (per - out_per) * left * 1.3 + 0.03 : 0.0;
+        if ((double)held_n / RATE >= need) release_held();
+    }
+    return !failed_write;
+}
+
+/* letters of text, its marks (harakat, Quranic signs, combining accents), spaces and punctuation not counted */
+static int64_t letters(const char *t) {
+    int64_t k = 0;
+    const unsigned char *s = (const unsigned char *)t;
+    while (*s) {
+        uint32_t c; int len;
+        if (*s < 0x80) { c = *s; len = 1; }
+        else if ((*s & 0xE0) == 0xC0) { c = *s & 0x1F; len = 2; }
+        else if ((*s & 0xF0) == 0xE0) { c = *s & 0x0F; len = 3; }
+        else { c = *s & 0x07; len = 4; }
+        for (int i = 1; i < len; i++) { if ((s[i] & 0xC0) != 0x80) { len = i; break; } c = (c << 6) | (s[i] & 0x3F); }
+        s += len;
+        int mark = (c >= 0x0300 && c <= 0x036F) || (c >= 0x0610 && c <= 0x061A) || (c >= 0x064B && c <= 0x065F) ||
+                   c == 0x0670 || (c >= 0x06D6 && c <= 0x06ED);
+        int sep = c < 0x80 ? !((c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z')) : (c == 0x060C || c == 0x061B || c == 0x061F);
+        if (!mark && !sep) k++;
+    }
+    return k;
+}
+
+static bool discard(const float *pcm, size_t n, void *user) { (void)pcm; (void)n; (void)user; return true; }
+
+static int speak(void) {
+    uint32_t n;
+    float tempo, pitch, gain, el, em, eh, maxp;
+    if (!rd(&n, 4) || n == 0 || n > MAX_TEXT) return -1;
+    char *text = xmalloc(n + 1);
+    if (!rd(text, n)) { free(text); return -1; }
+    text[n] = 0;
+    if (!rd(&tempo, 4) || !rd(&pitch, 4) || !rd(&gain, 4) || !rd(&el, 4) || !rd(&em, 4) || !rd(&eh, 4) || !rd(&maxp, 4)) {
+        free(text); return -1;
+    }
+    if (!isfinite(tempo) || !isfinite(pitch) || !isfinite(gain) || !isfinite(el) || !isfinite(em) || !isfinite(eh) ||
+        !isfinite(maxp) || tempo < 0.25f || tempo > 8.0f || pitch < 0.5f || pitch > 2.0f || gain < 0 || gain > 16.0f) {
+        free(text); wr_u32(0xFFFFFFFFu); fflush(out_f); return 1;
+    }
+    #define CLAMP(v, a, b) ((v) < (a) ? (a) : (v) > (b) ? (b) : (v))
+    rs_start(pitch);
+    /* resampling by p shortens the sound by p: the time-scaling makes up the rest of the speed */
+    ws_start(tempo / pitch);
+    sg_start(maxp > 0.02f ? maxp : 0.02f);
+    bq_set(&eq[0], 0, 250.0, CLAMP(el, -9.0f, 9.0f), 0.7);
+    bq_set(&eq[1], 1, 2500.0, CLAMP(em, -9.0f, 9.0f), 0.9);
+    bq_set(&eq[2], 2, 6000.0, CLAMP(eh, -9.0f, 9.0f), 0.7);
+    lim_start();
+    rq.gain = gain; rq.tempo = tempo; rq.t0 = now_s(); rq.spent = 0; rq.frames_in = 0;
+    /* the frames still to come that hold speech: about 0.6 a letter (measured), so 0.7 a letter and 2 more; harakat,
+     * spaces and punctuation are not counted (the model's closing silence is made too, but nothing waits for it) */
+    rq.frames_est = (int64_t)(0.7 * letters(text) + 2);
+    started = 0; held_n = 0; stop_seen = 0; failed_write = 0;
+    PttsResult res; memset(&res, 0, sizeof res);
+    bool ok = p_speak(eng, text, on_frame, NULL, &res);
+    free(text);
+    if (stop_seen) { wr_u32(0); fflush(out_f); return stop_seen == 2 ? -1 : 1; }
+    if (failed_write) return -1;
+    if (!ok) {
+        const char *e = p_last_error(eng);
+        /* nothing left to say once normalized (a lone symbol): an empty reply, not a failure */
+        if (e && strstr(e, "nothing to synthesize")) { wr_u32(0); fflush(out_f); return 1; }
+        if (e) fprintf(stderr, "phonon_host: %.200s\n", e);
+        wr_u32(0xFFFFFFFFu); fflush(out_f); return 1;
+    }
+    chain(NULL, 0, 1);
+    if (!started) release_held();
+    wr_u32(0);
+    fflush(out_f);
+    return 1;
+}
+
+static int read_str(char *dst, uint32_t cap) {
+    uint32_t n;
+    if (!rd(&n, 4) || n == 0 || n >= cap) return 0;
+    if (!rd(dst, n)) return 0;
+    dst[n] = 0;
+    return 1;
+}
+
+#ifdef _WIN32
+static char *utf8(const wchar_t *w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char *s = xmalloc(n > 0 ? n : 1);
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL);
+    return s;
+}
+#define SYM(lib, name) GetProcAddress((HMODULE)(lib), name)
+int wmain(int argc, wchar_t **argv) {
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    in_f = stdin; out_f = stdout;
+    if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu]\n"); return 2; }
+    /* the runtime's own folder is searched for libunwind.dll, which it needs */
+    void *lib = LoadLibraryExW(argv[1], NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    char *dir = utf8(argv[2]), *lang = utf8(argv[3]);
+    int gpu = argc > 4 && argv[4][0] == L'1';
+#else
+#define SYM(lib, name) dlsym(lib, name)
+int main(int argc, char **argv) {
+    in_f = stdin; out_f = stdout;
+    if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu]\n"); return 2; }
+    void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
+    char *dir = argv[2], *lang = argv[3];
+    int gpu = argc > 4 && argv[4][0] == '1';
+#endif
+    if (lib) {
+        *(void **)&p_new = SYM(lib, "ptts_new");
+        *(void **)&p_new_vulkan = SYM(lib, "ptts_new_vulkan");
+        *(void **)&p_speak = SYM(lib, "ptts_speak");
+        *(void **)&p_set_voice = SYM(lib, "ptts_set_voice");
+        *(void **)&p_set_language = SYM(lib, "ptts_set_language");
+        *(void **)&p_set_temperature = SYM(lib, "ptts_set_temperature");
+        *(void **)&p_last_error = SYM(lib, "ptts_last_error");
+    }
+    if (!lib || !p_new || !p_speak || !p_set_voice || !p_set_language || !p_last_error) {
+        fprintf(stderr, "phonon_host: the Phonon runtime could not be loaded\n");
+        wr_u32(0xFFFFFFFFu); fflush(out_f); return 1;
+    }
+    uint32_t mode = 1;
+    if (gpu && p_new_vulkan) {
+        eng = p_new_vulkan(dir, lang, NULL);
+        if (eng) mode = 2;
+    }
+    if (!eng) eng = p_new(dir, 0, lang);
+    if (!eng) {
+        const char *e = p_last_error(NULL);
+        fprintf(stderr, "phonon_host: %.300s\n", e ? e : "the model could not be loaded");
+        wr_u32(0xFFFFFFFFu); fflush(out_f); return 1;
+    }
+    wr_u32(mode);
+    fflush(out_f);
+    char name[512];
+    for (;;) {
+        int c = fgetc(in_f);
+        if (c == EOF || c == 'Q') break;
+        if (c == 'C') continue;                       /* a stop that came after the reply ended */
+        if (c == 'V') { if (!read_str(name, sizeof name)) break; wr_u32(p_set_voice(eng, name) ? 1 : 0); fflush(out_f); continue; }
+        if (c == 'L') { if (!read_str(name, sizeof name)) break; wr_u32(p_set_language(eng, name) ? 1 : 0); fflush(out_f); continue; }
+        if (c == 'T') {
+            float t;
+            if (!rd(&t, 4)) break;
+            wr_u32(p_set_temperature && isfinite(t) && t >= 0 && t <= 2 && p_set_temperature(eng, t) ? 1 : 0);
+            fflush(out_f); continue;
+        }
+        if (c == 'W') {
+            static char w[512];
+            PttsResult res;
+            if (!read_str(w, sizeof w)) break;
+            wr_u32(p_speak(eng, w, discard, NULL, &res) ? 1 : 0); fflush(out_f); continue;
+        }
+        if (c != 'S') break;
+        if (speak() < 0) break;
+    }
+    return 0;
+}

@@ -49,6 +49,9 @@ cp "$T/audio-win-x64/fasih_audio.dll" "$REPO/licenses/shine-LGPL-2.0.txt" "$D/li
 cp "$HERE"/synthDrivers/fasih/audio_out.py "$HERE"/synthDrivers/fasih/convert.py "$HERE"/synthDrivers/fasih/book_text.py "$HERE"/synthDrivers/fasih/neural.py "$HERE"/synthDrivers/fasih/cadence.py "$D/"
 # 2.2: neural voices are an optional download (Fasih menu > Neural voices); only their runner ships (neural_host/neural_host.c)
 cp "$HERE/neural_host/neural_host.exe" "$D/"
+# 2.23: Phonon voices are an optional download too (Fasih menu > Phonon voices); only their runner ships
+# (phonon_host/phonon_host.c), with the measures of Fasih's own voices that each Phonon voice is matched to
+cp "$HERE/synthDrivers/fasih/phonon.py" "$HERE/synthDrivers/fasih/phonon_reference.json" "$HERE/phonon_host/phonon_host.exe" "$D/"
 
 # languages and voices
 cp -r "$REPO/lang/Arabic" "$D/data/languages/"

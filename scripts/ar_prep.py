@@ -127,7 +127,9 @@ def _short_before_wasl(word: str) -> str:
     return word
 
 
-def mark_wasl(text: str) -> str:
+def mark_wasl(text: str, shorten: bool = True) -> str:
+    """Hamzat al-wasl in connected speech. shorten=False (2.23, for Phonon voices, which were trained on ordinary spelling)
+    keeps a long vowel before it as written (فِي ٱلْبَيْتِ, not فِ ٱلْبَيْتِ); the helping vowels are given either way."""
     text = normalize(text)
     out = []
     prev_word = False
@@ -148,7 +150,9 @@ def mark_wasl(text: str) -> str:
             if w.startswith(ALEF):
                 w = WASLA + re.sub("^[" + MARKS + "]+", "", w[1:])
             if last is not None:
-                out[last] = _short_before_wasl(_helping_vowel(out[last]))
+                out[last] = _helping_vowel(out[last])
+                if shorten:
+                    out[last] = _short_before_wasl(out[last])
         out.append(gap)
         out.append(w)
         last = len(out) - 1

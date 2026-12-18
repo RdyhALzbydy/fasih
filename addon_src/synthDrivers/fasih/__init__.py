@@ -1252,8 +1252,8 @@ def _prepare_ahead(piece, cancel):
     return t, out
 
 
-# 2.2: ids of the downloaded voices that run outside RHVoice: neural voices and Cadence Pulse voices
-_EXT_PREFIXES = ("neural:", "cadence:")
+# 2.2: ids of the downloaded voices that run outside RHVoice: neural voices and Cadence Pulse voices; 2.23: Phonon voices
+_EXT_PREFIXES = ("neural:", "cadence:", "phonon:")
 
 
 def _neural_pieces(text, limit=400):
@@ -1928,6 +1928,14 @@ class SynthDriver(SynthDriver):
         except Exception:
             log.error("Fasih: Cadence Pulse voices unavailable", exc_info=True)
             self._cadence = None
+        # 2.23: optional Phonon voices (Gradium's model, downloaded; voice ids "phonon:<model>:<voice>"), run in phonon_host;
+        # Arabic ones are Fasih voices, the others secondary voices
+        try:
+            from . import phonon as _phonon_mod
+            self._phonon = _phonon_mod.Engine(module_dir)
+        except Exception:
+            log.error("Fasih: Phonon voices unavailable", exc_info=True)
+            self._phonon = None
         self._neural_seen = (0.0, [])
         self._warm(*[v for v in (self.__profile, self._secondary_profile()) if v])
 
@@ -1949,6 +1957,12 @@ class SynthDriver(SynthDriver):
                     lst += _cadence_mod.voices(self._cadence.base)
                 except Exception:
                     pass
+            if getattr(self, "_phonon", None) is not None:
+                from . import phonon as _phonon_mod
+                try:
+                    lst += _phonon_mod.voices(self._phonon.base)
+                except Exception:
+                    pass
             self._neural_seen = (time.time(), lst)
         return lst
 
@@ -1958,12 +1972,26 @@ class SynthDriver(SynthDriver):
 
     def _ext(self, voice):
         """The engine of a voice that runs outside RHVoice."""
+        if voice.startswith("phonon:"):
+            return getattr(self, "_phonon", None)
         return getattr(self, "_cadence", None) if voice.startswith("cadence:") else self._neural
 
     @staticmethod
     def _ext_tag(voice):
         """What a voice that runs outside RHVoice is called after its name in the voice lists."""
+        if voice.startswith("phonon:"):
+            return "Phonon"
         return "Cadence Pulse" if voice.startswith("cadence:") else _("neural")
+
+    def _phonon_own_diacritics(self):
+        ph = getattr(self, "_phonon", None)
+        if ph is None:
+            return False
+        try:
+            from . import phonon as _phonon_mod
+            return bool(_phonon_mod.settings(ph.base)["own_diacritics"])
+        except Exception:
+            return False
 
     def _fallback_arabic_voice(self):
         """2.22: the installed Arabic voice that reads when the main voice cannot start: Aseel first."""
@@ -2262,6 +2290,10 @@ class SynthDriver(SynthDriver):
         secondary = self._secondary_profile()
         # a French secondary voice: liaison and abbreviations written for it (fr_prep)
         arabic_pipeline.options["lone_alif_tanween"] = primary.lower().startswith("khaled")
+        # 2.23: a Phonon voice set to read with its own diacritics: Fasih's diacritizer is left out, and only the harakat the
+        # writer put (or the user's dictionary gave) reach it, kept exactly as Fasih keeps them for its own voices
+        arabic_pipeline.options["skip_diacritizer"] = primary.startswith("phonon:") and self._phonon_own_diacritics()
+        arabic_pipeline.options["standard_spelling"] = primary.startswith("phonon:")
         rate, pitch, volume, boost = self.__rate, self.__pitch, self.__volume, self.__rate_boost
         langs = self.__voice_languages
 
@@ -2590,6 +2622,10 @@ class SynthDriver(SynthDriver):
         for p in others:
             if self.__voice_languages.get(p, "").lower()[:2] == code:
                 return p
+        # 2.23: no installed voice of that language: a downloaded one (a Phonon voice of Japanese, Italian...) reads it
+        for v, _l, lang_n in self._neural_secondaries():
+            if lang_n.lower()[:2] == code:
+                return v
         return None
 
     def _neural_secondaries(self):

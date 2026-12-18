@@ -2413,3 +2413,111 @@ msgstr "تقدّم التحويل"
 
 msgid "Diacritization progress"
 msgstr "تقدّم التشكيل"
+
+msgid "Phonon voices"
+msgstr "أصوات Phonon"
+
+msgid "Phonon voices are optional and are not part of Fasih: Gradium's Phonon model, with the runtime and language packs OnjLouis publishes for his Phonon add-on. The list below is what they publish today; nothing is downloaded until you check it and press Download. The engine comes with English, French, German, Spanish and Portuguese voices; Arabic and other languages are packs. Arabic Phonon voices are Fasih voices and read Fasih's diacritics and yours; the others are secondary voices, which read Latin text. They run in a separate program, never inside NVDA, and are not for commercial use (CC BY-NC 4.0)."
+msgstr "أصوات Phonon اختيارية وليست جزءًا من فصيح: نموذج Phonon من شركة Gradium، مع المحرك وحزم اللغات التي ينشرها OnjLouis لإضافته Phonon. القائمة أدناه هي ما ينشرونه اليوم؛ ولا يُنزَّل شيء حتى تحدِّده وتضغط «تنزيل المحدَّد». يأتي المحرك بأصوات إنجليزية وفرنسية وألمانية وإسبانية وبرتغالية، والعربية وغيرها من اللغات حِزَم. أصوات Phonon العربية أصواتٌ لفصيح، تقرأ تشكيل فصيح وتشكيلك أنت؛ والأخرى أصوات ثانوية تقرأ النص اللاتيني. تعمل في برنامج مستقل، لا داخل NVDA أبدًا، وهي للاستعمال غير التجاري فقط (CC BY-NC 4.0)."
+
+msgid "Looking for Phonon voices..."
+msgstr "جارٍ البحث عن أصوات Phonon..."
+
+msgid "&Settings..."
+msgstr "الإ&عدادات..."
+
+msgid "The list of Phonon voices could not be read. {error} Installed components are listed."
+msgstr "تعذَّرت قراءة قائمة أصوات Phonon. {error} المكوِّنات المثبَّتة معروضة."
+
+msgid "No Phonon voices are published at the moment. Installed components are listed."
+msgstr "لا توجد أصوات Phonon منشورة حاليًّا. المكوِّنات المثبَّتة معروضة."
+
+msgid "Phonon voices published today: check what you want, then press Download checked."
+msgstr "أصوات Phonon المنشورة اليوم: حدِّد ما تريد، ثم اضغط «تنزيل المحدَّد»."
+
+msgid "Phonon engine, with English, French, German, Spanish and Portuguese voices"
+msgstr "محرك Phonon، مع أصوات إنجليزية وفرنسية وألمانية وإسبانية وبرتغالية"
+
+msgid "{language} voices"
+msgstr "أصوات باللغة {language}"
+
+msgid "installed; a newer version is published ({size}): check it to update"
+msgstr "مثبَّت؛ ونُشرت نسخة أحدث ({size}): حدِّده لتحديثه"
+
+msgid "size not known"
+msgstr "الحجم غير معروف"
+
+msgid "no longer published"
+msgstr "لم يعد منشورًا"
+
+msgid "Phonon voices need the Phonon engine, so it will be downloaded too ({size}). Continue?"
+msgstr "تحتاج أصوات Phonon إلى محرك Phonon، فسيُنزَّل أيضًا ({size}). هل تتابع؟"
+
+msgid "Downloading Phonon voices"
+msgstr "تنزيل أصوات Phonon"
+
+msgid "The Phonon voices could not be downloaded. {error}"
+msgstr "تعذَّر تنزيل أصوات Phonon. {error}"
+
+msgid "The Phonon voices could not be installed. See NVDA's log for details."
+msgstr "تعذَّر تثبيت أصوات Phonon. انظر سجل NVDA لمعرفة التفاصيل."
+
+msgid "Phonon voices are ready. Choose an Arabic one in NVDA's Speech settings, and any other as the secondary voice; their names end in Phonon."
+msgstr "أصوات Phonon جاهزة. اختر صوتًا عربيًّا منها في إعدادات الكلام في NVDA، وأيَّ صوت آخر صوتًا ثانويًّا؛ وأسماؤها تنتهي بـ Phonon."
+
+msgid "Phonon voices are ready. They read Latin text: choose one as the secondary voice in NVDA's Speech settings; their names end in Phonon."
+msgstr "أصوات Phonon جاهزة. وهي تقرأ النص اللاتيني: اختر أحدها صوتًا ثانويًّا في إعدادات الكلام في NVDA؛ وأسماؤها تنتهي بـ Phonon."
+
+msgid "Remove {n} component(s)? A Phonon voice in use is replaced by a Fasih voice."
+msgstr "هل تزيل {n} من المكوِّنات؟ صوت Phonon المستخدَم يحلّ محلَّه صوت من أصوات فصيح."
+
+msgid "Without the engine, no Phonon voice can speak: its English, French, German, Spanish and Portuguese voices go with it, and the language packs stay until you remove them."
+msgstr "بدون المحرك لا يتكلم أيُّ صوت من أصوات Phonon: تذهب معه أصواته الإنجليزية والفرنسية والألمانية والإسبانية والبرتغالية، وتبقى حزم اللغات حتى تزيلها."
+
+msgid "Phonon settings"
+msgstr "إعدادات Phonon"
+
+msgid "Use &Phonon's own diacritics"
+msgstr "استخدام ت&شكيل Phonon نفسه"
+
+msgid "Checked: an Arabic Phonon voice reads the text without Fasih's diacritizer (Rawi, Barq or both), and vowels it as it was trained to. The harakat you write, and those of your pronunciation dictionary, are still read exactly as Fasih reads them. Not checked: it reads Fasih's diacritics, like every Fasih voice."
+msgstr "عند التحديد: يقرأ صوت Phonon العربي النص دون مُشكِّل فصيح (راوي أو برق أو كليهما)، ويشكِّله كما دُرِّب. وتبقى الحركات التي تكتبها أنت، وحركات قاموس النطق، تُقرأ كما يقرؤها فصيح تمامًا. وعند عدم التحديد: يقرأ تشكيل فصيح، ككل صوت من أصوات فصيح."
+
+msgid "Say the &final haraka of a sentence when Fasih keeps it"
+msgstr "نطق ال&حركة الأخيرة في الجملة حين يُبقيها فصيح"
+
+msgid "Phonon stops on the last consonant of a sentence whatever its haraka. With Full case endings on, or the pause at the end of sentences off, this has the last word's ending said all the same (البابُ is heard bābu), without changing how the sentence ends in tune."
+msgstr "يقف Phonon على الحرف الأخير من الجملة أيًّا كانت حركته. فإذا كان الإعراب الكامل مفعَّلًا، أو الوقف في آخر الجمل معطَّلًا، جعل هذا الخيار حركة الكلمة الأخيرة تُنطق مع ذلك (البابُ تُسمع «بابُو»)، دون أن يتغيَّر نغم آخر الجملة."
+
+msgid "Model's own &variation"
+msgstr "&تنويع النموذج نفسه"
+
+msgid "Va&riation:"
+msgstr "ال&تنويع:"
+
+msgid "Variation"
+msgstr "التنويع"
+
+msgid "How much each reading may differ from the last; 0 reads a sentence the same way every time."
+msgstr "مقدار ما قد تختلف فيه كل قراءة عن سابقتها؛ و0 يقرأ الجملة بالطريقة نفسها كل مرة."
+
+msgid "Use the &graphics card when it works (Vulkan); otherwise the processor"
+msgstr "استخدام بطاقة ال&رسوميات حين تعمل (Vulkan)، وإلا فالمعالج"
+
+msgid "Show in NVDA's &log what each Phonon voice is given, piece by piece"
+msgstr "عرض ما يُعطى لكل صوت Phonon في &سجل NVDA، قطعةً قطعة"
+
+msgid "&Measure the voices again"
+msgstr "&قياس الأصوات من جديد"
+
+msgid "Every Phonon voice is matched to Fasih's own voices in loudness, speed and tone the first time it speaks; this does it again."
+msgstr "يُضبط كل صوت من أصوات Phonon على أصوات فصيح في الارتفاع والسرعة والنبرة أول مرة يتكلم؛ وهذا يعيد ذلك."
+
+msgid "Each Phonon voice will be measured again the next time it speaks."
+msgstr "سيُقاس كل صوت من أصوات Phonon من جديد في المرة القادمة التي يتكلم فيها."
+
+msgid "Phonon voice&s..."
+msgstr "أصوات &Phonon..."
+
+msgid "Download optional Phonon voices (Gradium) in Arabic and other languages, and set how they read"
+msgstr "تنزيل أصوات Phonon الاختيارية (Gradium) بالعربية ولغات أخرى، وضبط طريقة قراءتها"

@@ -229,6 +229,13 @@ def _arabic_attached(text):
     return _AMOUNT_CODE.sub(lambda m: m.group(1) + " " + _CODES[m.group(2)], text)
 
 
+def _mark_wasl(text):
+    """2.23: hamzat al-wasl; for a Phonon main voice, a long vowel before it keeps its written letter (its model was
+    trained on ordinary spelling and reads فِي ٱلْ as said), where Fasih's voices are given the spoken short vowel."""
+    from .arabic import ar_prep
+    return ar_prep.mark_wasl(text, shorten=not options.get("standard_spelling"))
+
+
 def _step(fn, text):
     try:
         out = fn(text)
@@ -290,7 +297,7 @@ def process(text, diacritize=True, is_cancelled=None):
         if new != text and not new.strip():
             return new
         if new in _INV_NAMES.values():
-            return _engine_safe(_step(ar_prep.mark_wasl, new))
+            return _engine_safe(_step(_mark_wasl, new))
         text = new
     # 2.2: the user's entries first, then the default rules, each on the text as written: what an entry produced is not
     # rewritten by another entry or by a default rule (it still goes through the diacritizer and the rest)
@@ -310,7 +317,7 @@ def process(text, diacritize=True, is_cancelled=None):
             return "\u0623\u064e\u0644\u0650\u0641\u064c"
         if name != out:
             # a name is said on its own, so in its pausal form (شَدَّة, not شَدَّةٌ)
-            return _engine_safe(_step(ar_prep.mark_wasl, _step(ar_prep.pausal_ending, _alif_fatha(name))))
+            return _engine_safe(_step(_mark_wasl, _step(ar_prep.pausal_ending, _alif_fatha(name))))
     if options.get("read_emojis", True):
         out = _step(dm.replace_emojis, out)
     if not _AR.search(out):
@@ -682,7 +689,7 @@ def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None):
     except Exception:
         pass
     if pt.is_pre_diacritized_spelling(out):
-        return _step(ar_prep.mark_wasl, _alif_marks(_alif_fatha(out)))
+        return _step(_mark_wasl, _alif_marks(_alif_fatha(out)))
     out = _step(_tanween_pre, out)
     authored = _authored(out)
     try:
@@ -692,7 +699,9 @@ def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None):
     # 2.1: a fully vowelled text (the Qur'an, poetry, hadith, school books) keeps the case endings its author wrote
     letters = len(re.findall("[\u0621-\u064A]", out))
     vowelled = letters > 3 and len(_MARKS_RE.findall(out)) >= 0.6 * letters
-    if diacritize and _boot():
+    # 2.23: a Phonon voice that reads with its own diacritics: no diacritizer, and none of the words it would vowel
+    own = bool(options.get("skip_diacritizer"))
+    if diacritize and not own and _boot():
         try:
             from .arabic import ar_tashkeel
             bare, had = _strip_lone_tanween(out)
@@ -708,7 +717,8 @@ def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None):
     out = _step(_tanween_post, out)
     proofing = options.get("proofing", False)     # 2.2: the writer's harakat exactly as written
     if diacritize and not vowelled and not proofing:
-        out = _step(lambda t: _fixed_words(t, authored), out)
+        if not own:
+            out = _step(lambda t: _fixed_words(t, authored), out)
         out = _step(_phrase_breaks, out)
     if not options.get("full_case", False) and not vowelled and not proofing:
         out = _step(ar_prep.light_case, out)     # everyday reading: no case endings mid-phrase
@@ -720,7 +730,7 @@ def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None):
         # vowel, the last word's included
         out = _step(ar_prep.pausal_ending, out)
         out = _step(_tanween_post, out)
-    return _step(ar_prep.mark_wasl, out)
+    return _step(_mark_wasl, out)
 
 
 # ---------------------------------------------------------------- Latin text without a secondary voice

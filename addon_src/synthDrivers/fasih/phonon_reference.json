@@ -1,0 +1,35 @@
+{
+ "ar": {
+  "voice": "Aseel+Riad",
+  "gender": "male",
+  "lufs": -19.54,
+  "speaking_s": 9.69,
+  "bands": [
+   -6.02,
+   -12.13,
+   -24.38
+  ]
+ },
+ "en": {
+  "voice": "Bdl",
+  "gender": "male",
+  "lufs": -23.06,
+  "speaking_s": 8.1,
+  "bands": [
+   -4.51,
+   -12.51,
+   -19.58
+  ]
+ },
+ "fr": {
+  "voice": "Elise",
+  "gender": "female",
+  "lufs": -19.11,
+  "speaking_s": 9.08,
+  "bands": [
+   -5.13,
+   -12.04,
+   -13.87
+  ]
+ }
+}
