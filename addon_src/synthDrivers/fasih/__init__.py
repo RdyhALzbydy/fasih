@@ -75,6 +75,30 @@ import buildVersion
 
 module_dir = os.path.dirname(__file__)
 config_path = os.path.join(globalVars.appArgs.configPath, "Fasih-config")
+
+# 2.23: timings for finding where a delay comes from. With a file named "profile" in Fasih-config (made by hand; NVDA
+# restarted), the driver and the engine append to Fasih-config/timing.log: when the text was ready, when each piece was
+# chosen and joined, and when the first sound reached NVDA. Nothing is written without that file.
+_PROFILE = None
+try:
+    if os.path.isfile(os.path.join(config_path, "profile")):
+        _PROFILE = os.path.join(config_path, "timing.log")
+        os.environ["FASIH_PROFILE_FILE"] = _PROFILE
+except Exception:
+    _PROFILE = None
+
+
+_prof_t0 = [0.0]
+
+
+def _prof(line):
+    if _PROFILE:
+        try:
+            with open(_PROFILE, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except Exception:
+            pass
+
 _MOVED_TO_PACKS = ("Jamal", "Nour", "Sami", "Faris", "Huda", "Karim", "Rima", "Lamees", "Zayd", "Reem")
 
 
@@ -521,6 +545,8 @@ class AudioPlayer:
             pass
         if not data:
             return
+        if self.__first and globals().get("_PROFILE"):
+            _prof("first sound to NVDA's player at +%.0f ms" % (1000 * (time.time() - _prof_t0[0])))
         if self.__first:
             # 2.2: the first sound of a message is played at once. It used to wait for the engine's second block, and a
             # premium voice makes that block only once it has chosen the units of the next stretch of the sentence:
@@ -802,6 +828,8 @@ class SpeakText:
         if self.__cancel_flag.is_set():
             return
         final = getattr(self, "final", True)
+        if _PROFILE:
+            _prof("message of %d bytes to the engine at +%.0f ms" % (len(self.__text or b""), 1000 * (time.time() - _prof_t0[0])))
         msg = self._new_message(self.__text)
         if not msg:
             # 2.2: one retry with only letters, digits and plain punctuation; then a short tone, the marks and (at the end)
@@ -2221,6 +2249,9 @@ class SynthDriver(SynthDriver):
                 super().terminate()
 
     def speak(self, speechSequence):
+        if _PROFILE:
+            _prof_t0[0] = time.time()
+            _prof("--- speak (%d items)" % len(speechSequence))
         seq = _attach_lone_numbers(list(speechSequence),
                                    arabic_first=arabic_pipeline.options.get("mixed_priority", "auto") == "arabic")
         primary = self.__profile.split("+")[0]
