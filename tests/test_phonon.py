@@ -119,6 +119,8 @@ check("a long sentence is cut at the limit the user set", max(len(x) for x in _g
 check("0 leaves every sentence whole, however long", _g["_neural_pieces"](_long + " جملة ثانية.", 0) == [_long, "جملة ثانية."],
       [len(x) for x in _g["_neural_pieces"](_long + " جملة ثانية.", 0)])
 check("the setting is in Speech settings, 400 by default", 'NumericDriverSetting("pieceLimit"' in drv and "defaultVal=400" in drv)
+check("compact and premium voices follow the same limit (0: none)",
+      'limit = int(arabic_pipeline.options.get("piece_limit", 400))' in drv and "if limit and len(piece) > limit" in drv and "len(piece) > 400" not in drv)
 shutil.rmtree(tmp, ignore_errors=True)
 
 # --- phonon_host, when a runtime and a model are given ---

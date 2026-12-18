@@ -1051,11 +1051,17 @@ def _sentence_groups(text, size=200, most=400):
     return [p for p in out if p]
 
 
-def _sentences(text, shortest=25):
+def _sentences(text, shortest=25, limit=None):
     """1.3: one sentence per piece, so every sentence is its own utterance. The voices were
     trained one sentence per recording; deep into a long utterance some (Nabil) lose their
     pitch and voicing. A piece shorter than `shortest` characters joins the next one, and a
-    sentence longer than 400 characters is cut further. Joined back, the pieces are the text."""
+    sentence longer than the user's limit (Speech settings, 400 characters at first; 0: none) is cut further, at a
+    sentence end, a comma or a space. Joined back, the pieces are the text."""
+    if limit is None:
+        try:
+            limit = int(arabic_pipeline.options.get("piece_limit", 400))
+        except (NameError, ValueError, TypeError):
+            limit = 400
     out, start = [], 0
     for m in _SENT_END_RUN.finditer(text):
         if m.end() - start >= shortest:
@@ -1068,7 +1074,7 @@ def _sentences(text, shortest=25):
             out.append(text[start:])
     res = []
     for piece in out:
-        res.extend(_sentence_groups(piece) if len(piece) > 400 else [piece])
+        res.extend(_sentence_groups(piece, size=max(50, limit // 2), most=limit) if limit and len(piece) > limit else [piece])
     return [x for x in res if x]
 
 
@@ -1767,9 +1773,10 @@ class SynthDriver(SynthDriver):
         DriverSetting("mixedPriority", _("Mixed Arabic and Latin text"), defaultVal="auto", availableInSettingsRing=True),
         DriverSetting("diacritizer", _("Diacritizer"), defaultVal="rawi_barq", availableInSettingsRing=True),
         BooleanDriverSetting("trimSilence", _("Start speaking without leading silence"), defaultVal=True),
-        # 2.23: the longest piece of a long sentence sent at once to a downloaded voice (Phonon, neural, Cadence Pulse);
-        # 0: a sentence always goes whole, however long (speech can then take longer to start)
-        NumericDriverSetting("pieceLimit", _("Longest piece of a sentence for downloaded voices (characters, 0 for no limit)"),
+        # 2.23: the longest piece of a long sentence given at once to any voice (compact, premium, Phonon, neural, Cadence
+        # Pulse), in NVDA and in Convert text to audio; 0: a sentence always goes whole, however long (speech can then take
+        # longer to start, and some compact voices lose pitch deep into a very long one)
+        NumericDriverSetting("pieceLimit", _("Longest piece of a sentence (characters, 0 for no limit)"),
                              defaultVal=400, minVal=0, maxVal=4000, minStep=50, normalStep=50, largeStep=500,
                              availableInSettingsRing=False),
     ] + [
