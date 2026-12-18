@@ -12,6 +12,9 @@
 # the DLL needs no Visual C++ redistributable. A processor without AVX2 cannot run it: offer it only where the CPU has
 # AVX2, or build a second DLL without -C target-cpu.
 #
+# The ptts_ffi.dll Fasih publishes was cross-built from Linux the same way, with cargo-zigbuild for the
+# x86_64-pc-windows-gnu target and ptts_ffi.def as its export list (-C link-arg=ptts_ffi.def); either build works.
+#
 # usage: addon_src/phonon_host/build_runtime.sh [WORK_DIR]   (default: ./build/phonon-runtime)
 # output: WORK_DIR/out/ptts_ffi.dll and ptts_ffi.dll.sha256 (as sha256sum prints it, for the catalogue)
 set -e
@@ -32,6 +35,11 @@ if [ "$(git -C "$SRC" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$COMM
   git -C "$SRC" checkout -q --force "$COMMIT"
 fi
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "xn-ptts is not at $COMMIT" >&2; exit 1; }
+# 3.0: Fasih's one change to the runtime: ptts_set_condition, so phonon_host can set the model's own speed
+# (duration_delta). Applied on a clean checkout; nothing else in xn-ptts is changed.
+HERE=$(cd "$(dirname "$0")" && pwd)
+git -C "$SRC" checkout -q -- .
+git -C "$SRC" apply "$HERE/ptts-set-condition.patch"
 
 rustup target add "$TARGET" >/dev/null
 ( cd "$SRC" && RUSTFLAGS="-C target-cpu=x86-64-v3 -C target-feature=+crt-static" \

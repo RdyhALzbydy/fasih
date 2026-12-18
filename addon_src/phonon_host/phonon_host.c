@@ -26,6 +26,8 @@
  *   'W' uint32 n, text[n]          warm-up: says the text and throws the sound away, so the first sentence of a voice
  *                                  does not pay for the model's first run (a quarter of a second)  -> uint32 1, or 0
  *   'H' uint32 hold (1: a sentence waits until the computer can keep up with it; 0: it starts at once) -> uint32 1
+ *   'D' float d                    the model's own speed (duration_delta, below 0 faster; Fasih's runtime build only)
+ *                                  -> uint32 1, or 0 when the runtime or the model has no such control
  *   'S' uint32 n, text[n] (UTF-8), float tempo, float pitch, float gain, float eq_low_db, float eq_mid_db,
  *       float eq_high_db, float max_pause_s
  *        -> blocks of uint32 count + int16 samples[count], ending with uint32 0 (0xFFFFFFFF: the request failed).
@@ -63,6 +65,7 @@ static bool (*p_speak)(void *, const char *, FrameFn, void *, PttsResult *);
 static bool (*p_set_voice)(void *, const char *);
 static bool (*p_set_language)(void *, const char *);
 static bool (*p_set_temperature)(void *, float);
+static bool (*p_set_condition)(void *, const char *, float);   /* 3.0: Fasih's own runtime build only */
 static const char *(*p_last_error)(const void *);
 static void *eng;
 
@@ -400,6 +403,16 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
          * ones say too little, and a guess too low there breaks the speech a few seconds in */
         int sure = word_done || rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
+        /* 3.0: a computer whose steady pace, learned on the sentences before, keeps well ahead of the speech starts after
+         * a fixed first part (two frames of sound, at least the floor) instead of being judged on the first frames, which
+         * carry the model's start-up and are slower than the rest: at Rate boost that judgement waited 0.4 s for a
+         * paragraph that was then made in three quarters of the time it took to say */
+        if (learned_per > 0 && learned_per < 0.8 * out_per && rq.frames_est * out_per >= 0.35) {
+            double fixed = 2 * out_per;
+            need = fixed > START_FLOOR_S ? fixed : START_FLOOR_S;
+            if (need < 1.25 * learned_wait) need = 1.25 * learned_wait;
+            sure = 1;
+        }
         /* 2.23: never less than the floor, nor less than the longest wait for frames seen near the start of the
          * sentences before (with a margin); a word that is over (word_done), or shorter than that, is sent whole */
         double least = START_FLOOR_S > 1.25 * learned_wait ? START_FLOOR_S : 1.25 * learned_wait;
@@ -523,7 +536,14 @@ static char *utf8(const wchar_t *w) {
 int wmain(int argc, wchar_t **argv) {
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
+    /* 3.0: no input buffer. A stop ('C') is looked for in the pipe itself (PeekNamedPipe); a buffered read could take it
+     * out of the pipe along with the request before it, where that check would never see it, and the whole sentence
+     * was then made before the stop was read */
+    setvbuf(stdin, NULL, _IONBF, 0);
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    /* 3.0: speech comes before the browser and NVDA's other work, so a busy computer does not starve it */
+    SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     in_f = stdin; out_f = stdout;
     if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu]\n"); return 2; }
     /* the runtime's own folder is searched for libunwind.dll, which it needs */
@@ -533,6 +553,7 @@ int wmain(int argc, wchar_t **argv) {
 #else
 #define SYM(lib, name) dlsym(lib, name)
 int main(int argc, char **argv) {
+    setvbuf(stdin, NULL, _IONBF, 0);              /* 3.0: as on Windows, so poll() sees every stop */
     in_f = stdin; out_f = stdout;
     if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu]\n"); return 2; }
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
@@ -547,6 +568,7 @@ int main(int argc, char **argv) {
         *(void **)&p_set_language = SYM(lib, "ptts_set_language");
         *(void **)&p_set_temperature = SYM(lib, "ptts_set_temperature");
         *(void **)&p_last_error = SYM(lib, "ptts_last_error");
+        *(void **)&p_set_condition = SYM(lib, "ptts_set_condition");
     }
     {
         /* Fasih's timing log, when the user turned it on (the environment is NVDA's, set by the driver) */
@@ -599,6 +621,12 @@ int main(int argc, char **argv) {
             if (!rd(&h, 4)) break;
             hold_mode = h ? 1 : 0;
             wr_u32(1); fflush(out_f); continue;
+        }
+        if (c == 'D') {                               /* 3.0: the model's own speed (duration_delta; below 0 is faster) */
+            float d;
+            if (!rd(&d, 4)) break;
+            wr_u32(p_set_condition && isfinite(d) && d >= -3 && d <= 3 && p_set_condition(eng, "duration_delta", d) ? 1 : 0);
+            fflush(out_f); continue;
         }
         if (c == 'W') {
             static char w[512];

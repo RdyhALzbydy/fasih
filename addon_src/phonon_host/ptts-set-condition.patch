@@ -1,0 +1,105 @@
+diff --git a/ptts-ffi/src/coreml.rs b/ptts-ffi/src/coreml.rs
+index ac75217..b169c77 100644
+--- a/ptts-ffi/src/coreml.rs
++++ b/ptts-ffi/src/coreml.rs
+@@ -131,6 +131,10 @@ impl Engine {
+     }
+ 
+     /// Seed the sampling from the next utterance on.
++    pub fn set_condition(&mut self, _name: &str, _value: f32) -> Result<(), String> {
++        Err("conditioners are not supported on Apple devices".to_string())
++    }
++
+     pub fn set_seed(&mut self, seed: u64) {
+         self.phonon.set_seed(seed);
+     }
+diff --git a/ptts-ffi/src/cpu.rs b/ptts-ffi/src/cpu.rs
+index 7118f14..9628956 100644
+--- a/ptts-ffi/src/cpu.rs
++++ b/ptts-ffi/src/cpu.rs
+@@ -9,6 +9,7 @@ use crate::{PTTS_UNIT_CPU, PttsResult};
+ use ptts::checkpoint::read_config;
+ use ptts::preprocess::Normalize;
+ use ptts::synth::{DeviceKind, Quant, SpeechOptions, Synth, SynthBuilder};
++use std::collections::HashMap;
+ use std::path::Path;
+ 
+ /// Weight files tried in order, with the format each loads as.
+@@ -28,6 +29,8 @@ pub struct Engine {
+     normalize: Normalize,
+     /// Samples per frame, to count frames in what the stream hands back.
+     frame_size: usize,
++    /// Conditioner values set with `set_condition` (e.g. `duration_delta`), all re-applied on each change.
++    conditions: HashMap<String, String>,
+ }
+ 
+ impl Engine {
+@@ -65,6 +68,7 @@ impl Engine {
+             normalize,
+             synth,
+             frame_size,
++            conditions: HashMap::new(),
+         })
+     }
+ 
+@@ -101,6 +105,16 @@ impl Engine {
+         self.temperature = Some(temperature);
+     }
+ 
++    /// Set one of the checkpoint's conditioners (`duration_delta`: below 0 speaks faster) from the
++    /// next utterance on. Fails, changing nothing, for a name the checkpoint has no conditioner for.
++    pub fn set_condition(&mut self, name: &str, value: f32) -> Result<(), String> {
++        let mut c = self.conditions.clone();
++        c.insert(name.to_string(), value.to_string());
++        self.synth.set_conditions(c.clone()).map_err(|e| e.to_string())?;
++        self.conditions = c;
++        Ok(())
++    }
++
+     /// Seed the sampling from the next utterance on.
+     pub fn set_seed(&mut self, seed: u64) {
+         self.seed = Some(seed);
+diff --git a/ptts-ffi/src/lib.rs b/ptts-ffi/src/lib.rs
+index 1ed1124..5b8d917 100644
+--- a/ptts-ffi/src/lib.rs
++++ b/ptts-ffi/src/lib.rs
+@@ -278,6 +278,39 @@ pub unsafe extern "C" fn ptts_set_temperature(h: *mut PttsHandle, temperature: f
+     }
+ }
+ 
++/// Set one of the model's conditioners from the next `ptts_speak` on, e.g. `duration_delta`
++/// (below 0 speaks faster, small values work best). Returns false for a name the checkpoint has
++/// no conditioner for, or a value that is not finite; see `ptts_last_error`.
++///
++/// # Safety
++/// `h` must come from `ptts_new`; `name` must be a NUL-terminated UTF-8 string.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn ptts_set_condition(h: *mut PttsHandle, name: *const c_char, value: f32) -> bool {
++    let h = unsafe { &mut *h };
++    let name = match unsafe { CStr::from_ptr(name) }.to_str() {
++        Ok(n) => n,
++        Err(_) => {
++            h.last_error = Some(c_string("the conditioner's name is not UTF-8"));
++            return false;
++        }
++    };
++    if !value.is_finite() {
++        h.last_error = Some(c_string("the conditioner's value must be finite"));
++        return false;
++    }
++    match catch_unwind(AssertUnwindSafe(|| h.engine.set_condition(name, value))) {
++        Ok(Ok(())) => true,
++        Ok(Err(e)) => {
++            h.last_error = Some(c_string(&e));
++            false
++        }
++        Err(_) => {
++            h.last_error = Some(c_string("the runtime failed while setting a conditioner"));
++            false
++        }
++    }
++}
++
+ fn check_temperature(temperature: f32) -> Result<(), String> {
+     // Not finite rules out NaN too. An infinite one would only fail at the next `ptts_speak`.
+     if !temperature.is_finite() || temperature < 0.0 {

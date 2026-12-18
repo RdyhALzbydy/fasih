@@ -180,6 +180,44 @@ short, _s = fake_run(sentence_pause=100, paragraph_pause=100)
 check("100 ms after every sentence and paragraph: the voice's own 150 ms of silence is replaced (%d ms)" % ms(short),
       ms(short) == 5 * 220 + 5 * 100)
 
+# 3.0: pauses follow a faster speech; a sentence the voice cannot say is left out; a stopped conversion resumes
+fast, _s = fake_run(sentence_pause=1000, paragraph_pause=2000, speed=2.0)
+check("at twice the speed the chosen pauses are halved (%d ms)" % ms(fast), ms(fast) == 5 * 220 + 3 * 500 + 2 * 1000)
+
+
+class BadSynth(FakeSynth):
+    def speak(self, seq):
+        if seq[0] == "ب.":
+            raise RuntimeError("cannot say it")
+        FakeSynth.speak(self, seq)
+
+
+def run_with(cls, **kw):
+    pt = FakePoint(); pairs = []
+    for _k in range(2):
+        t_ = convert_mod.Target(); pairs.append((cls(t_, pt), t_))
+    w = MemWriter()
+    secs = convert_mod.run(pairs, "أ. ب. ج.\n\nد. هـ.", w, pt, sentence_pause=100, paragraph_pause=100, **kw)
+    return secs, w, pairs
+sk = []
+secs, _w, _p = run_with(BadSynth, skipped=sk)
+check("a sentence that cannot be said is tried again, then left out with half a second of silence (%d ms)" % ms(secs),
+      sk == [(2, "ب.")] and ms(secs) == 4 * 320 + 500)
+jdir = tempfile.mkdtemp()
+jp = os.path.join(jdir, "j.bin")
+whole_secs, whole_w, _p = run_with(FakeSynth, journal=convert_mod.Journal(jp))
+check("every piece is kept for a resume", convert_mod.Journal(jp).done() == 5)
+with open(jp, "r+b") as f:                     # a crash in the middle of the fourth piece
+    f.truncate(convert_mod.Journal(jp).size_kept() - 10)
+check("a piece cut short is not counted", convert_mod.Journal(jp).done() == 4)
+secs2, w2, pairs2 = run_with(FakeSynth, journal=convert_mod.Journal(jp))
+said2 = [x for s_, _t in pairs2 for x in s_.said]
+check("a resumed conversion speaks only what is left and gives the same sound",
+      sorted(said2) == sorted(["هـ."]) and bytes(w2.data) == bytes(whole_w.data), said2)
+check("resume key: same text and settings, same key", convert_mod.resume_key("a", {"r": 1}) == convert_mod.resume_key("a", {"r": 1})
+      != convert_mod.resume_key("a", {"r": 2}))
+check("a Phonon voice converts with fewer copies", convert_mod.workers_wanted("phonon:ar:Bilal") <= max(1, (os.cpu_count() or 2) // 4))
+
 # ---------- a whole conversion through the driver ----------
 rl, ad = os.environ.get("FASIH_TEST_RHVOICE_LIB"), os.environ.get("FASIH_TEST_ADDON")
 if rl and ad and os.path.isfile(os.environ["FASIH_AUDIO_LIB"]):

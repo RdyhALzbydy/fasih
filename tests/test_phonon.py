@@ -39,6 +39,14 @@ check("alif wasla, Quranic signs and tatweel become what the model has tokens fo
 check("shadda is put before its vowel, as the model's pieces have it",
       phonon.prep_arabic("\u0631\u0628\u0650\u0651", False) == "\u0631\u0628\u0651\u0650")
 
+# 3.0: only the end of what is said is a sentence's end; a piece that goes on keeps its last word as written
+check("a piece that goes on: its last word is not given a final vowel",
+      phonon.prep_arabic("\u0641\u064e\u062a\u064e\u062d\u064e \u0648\u064e\u062f\u064e\u062e\u064e\u0644\u064e", True, False).endswith("\u0644\u064e"))
+check("the end of what is said: its last word is given its final vowel",
+      phonon.prep_arabic("\u0641\u064e\u062a\u064e\u062d\u064e \u0648\u064e\u062f\u064e\u062e\u064e\u0644\u064e", True, True).endswith("\u0644\u064e\u0627"))
+check("a full stop inside a piece that goes on still ends its sentence",
+      "\u0628\u064f\u0648." in phonon.prep_arabic("\u0627\u0644\u0628\u064e\u0627\u0628\u064f. \u062b\u064f\u0645\u0651\u064e", True, False))
+
 # --- installed voices: listed only once the runtime and a model are there ---
 tmp = tempfile.mkdtemp()
 check("nothing is offered before anything is downloaded", phonon.voices(tmp) == [] and not phonon.ready(tmp))
@@ -56,6 +64,11 @@ os.makedirs(os.path.join(tmp, "models", "q8"))
 for f in ("config.json", "tokenizer.json", "model.q8.gguf"):
     open(os.path.join(tmp, "models", "q8", f), "w").write("{}")
 check("a model with only the 8-bit weights is complete", phonon._model_present(tmp, "models/q8") and not phonon._model_present(tmp, "models/none"))
+open(os.path.join(tmp, "bin", "ptts_ffi_fast.dll"), "w").write("x")
+_m = {"runtime": {"files": ["bin/ptts_ffi.dll", "bin/libunwind.dll"], "library": "bin/ptts_ffi.dll", "fast": "abc"}, "models": {}, "voices": {}, "cal": {}}
+check("Fasih's runtime build is used only where the processor has AVX2 (Windows)", phonon.runtime_library(tmp, _m).endswith("ptts_ffi.dll") and not phonon.cpu_avx2())
+_m["runtime"]["fast_failed"] = True
+check("a build that failed to start is no longer tried", phonon.fast_library(tmp, _m) is None)
 check("a model alone, without the runtime, offers nothing", phonon.voices(tmp) == [])
 phonon.write_manifest(tmp, {"runtime": {"files": ["bin/ptts_ffi.dll", "bin/libunwind.dll"], "library": "bin/ptts_ffi.dll"},
     "models": {"ar": {"dir": "models/ar", "languages": ["ar"]}, "base": {"dir": "models/base", "languages": ["en", "fr", "de", "es", "pt"]}},

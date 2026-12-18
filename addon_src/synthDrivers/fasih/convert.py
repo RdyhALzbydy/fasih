@@ -2,8 +2,10 @@
 to a file (audio_out) instead of the speakers, while NVDA goes on speaking with its own voice. NVDA's speech ignores
 this instance's notifications, which name it rather than NVDA's synthesizer."""
 import array
+import hashlib
 import os
 import re
+import struct
 import sys
 import threading
 import time
@@ -84,14 +86,119 @@ def _free_mb():
     return None
 
 
-def workers_wanted():
+PHONON_WORKER_MB = 450   # 3.0: a Phonon voice converting carries a driver and a copy of the model
+
+
+def workers_wanted(voice=None):
     """How many voices speak at once: every processor core but one (kept for NVDA), as many as half the free memory
-    allows, at most 32."""
-    n = max(1, min(MAX_WORKERS, (os.cpu_count() or 2) - 1))
+    allows, at most 32. 3.0: a Phonon voice's model already works on every core, so one copy for every four (two
+    physical cores each), and more memory each."""
+    cores = os.cpu_count() or 2
+    phonon = bool(voice) and str(voice).startswith("phonon:")
+    n = max(1, min(MAX_WORKERS, cores // 4 if phonon else cores - 1))
     free = _free_mb()
     if free is not None:
-        n = max(1, min(n, free // 2 // PER_WORKER_MB))
+        n = max(1, min(n, free // 2 // (PHONON_WORKER_MB if phonon else PER_WORKER_MB)))
     return n
+
+
+# --- 3.0: a conversion that stopped (a crash, a stop, a voice that failed) goes on where it stopped next time --------
+def resume_key(text, settings):
+    """What a conversion is: its text and everything that changes its sound."""
+    h = hashlib.sha256(text.encode("utf-8"))
+    h.update(repr(sorted(settings.items())).encode("utf-8"))
+    return h.hexdigest()[:24]
+
+
+class Journal:
+    """The sound of each finished piece, in order, in a file of Fasih's settings folder, so a conversion that stopped is
+    taken up again from its next piece. Removed when the conversion is saved."""
+
+    def __init__(self, path):
+        self.path = path
+        self.f = None
+
+    def done(self):
+        """How many pieces are kept (a piece cut short by a crash is not counted)."""
+        return sum(1 for _r in self.read())
+
+    def read(self):
+        """Each kept piece: (index, [(rate, data)], pause ms or None)."""
+        try:
+            f = open(self.path, "rb")
+        except OSError:
+            return
+        with f:
+            while True:
+                head = f.read(8)
+                if len(head) < 8:
+                    return
+                i, n = struct.unpack("<II", head)
+                chunks = []
+                for _k in range(n):
+                    h2 = f.read(8)
+                    if len(h2) < 8:
+                        return
+                    rate, size = struct.unpack("<II", h2)
+                    data = f.read(size)
+                    if len(data) < size:
+                        return
+                    chunks.append((rate, data))
+                tail = f.read(4)
+                if len(tail) < 4:
+                    return
+                (pause,) = struct.unpack("<i", tail)
+                yield i, chunks, (None if pause < 0 else pause)
+
+    def keep(self, i, chunks, pause, good_until=None):
+        if self.f is None:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            self.f = open(self.path, "r+b" if os.path.exists(self.path) else "wb")
+            self.f.seek(good_until if good_until is not None else 0)
+            self.f.truncate()
+        self.f.write(struct.pack("<II", i, len(chunks)))
+        for rate, data in chunks:
+            self.f.write(struct.pack("<II", rate, len(data)))
+            self.f.write(data)
+        self.f.write(struct.pack("<i", -1 if pause is None else int(pause)))
+        self.f.flush()
+
+    def size_kept(self):
+        """Where the last whole piece ends in the file."""
+        end = 0
+        try:
+            with open(self.path, "rb") as f:
+                while True:
+                    head = f.read(8)
+                    if len(head) < 8:
+                        break
+                    _i, n = struct.unpack("<II", head)
+                    ok = True
+                    for _k in range(n):
+                        h2 = f.read(8)
+                        if len(h2) < 8:
+                            ok = False
+                            break
+                        _rate, size = struct.unpack("<II", h2)
+                        f.seek(size, 1)
+                    if not ok or len(f.read(4)) < 4:
+                        break
+                    end = f.tell()
+        except OSError:
+            pass
+        return end
+
+    def close(self):
+        if self.f is not None:
+            self.f.close()
+            self.f = None
+
+    def remove(self):
+        self.close()
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
 
 
 _SENT_END = re.compile(r"(?<=[.!?\u061f\u06d4\u3002\u2026])\s+")
@@ -153,11 +260,18 @@ class Piece:
 
 
 def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.0,
-        sentence_pause=SENTENCE_PAUSE_MS, paragraph_pause=PARAGRAPH_PAUSE_MS):
+        sentence_pause=SENTENCE_PAUSE_MS, paragraph_pause=PARAGRAPH_PAUSE_MS, speed=1.0, journal=None, skipped=None):
     """Speak `text` into `writer` with the driver instances in `synths` (pairs of (synth, target)), each speaking its
     own pieces at the same time; the pieces are written in order. progress(done, total) is called as they are
     written; cancel is a threading.Event. sentence_pause and paragraph_pause are milliseconds of silence, or None
-    for the voice's own pauses. Returns the seconds of sound written."""
+    for the voice's own pauses. Returns the seconds of sound written.
+    3.0: speed (how much faster than rate 50 the voice speaks) shortens the chosen pauses as much, so they keep their
+    place in the speech. journal (a Journal): the pieces already made in a conversion that stopped are written from it
+    and only the rest is spoken, and each new piece is kept there. A piece the voice cannot say is tried once more, then
+    left out (a short silence in its place) and its text added to skipped (a list), instead of ending the conversion."""
+    if speed and speed > 1.0:
+        sentence_pause = None if sentence_pause is None else int(sentence_pause / speed)
+        paragraph_pause = None if paragraph_pause is None else int(paragraph_pause / speed)
     items = book_text.pieces(text)
     if sentence_pause is not None:
         items = by_sentence(items, _splitter(synths))
@@ -174,7 +288,21 @@ def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.
     results = {}
     errors = []
     lock = threading.Condition()
-    nxt = [0]
+    start = 0
+    if journal is not None:
+        good = journal.size_kept()
+        for i, chunks, pause in journal.read():
+            if i != start or i >= total:
+                break
+            for rate, data in chunks:
+                writer.write(data, rate)
+            if pause:
+                writer.silence(pause)
+            start += 1
+            if progress:
+                progress(start, total)
+        journal_end = good
+    nxt = [start]
 
     def work(synth, target):
         ev = events[id(synth)]
@@ -185,19 +313,35 @@ def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.
                     if i >= total:
                         return
                     nxt[0] += 1
-                piece = Piece()
-                target.writer = piece
-                ev.clear()
-                synth.speak([items[i][0]])
-                last, seen = time.time(), 0
-                while not ev.wait(0.1):
-                    if cancel.is_set():
-                        synth.cancel()
-                        return
-                    if piece.samples != seen:
-                        last, seen = time.time(), piece.samples
-                    elif time.time() - last > stall:
-                        raise RuntimeError("the voice stopped answering during piece %d of %d" % (i + 1, total))
+                for attempt in (0, 1):
+                    piece = Piece()
+                    target.writer = piece
+                    ev.clear()
+                    try:
+                        synth.speak([items[i][0]])
+                        last, seen = time.time(), 0
+                        while not ev.wait(0.1):
+                            if cancel.is_set():
+                                synth.cancel()
+                                return
+                            if piece.samples != seen:
+                                last, seen = time.time(), piece.samples
+                            elif time.time() - last > stall:
+                                raise RuntimeError("the voice stopped answering during piece %d of %d" % (i + 1, total))
+                        break
+                    except Exception:
+                        try:
+                            synth.cancel()
+                        except Exception:
+                            pass
+                        if skipped is None:
+                            raise
+                        if attempt:
+                            # tried twice: left out, so one bad sentence does not lose the whole book
+                            piece = Piece()
+                            piece.failed = True
+                            with lock:
+                                skipped.append((i + 1, items[i][0]))
                 target.writer = None
                 with lock:
                     results[i] = piece
@@ -213,7 +357,7 @@ def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.
     try:
         for t in threads:
             t.start()
-        for i in range(total):
+        for i in range(start, total):
             with lock:
                 while i not in results and not errors and not cancel.is_set():
                     lock.wait(0.2)
@@ -222,12 +366,20 @@ def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.
                 if cancel.is_set():
                     raise Cancelled()
                 piece = results.pop(i)
+            if i < start:
+                continue
             pause = paragraph_pause if items[i][1] else sentence_pause
             chunks = piece.chunks if pause is None else trim_tail(piece.chunks)
             for rate, data in chunks:
                 writer.write(data, rate)
             if piece.samples and pause:
                 writer.silence(pause)
+            elif getattr(piece, "failed", False):
+                writer.silence(500)
+            if journal is not None:
+                journal.keep(i, chunks, pause if piece.samples else (500 if getattr(piece, "failed", False) else None),
+                             journal_end)
+                journal_end = None
             if progress:
                 progress(i + 1, total)
     except BaseException:
@@ -237,4 +389,6 @@ def run(synths, text, writer, done_point, progress=None, cancel=None, stall=120.
         for t in threads:
             t.join(5)
         done_point.unregister(on_done)
+        if journal is not None:
+            journal.close()
     return writer.samples / float(writer.rate or 1)

@@ -1274,6 +1274,24 @@ def _prepare_ahead(piece, cancel):
 _EXT_PREFIXES = ("neural:", "cadence:", "phonon:")
 
 
+_FIRST_CLAUSE = re.compile("[\u060c,\u061b;:]\\s")
+
+
+def _short_first(pieces, least=60):
+    """3.0 (Phonon): the first clause of a long first piece, up to its first comma, goes on its own, so a long line
+    starts as soon as a short text would (the rest is made by the second copy of the model meanwhile)."""
+    if not pieces or _letter_count(pieces[0]) < least:
+        return pieces
+    m = _FIRST_CLAUSE.search(pieces[0])
+    if not m or _letter_count(pieces[0][:m.start()]) < 6 or _letter_count(pieces[0][m.end():]) < 12:
+        return pieces
+    return [pieces[0][:m.end()].strip(), pieces[0][m.end():].strip()] + list(pieces[1:])
+
+
+def _letter_count(t):
+    return sum(1 for c in t if c.isalnum() and not ("\u064b" <= c <= "\u065f" or c == "\u0670"))
+
+
 def _neural_pieces(text, limit=400):
     """2.2: a neural voice's text in pieces it reads well: whole sentences, and long ones cut at a comma or a space.
     2.23: limit is the user's (Speech settings); 0 leaves every sentence whole."""
@@ -2073,25 +2091,47 @@ class SynthDriver(SynthDriver):
         _busy[:] = ["neural", voice, 0, _busy[3] or time.time()]
         text = []
 
-        def flush():
+        def pause_before(pieces, k):
+            # the model's own pause is trimmed with its trailing silence: between sentences, a pause as long as
+            # the other voices make (shorter after a piece cut at a comma)
+            end = pieces[k - 1].rstrip()[-1:]
+            ms = 380 if end in ".!?؟۔" else 160
+            ms -= getattr(engine, "TAIL_MS", 0)       # Cadence Pulse keeps about 100 ms of its own silence
+            if getattr(engine, "PAUSE_FOLLOWS_RATE", False):
+                # 2.23: a Phonon voice's pause between sentences shortens with the rate, as Fasih's own voices' does
+                ms = int(ms / (2.0 ** ((rate - 50) / 50.0) * (2.3 if boost else 1.0)))
+            player.play(bytes(2 * (player_rate[0] * ms // 1000)))
+
+        def flush(last=False):
             t = "".join(text).strip()
             del text[:]
             if not t:
                 return
             pieces = _neural_pieces(t, int(arabic_pipeline.options.get("piece_limit", 400)))
+            if getattr(engine, "SHORT_FIRST", False):
+                pieces = _short_first(pieces)
+            if hasattr(engine, "speak_pieces"):
+                # 3.0 (Phonon): the next piece is made while this one is spoken, and only the last piece of what is
+                # said ends a sentence where it has no full stop (its final haraka said; a piece cut before an index
+                # mark, at a comma or at a space goes on)
+                shown = -1
+                try:
+                    for k, block in engine.speak_pieces(voice, pieces, rate, pitch, volume, boost, cancel, last):
+                        if cancel.is_set():
+                            break
+                        if k != shown:
+                            if k:
+                                pause_before(pieces, k)
+                            shown = k
+                        player.play(block)
+                except Exception:
+                    log.error("Fasih: the Phonon voice failed on a text of %d characters" % len(t), exc_info=True)
+                return
             for k, piece in enumerate(pieces):
                 if cancel.is_set():
                     return
                 if k:
-                    # the model's own pause is trimmed with its trailing silence: between sentences, a pause as long as
-                    # the other voices make (shorter after a piece cut at a comma)
-                    end = pieces[k - 1].rstrip()[-1:]
-                    ms = 380 if end in ".!?؟۔" else 160
-                    ms -= getattr(engine, "TAIL_MS", 0)       # Cadence Pulse keeps about 100 ms of its own silence
-                    if getattr(engine, "PAUSE_FOLLOWS_RATE", False):
-                        # 2.23: a Phonon voice's pause between sentences shortens with the rate, as Fasih's own voices' does
-                        ms = int(ms / (2.0 ** ((rate - 50) / 50.0) * (2.3 if boost else 1.0)))
-                    player.play(bytes(2 * (player_rate[0] * ms // 1000)))
+                    pause_before(pieces, k)
                 try:
                     for block in engine.speak(voice, piece, rate, pitch, volume, boost, cancel):
                         if cancel.is_set():
@@ -2108,7 +2148,7 @@ class SynthDriver(SynthDriver):
                 elif isinstance(x, IndexCommand):
                     flush()
                     player.on_index(x.index)
-            flush()
+            flush(final)       # 3.0: the end of what is said, not of a part followed by Latin text
             if cancel.is_set():
                 return
             player.on_done()

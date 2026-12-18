@@ -316,7 +316,7 @@ _ch = _fv["_phonon_place_extra"]({"kind": "model", "key": "ar", "extra": _fv["_P
 check("Phonon q8: placed, model.safetensors no longer needed", (open(os.path.join(_pb, "models", "ar", "model.q8.gguf"), "rb").read(),
       os.path.exists(os.path.join(_pb, "models", "ar", "model.safetensors")), _ch[2]), (b"NEW", False, "q8"))
 _ch = _fv["_phonon_place_extra"]({"kind": "runtime", "key": "runtime", "extra": _fv["_PH_FAST"]}, _src, _pb)
-check("Phonon runtime build: replaces bin/ptts_ffi.dll", (open(os.path.join(_pb, "bin", "ptts_ffi.dll"), "rb").read(), _ch[2]), (b"NEW", "fast"))
+check("Phonon runtime build: goes beside OnjLouis's, as bin/ptts_ffi_fast.dll", (open(os.path.join(_pb, "bin", "ptts_ffi_fast.dll"), "rb").read(), _ch[2]), (b"NEW", "fast"))
 _hdr = _json.dumps({"x": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}}).encode()
 open(os.path.join(_pb, "v.safetensors"), "wb").write(len(_hdr).to_bytes(8, "little") + _hdr + b"\0" * 4)
 check("Phonon voice file: a safetensors file is accepted, anything else is not",

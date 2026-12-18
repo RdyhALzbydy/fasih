@@ -2430,3 +2430,38 @@ msgstr "تعذّرت إضافة ملف الصوت. راجع سجل NVDA للتف
 msgid "{name} added. Choose {name}, Phonon in NVDA's Speech settings."
 msgstr "أُضيف {name}. اختر {name}, Phonon في إعدادات الكلام في NVDA."
 
+msgid "Make the &next sentence while this one is spoken"
+msgstr "اصنع الجملة ال&تالية أثناء نطق هذه"
+
+msgid "A second copy of the model makes the next sentence of a long text while the current one is spoken, so sentences follow one another without waiting. It needs about 150 MB more memory."
+msgstr "تصنع نسخة ثانية من النموذج الجملة التالية من النص الطويل أثناء نطق الجملة الحالية، فتتتابع الجمل دون انتظار. تحتاج إلى نحو 150 ميغابايت إضافية من الذاكرة."
+
+msgid "At fast rates, let the &model itself speak faster"
+msgstr "في السرعات العالية، اجعل ال&نموذج نفسه ينطق أسرع"
+
+msgid "From about Rate boost on, the model speaks about a tenth faster on its own, so less of its sound is cut to reach your rate. Works only with Fasih's own build of the Phonon engine; listen whether you prefer it."
+msgstr "ابتداءً من تعزيز السرعة تقريبًا، ينطق النموذج بنفسه أسرع بنحو العُشر، فيُقتطع من صوته أقل للوصول إلى سرعتك. يعمل فقط مع نسخة فصيح من محرك Phonon؛ استمع وقرّر إن كنت تفضّله."
+
+#, python-brace-format
+msgid ""
+"{n} parts of this text were already converted before the conversion stopped. Go on from there?\n"
+"\n"
+"Yes goes on where it stopped; No starts again from the beginning."
+msgstr ""
+"حُوِّل {n} جزءًا من هذا النص قبل أن يتوقف التحويل. أتريد المتابعة من هناك؟\n"
+"\n"
+"نعم يتابع من حيث توقف؛ لا يبدأ من جديد."
+
+msgid "parts not converted"
+msgstr "أجزاء لم تُحوَّل"
+
+msgid "Stopped. Convert the same text with the same settings to go on where it stopped."
+msgstr "توقف. حوّل النص نفسه بالإعدادات نفسها لتتابع من حيث توقف."
+
+#, python-brace-format
+msgid "{n} part(s) could not be said and were left out. They are listed in a text file beside the audio."
+msgstr "تعذّر نطق {n} جزء وتُركت. هي مذكورة في ملف نصي بجانب الملف الصوتي."
+
+msgid "Phonon voices are optional and are not part of Fasih: Gradium's Phonon model, with the runtime and language packs OnjLouis publishes for his Phonon add-on. The list below is what they publish today; nothing is downloaded until you check it and press Download. The engine comes with English, French, German, Spanish and Portuguese voices; Arabic and other languages are packs. Arabic Phonon voices are Fasih voices and read Fasih's diacritics and yours; the others are secondary voices, which read Latin text. They run in a separate program, never inside NVDA, and are not for commercial use (CC BY-NC 4.0). On a processor with AVX2 (most from 2013 on), Fasih adds its own faster build of the engine, and Arabic comes with Gradium's smaller 8-bit model. Add voice file adds a voice made for an installed language, such as one you cloned."
+msgstr "أصوات Phonon اختيارية وليست جزءًا من فصيح: نموذج Phonon من شركة Gradium، مع المحرك وحزم اللغات التي ينشرها OnjLouis لإضافته Phonon. القائمة أدناه هي ما ينشرونه اليوم؛ ولا يُنزَّل شيء حتى تحدِّده وتضغط «تنزيل المحدَّد». يأتي المحرك بأصوات إنجليزية وفرنسية وألمانية وإسبانية وبرتغالية، والعربية وغيرها من اللغات حِزَم. أصوات Phonon العربية أصواتٌ لفصيح، تقرأ تشكيل فصيح وتشكيلك أنت؛ والأخرى أصوات ثانوية تقرأ النص اللاتيني. تعمل في برنامج مستقل، لا داخل NVDA أبدًا، وهي للاستعمال غير التجاري فقط (CC BY-NC 4.0). على المعالج الذي يدعم AVX2 (معظم المعالجات منذ 2013) يضيف فصيح نسخته الأسرع من المحرّك، وتأتي العربية مع نموذج Gradium الأصغر بدقة 8 بت. يضيف زر «إضافة ملف صوت» صوتًا مصنوعًا للغة مثبّتة، مثل صوت استنسخته."
+

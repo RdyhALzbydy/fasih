@@ -24,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import OrderedDict
 
 PREFIX = "phonon:"
 RATE = 24000
@@ -43,6 +44,9 @@ DEFAULT_SETTINGS = {
     "gpu": False,              # the graphics card (Vulkan), when there is one that works
     "log_input": False,        # NVDA's log shows what each Phonon voice was given, piece by piece
     "smooth_start": False,     # 2.23: a sentence waits until the computer can keep up with it (never breaks, starts later)
+    "model_speed": False,      # 3.0: at fast rates the model itself speaks a little faster, so less is cut by Sonic
+    "overlap": False,          # 3.0: the next piece of a long text is made by a second copy while this one is spoken (off:
+                               # on two cores the two copies slowed each other and broke the speech; for computers with cores to spare)
 }
 
 # --- Fasih's own voices, measured (tools/phonon_reference.py): what every Phonon voice is matched to -------------------
@@ -158,7 +162,22 @@ def _present(base, files):
     return bool(files) and all(os.path.isfile(os.path.join(base, f)) for f in files)
 
 
-def runtime_library(base, m=None):
+FAST_LIBRARY = "bin/ptts_ffi_fast.dll"
+
+
+def cpu_avx2():
+    """Whether this processor runs Fasih's runtime build (AVX2). Only Windows uses it."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(40))   # PF_AVX2_INSTRUCTIONS_AVAILABLE
+    except Exception:
+        return False
+
+
+def plain_library(base, m=None):
+    """OnjLouis's runtime, which every computer runs."""
     m = m or read_manifest(base)
     rt = m.get("runtime") or {}
     if not _present(base, rt.get("files")):
@@ -167,6 +186,22 @@ def runtime_library(base, m=None):
     # runtime was not found and no Phonon voice could start)
     lib = rt.get("library", "bin/ptts_ffi.dll" if os.name == "nt" else "bin/libptts_ffi.so")
     return os.path.normpath(os.path.join(base, *lib.split("/")))
+
+
+def fast_library(base, m=None):
+    """3.0: Fasih's own build of the runtime (newer, faster, AVX2), when it is installed, this processor runs it, and it
+    has not failed to start here (then OnjLouis's is used and this one no longer tried)."""
+    m = m or read_manifest(base)
+    rt = m.get("runtime") or {}
+    if not rt.get("fast") or rt.get("fast_failed") or not _present(base, [FAST_LIBRARY]) or not cpu_avx2():
+        return None
+    return os.path.normpath(os.path.join(base, *FAST_LIBRARY.split("/")))
+
+
+def runtime_library(base, m=None):
+    m = m or read_manifest(base)
+    plain = plain_library(base, m)
+    return plain and (fast_library(base, m) or plain)
 
 
 MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors")
@@ -240,7 +275,10 @@ def parse(voice):
 
 # --- Arabic text: what the model reads well, and nothing of what the writer vowelled is lost ----------------------
 _MARKS = "\u064b-\u0652"
-_SENT_END = re.compile("([^\\s.!?\u061f\u060c,:\"]+)([\"')\\]]*)(\\s*)([.!?\u061f]+|$)")
+_SENT_END = re.compile("([^\\s.!?\u061f\u060c,:\"]+)([\"')\\]\u00bb]*)(\\s*)([.!?\u061f]+)")
+# 3.0: the end of the text counts only when it is the end of what is said (ends=True): a piece cut at an index mark,
+# at a change to Latin text or at a space in a long sentence goes on, and its last word is read as it is written there
+_TEXT_END = re.compile("([^\\s.!?\u061f\u060c,:\"]+)([\"')\\]\u00bb]*)(\\s*)$")
 
 
 def _say_final(word):
@@ -264,8 +302,9 @@ def _say_final(word):
     return head + letter + shadda + said
 
 
-def prep_arabic(text, final_vowels=True):
-    """Fasih's text (diacritized by Fasih, or as the user wrote it) -> what Phonon's Arabic model is given."""
+def prep_arabic(text, final_vowels=True, ends=True):
+    """Fasih's text (diacritized by Fasih, or as the user wrote it) -> what Phonon's Arabic model is given. ends: the text
+    ends what is said (or a sentence), so its last word is a sentence's last word."""
     t = text.replace("\u0640", "")                                  # tatweel
     t = t.replace("\u0671", "\u0627")                               # alif wasla: no token of its own
     t = re.sub("[\u06d6-\u06ed\u08d3-\u08ff]", "", t)              # Quranic pause signs and small marks
@@ -274,6 +313,8 @@ def prep_arabic(text, final_vowels=True):
     t = re.sub("([\u064b-\u0650])\u0651", "\u0651\\1", t)           # shadda first, as the tokenizer's pieces have it
     if final_vowels:
         t = _SENT_END.sub(lambda mm: _say_final(mm.group(1)) + mm.group(2) + mm.group(3) + mm.group(4), t)
+        if ends:
+            t = _TEXT_END.sub(lambda mm: _say_final(mm.group(1)) + mm.group(2) + mm.group(3), t.rstrip())
     return re.sub("[ \t]+", " ", t).strip()
 
 
@@ -411,8 +452,11 @@ def _letters(text):
 class Host:
     """One phonon_host process for a model; restarted when it dies."""
 
-    def __init__(self, exe, lib, model_dir, lang, gpu=False):
+    def __init__(self, exe, lib, model_dir, lang, gpu=False, fallback=None, on_fallback=None):
         self.exe, self.lib, self.model_dir, self.lang, self.gpu = exe, lib, model_dir, lang, gpu
+        self.fallback, self.on_fallback = fallback, on_fallback
+        self.duration = 0.0
+        self.duration_ok = None
         self.proc = None
         self.lock = threading.Lock()
         self.rate = RATE
@@ -455,10 +499,21 @@ class Host:
         self.proc, self.on_gpu = p, status == 2
         self.voice = self.language = self.temperature = None
         self.hold = None
+        self.duration, self.duration_ok = 0.0, None
 
     def ensure(self):
         if self.proc is None or self.proc.poll() is not None:
-            self._start()
+            try:
+                self._start()
+            except RuntimeError:
+                # 3.0: Fasih's runtime build could not start here (a processor or a virtual machine without AVX2, a
+                # copy moved to another computer): OnjLouis's runtime takes over, now and from then on
+                if not self.fallback or self.fallback == self.lib:
+                    raise
+                failed, self.lib, self.fallback = self.lib, self.fallback, None
+                if self.on_fallback:
+                    self.on_fallback(failed, self._errors())
+                self._start()
 
     def _ask(self, cmd, payload):
         p = self.proc
@@ -496,6 +551,18 @@ class Host:
         if hold is not None and hold != self.hold:
             self._ask(b"H", struct.pack("<I", 1 if hold else 0))
             self.hold = hold
+
+    def set_duration(self, d):
+        """3.0: the model's own speed (duration_delta; below 0 faster); False when the runtime has no such control."""
+        if self.duration_ok is False:
+            return False
+        if d != self.duration:
+            ok = self._ask(b"D", struct.pack("<f", d))
+            if not ok:
+                self.duration_ok = False
+                return False
+            self.duration, self.duration_ok = d, True
+        return True
 
     def speak(self, text, tempo=1.0, pitch=1.0, gain=1.0, eq=(0.0, 0.0, 0.0), max_pause=0.3, cancel=None):
         """Yields 16-bit mono PCM blocks at 24 kHz (with the lock held by the caller's generator use); a set cancel event
@@ -555,10 +622,10 @@ class Host:
                     stop()
                 elif not state["stopped"]:
                     yield block
-        except (OSError, EOFError, struct.error):
+        except (OSError, EOFError, struct.error, ValueError):
             _stop(p)
             self.proc = None
-            raise
+            raise RuntimeError("the Phonon voice stopped")
         finally:
             finished.set()
             if not state["ended"] and self.proc is p:
@@ -656,10 +723,23 @@ class Engine:
     BOOST = 2.3         # Rate boost, as for Fasih's other voices
     PAUSE = 0.30        # the longest pause inside a sentence at rate 50, as Fasih's voices make it (seconds)
 
+    # 3.0: what the model's own speed control gives: speech about a tenth faster at duration_delta -0.3 (measured on
+    # Bilal; -0.6 was no faster and is less sure), used from this speed up, the rest left to Sonic
+    DURATION = -0.3
+    DURATION_GAIN = 1.1
+    DURATION_FROM = 1.3
+    CACHE_LETTERS = 20             # 3.0: texts this short are kept once made ("زر", "رابط", a letter, a menu item)
+    CACHE_BYTES = 16 * 1024 * 1024
+    SHORT_FIRST = True             # 3.0: the driver sends the first clause of a long piece on its own
+
     def __init__(self, module_dir, base=None):
         self.module_dir = module_dir
         self.base = base or folder()
         self.hosts = {}
+        self.hosts2 = {}
+        self._cache = OrderedDict()
+        self._cache_bytes = 0
+        self._cache_lock = threading.Lock()
         self._calibrating = set()
         self._cal_lock = threading.Lock()
         self._snap_key = None
@@ -676,7 +756,8 @@ class Engine:
             key = None
         if key is None or key != self._snap_key or self._snap is None:
             m = read_manifest(self.base)
-            self._snap = {"m": m, "lib": runtime_library(self.base, m), "models": models(self.base, m),
+            self._snap = {"m": m, "lib": runtime_library(self.base, m), "plain": plain_library(self.base, m),
+                          "models": models(self.base, m),
                           "langs": {v: lang for v, _l, lang in voices(self.base)}}
             self._snap_key = key
         return self._snap
@@ -684,7 +765,36 @@ class Engine:
     def _lang_of(self, voice):
         return self._state()["langs"].get(voice)
 
-    def host(self, voice):
+    def _runtime_failed(self, lib, errors):
+        """Fasih's runtime build did not start here: OnjLouis's is used from now on, and NVDA's log says why."""
+        try:
+            from logHandler import log
+            log.warning("Fasih: Fasih's Phonon runtime build could not start here, OnjLouis's runtime is used: %s" % errors)
+        except Exception:
+            pass
+
+        def mark(m):
+            if isinstance(m.get("runtime"), dict):
+                m["runtime"]["fast_failed"] = True
+        try:
+            update_manifest(self.base, mark)
+        except Exception:
+            pass
+
+    def host(self, voice, second=False):
+        """The voice's model's host; second: another copy of it, which makes the next piece of a long text."""
+        if second:
+            first = self.host(voice)
+            key = parse(voice)[0]
+            h = self.hosts2.get(key)
+            if h is None or h.lib != first.lib or h.gpu != first.gpu:
+                if h is not None:
+                    h.close()
+                for other in list(self.hosts2):
+                    if other not in self.hosts:
+                        self.hosts2.pop(other).close()
+                h = self.hosts2[key] = Host(first.exe, first.lib, first.model_dir, first.lang, first.gpu)
+            return h
         snap = self._state()
         lib = snap["lib"]
         if not lib:
@@ -699,17 +809,23 @@ class Engine:
         if h is not None and h.gpu != gpu:
             self.hosts.pop(key).close()
             h = None
+            if key in self.hosts2:
+                self.hosts2.pop(key).close()
         if h is None:
             role = lang == "ar"
             for other in list(self.hosts):
                 # one model per role in memory: the Arabic voice's and the secondary voice's
                 if (self.hosts[other].lang == "ar") == role:
                     self.hosts.pop(other).close()
+                    if other in self.hosts2:
+                        self.hosts2.pop(other).close()
             exe = host_exe(self.module_dir)
             if not exe:
                 raise RuntimeError("phonon_host is missing")
             model_dir = os.path.join(self.base, *ms[key]["dir"].split("/"))
-            h = self.hosts[key] = Host(exe, lib, model_dir, lang, gpu)
+            plain = snap.get("plain")
+            h = self.hosts[key] = Host(exe, lib, model_dir, lang, gpu, fallback=plain if plain != lib else None,
+                                       on_fallback=self._runtime_failed)
         return h
 
     def calibration(self, voice):
@@ -748,19 +864,97 @@ class Engine:
         gain = volume_gain(volume) * 10.0 ** (float(cal.get("gain_db", 0.0)) / 20.0)
         return tempo, pm, min(gain, 15.0), max(0.06, cls.PAUSE / speed)
 
-    def text_for(self, voice, text, lang):
+    def text_for(self, voice, text, lang, ends=True):
         s = settings(self.base)
         if lang == "ar":
-            return prep_arabic(text, s["final_vowels"])
+            return prep_arabic(text, s["final_vowels"], ends)
         return re.sub("\\s+", " ", text).strip()
 
-    def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None):
+    def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None, ends=True):
         h = self.host(voice)
+        job = self._job(h, voice, text, rate, pitch, volume, boost, ends)
+        if job is not None:
+            for block in self._run(h, job, cancel):
+                yield block
+
+    def speak_pieces(self, voice, pieces, rate=50, pitch=50, volume=50, boost=False, cancel=None, ends=True):
+        """3.0: the pieces of a text, as (k, block): while piece k is spoken, piece k+1 is made by a second copy of the
+        model, so the next sentence of a long text no longer waits for the model's start-up. Two pieces at most are
+        made at once; with one piece, or the setting off, it is speak() piece after piece."""
+        last = len(pieces) - 1
+        if len(pieces) < 2 or not settings(self.base)["overlap"]:
+            for k, piece in enumerate(pieces):
+                for block in self.speak(voice, piece, rate, pitch, volume, boost, cancel, ends and k == last):
+                    yield k, block
+            return
+        import queue
+        hosts = [self.host(voice), self.host(voice, second=True)]
+        jobs = [self._job(hosts[k % 2], voice, piece, rate, pitch, volume, boost, ends and k == last)
+                for k, piece in enumerate(pieces)]
+        stop = threading.Event()
+        begun = [threading.Event() for _p in pieces]      # the listener has reached piece k: piece k+1 may be made
+        qs = [queue.Queue() for _p in pieces]
+        done = threading.Event()
+
+        def mirror():                                     # a stop from NVDA stops both copies
+            while not done.is_set():
+                if cancel is not None and cancel.wait(0.02):
+                    stop.set()
+                    return
+                if cancel is None and done.wait(0.05):
+                    return
+
+        def make(which):
+            for k in range(which, len(pieces), 2):
+                if k:
+                    while not begun[k - 1].wait(0.05):
+                        if stop.is_set():
+                            return
+                if stop.is_set():
+                    return
+                try:
+                    if jobs[k] is not None:
+                        for block in self._run(hosts[which], jobs[k], stop):
+                            qs[k].put(block)
+                except Exception as e:
+                    qs[k].put(e)
+                finally:
+                    qs[k].put(None)
+
+        threading.Thread(target=mirror, name="FasihPhononStopBoth", daemon=True).start()
+        makers = [threading.Thread(target=make, args=(w,), name="FasihPhononMake%d" % w, daemon=True) for w in (0, 1)]
+        for t in makers:
+            t.start()
+        try:
+            for k in range(len(pieces)):
+                begun[k].set()
+                while True:
+                    try:
+                        block = qs[k].get(timeout=0.05)
+                    except queue.Empty:
+                        if stop.is_set():
+                            return
+                        continue
+                    if block is None:
+                        break
+                    if isinstance(block, Exception):
+                        raise block
+                    if stop.is_set():
+                        return
+                    yield k, block
+        finally:
+            stop.set()
+            done.set()
+            for b in begun:
+                b.set()
+
+    def _job(self, h, voice, text, rate, pitch, volume, boost, ends):
+        """What one piece is spoken with, or None when nothing is left of it to say."""
         lang = self._lang_of(voice) or h.lang
         s = settings(self.base)
-        t = self.text_for(voice, text, lang)
+        t = self.text_for(voice, text, lang, ends)
         if not t:
-            return
+            return None
         if s["log_input"]:
             self._log_input(voice, t)
         cal = self.calibration(voice)
@@ -773,10 +967,48 @@ class Engine:
             # (measured: 4.0 frames on average before the first sound, 1.6 with this). A long sentence keeps the
             # model's own variation, which gives it its life.
             temp = SHORT_VARIATION if _letters(t) <= SHORT_LETTERS else self._model_temp(h)
+        dur = self.DURATION if s["model_speed"] and tempo >= self.DURATION_FROM else 0.0
+        return {"voice": parse(voice)[1], "lang": lang, "text": t, "temp": temp, "hold": bool(s["smooth_start"]),
+                "tempo": tempo, "pitch": pm, "gain": gain, "eq": tuple(cal.get("eq", (0.0, 0.0, 0.0))), "pause": maxp,
+                "dur": dur}
+
+    def _run(self, h, job, cancel):
+        """One piece on one host: from the cache when this short text was made before with the same settings."""
+        key = None
+        if _letters(job["text"]) <= self.CACHE_LETTERS:
+            key = (job["voice"], job["lang"], job["text"], job["temp"], round(job["tempo"], 3), round(job["pitch"], 3),
+                   round(job["gain"], 3), job["eq"], round(job["pause"], 3), job["dur"], h.lib)
+            with self._cache_lock:
+                got = self._cache.get(key)
+                if got is not None:
+                    self._cache.move_to_end(key)
+            if got is not None:
+                for block in got:
+                    if cancel is not None and cancel.is_set():
+                        return
+                    yield block
+                return
+        kept, whole = [], True
         with h.lock:
-            h.prepare(parse(voice)[1], lang, temp, WARM.get(lang), hold=bool(s["smooth_start"]))
-            for block in h.speak(t, tempo, pm, gain, tuple(cal.get("eq", (0.0, 0.0, 0.0))), maxp, cancel):
+            h.prepare(job["voice"], job["lang"], job["temp"], WARM.get(job["lang"]), hold=job["hold"])
+            tempo = job["tempo"]
+            if h.set_duration(job["dur"]) and job["dur"]:
+                tempo = max(0.4, tempo / self.DURATION_GAIN)
+            for block in h.speak(job["text"], tempo, job["pitch"], job["gain"], job["eq"], job["pause"], cancel):
+                if key is not None:
+                    kept.append(block)
                 yield block
+            if cancel is not None and cancel.is_set():
+                whole = False
+        if key is not None and whole and kept:
+            size = sum(len(b) for b in kept)
+            with self._cache_lock:
+                if key not in self._cache:
+                    self._cache[key] = kept
+                    self._cache_bytes += size
+                    while self._cache_bytes > self.CACHE_BYTES and self._cache:
+                        _k, old = self._cache.popitem(last=False)
+                        self._cache_bytes -= sum(len(b) for b in old)
 
     def _model_temp(self, h):
         """The model's own variation (its config.json), sent back after a short text used less."""
@@ -807,9 +1039,19 @@ class Engine:
         return RATE
 
     def close(self):
-        for h in self.hosts.values():
-            h.close()
+        for h in list(self.hosts.values()) + list(self.hosts2.values()):
+            # 3.0: not in the middle of a request from the speech thread, unless it holds on for more than a second
+            got = h.lock.acquire(timeout=1.0)
+            try:
+                h.close()
+            finally:
+                if got:
+                    h.lock.release()
         self.hosts = {}
+        self.hosts2 = {}
+        with self._cache_lock:
+            self._cache.clear()
+            self._cache_bytes = 0
 
 
 def _measure(host, text, eq=(0.0, 0.0, 0.0), gain=1.0):

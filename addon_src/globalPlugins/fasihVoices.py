@@ -2471,6 +2471,19 @@ class ConvertDialog(wx.Dialog):
 			_set_setting("convert_" + k, "voice" if v is None else v)
 		if kbps:
 			_set_setting("convert_%s_kbps" % fmt, kbps)
+		# 3.0: the same text with the same settings, stopped before it was saved, goes on where it stopped
+		key = self.convert.resume_key(text, dict(vals, voice=voice, secondary=sec))
+		jpath = os.path.join(globalVars.appArgs.configPath, "Fasih-config", "convert-resume", key + ".bin")
+		journal = self.convert.Journal(jpath)
+		kept = journal.done() if os.path.exists(jpath) else 0
+		if kept:
+			ans = messageBox(_("{n} parts of this text were already converted before the conversion stopped. Go on from there?\n\n"
+				"Yes goes on where it stopped; No starts again from the beginning.").format(n=kept),
+				_("Convert text to audio"), wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION, parent=self)
+			if ans == wx.CANCEL:
+				return
+			if ans != wx.YES:
+				journal.remove()
 		self._busy = True
 		self._cancel.clear()
 		self.go.Disable()
@@ -2480,9 +2493,9 @@ class ConvertDialog(wx.Dialog):
 		ui.message(_("Converting"))
 		self._spoken = _SpokenProgress(window=self)
 		title = os.path.splitext(os.path.basename(self._source or path))[0]
-		threading.Thread(target=self._run, args=(text, fmt, path, kbps, voice, sec, vals, title), daemon=True).start()
+		threading.Thread(target=self._run, args=(text, fmt, path, kbps, voice, sec, vals, title, journal), daemon=True).start()
 
-	def _run(self, text, fmt, path, kbps, voice, sec, vals, title):
+	def _run(self, text, fmt, path, kbps, voice, sec, vals, title, journal=None):
 		import synthDriverHandler
 		part = path + ".part"
 		err = None
@@ -2490,7 +2503,7 @@ class ConvertDialog(wx.Dialog):
 		writer = None
 		try:
 			# several voices speak at once: one per processor core but one (left for NVDA), as many as free memory allows
-			want = self.convert.workers_wanted()
+			want = self.convert.workers_wanted(voice)
 			wx.CallAfter(self.status.SetLabel, _("Preparing {n} voices...").format(n=want) if want > 1 else _("Converting..."))
 			extra = []
 
@@ -2515,11 +2528,25 @@ class ConvertDialog(wx.Dialog):
 				pct = done * 100 // total
 				left = (time.time() - t0) / done * (total - done)
 				wx.CallAfter(self._progress, pct, left)
+			skipped = []
+			speed = 2.0 ** ((vals["rate"] - 50) / 50.0) * (2.3 if vals.get("boost") else 1.0)
 			secs = self.convert.run(self.pairs[:max(1, want)], text, writer, synthDriverHandler.synthDoneSpeaking, progress, self._cancel,
-				sentence_pause=vals.get("sentence_pause"), paragraph_pause=vals.get("paragraph_pause"))
+				sentence_pause=vals.get("sentence_pause"), paragraph_pause=vals.get("paragraph_pause"), speed=speed,
+				journal=journal, skipped=skipped)
 			writer.close()
 			writer = None
 			os.replace(part, path)
+			if journal is not None:
+				journal.remove()
+			self._skipped = skipped
+			if skipped:
+				# 3.0: what could not be said is listed beside the audio, so nothing is lost without a word
+				try:
+					with open(os.path.splitext(path)[0] + " - " + _("parts not converted") + ".txt", "w", encoding="utf-8") as f:
+						for n, txt in skipped:
+							f.write("%d: %s\n" % (n, txt))
+				except OSError:
+					log.error("Fasih: the list of parts not converted could not be written", exc_info=True)
 		except self.convert.Cancelled:
 			err = "cancelled"
 		except Exception as e:
@@ -2556,7 +2583,7 @@ class ConvertDialog(wx.Dialog):
 		self.stop.Disable()
 		if err == "cancelled":
 			self.gauge.SetValue(0)
-			self.status.SetLabel(_("Stopped; nothing was saved."))
+			self.status.SetLabel(_("Stopped. Convert the same text with the same settings to go on where it stopped."))
 			ui.message(_("Conversion stopped"))
 			return
 		if err:
@@ -2567,6 +2594,10 @@ class ConvertDialog(wx.Dialog):
 		length = _("{h} h {m} min").format(h=int(secs // 3600), m=int(secs % 3600 // 60)) if secs >= 3600 else _("{m} min {s} s").format(m=int(secs // 60), s=int(secs % 60))
 		self.status.SetLabel(_("Saved {name} ({length}).").format(name=os.path.basename(path), length=length))
 		ui.message(_("Conversion finished"))
+		skipped = getattr(self, "_skipped", None) or []
+		if skipped:
+			messageBox(_("{n} part(s) could not be said and were left out. They are listed in a text file beside the audio.").format(n=len(skipped)),
+				_("Convert text to audio"), wx.OK | wx.ICON_WARNING, parent=self)
 		if messageBox(_("{name} is saved ({length}) in {folder}.\n\nOpen the folder?").format(name=os.path.basename(path), length=length, folder=os.path.dirname(path)),
 				_("Convert text to audio"), wx.YES_NO | wx.ICON_INFORMATION, parent=self) == wx.YES:
 			try:
@@ -3132,8 +3163,8 @@ _PH_VOICES = "https://huggingface.co/gradium/phonon-voices/resolve/main/voices.j
 # Gradium publishes with phonon-40m-ar (smaller and faster than model.safetensors; same licence, CC BY-NC 4.0).
 # Each comes with the component it belongs to and is checked against its SHA-256 here.
 _FASIH_FILES = "https://github.com/riadassoum/Fasih/releases/download/voices/"
-_PH_FAST = {"url": _FASIH_FILES + "ptts_ffi.dll", "size": 14679040,
-	"sha256": "4852f82f1ba30aaf69e1f5aba93bdff11673cb8bdd83ed703e1f5c6b44fb5f5b"}
+_PH_FAST = {"url": _FASIH_FILES + "ptts_ffi.dll", "size": 14684672,
+	"sha256": "aa34b5ae6ec2532f34cc1bc592996c518ebd6cc21f31d6b9bc2b5c3cfb8dc3b5"}
 _PH_Q8 = {"ar": {"url": _FASIH_FILES + "model.q8.gguf", "size": 74553568,
 	"sha256": "116cf5247d91a9183950552a6f82ecfcbbec6ee1d2b10c4afce3bc9cfaa91385"}}
 
@@ -3267,7 +3298,8 @@ def _phonon_place_extra(item, path, base):
 	"""Puts Fasih's file of a component in place (the runtime build over OnjLouis's, or the 8-bit Arabic weights,
 	which make model.safetensors unneeded); returns the manifest change as (kind, key, field, sha256)."""
 	if item["kind"] == "runtime":
-		target = os.path.join(base, "bin", "ptts_ffi.dll")
+		# 3.0: beside OnjLouis's, which takes over if this one cannot start on this computer
+		target = os.path.join(base, "bin", "ptts_ffi_fast.dll")
 	else:
 		target = os.path.join(base, "models", item["key"], "model.q8.gguf")
 	os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -3502,6 +3534,7 @@ class PhononVoicesDialog(wx.Dialog):
 						target = mm["runtime"] if extra[0] == "runtime" else mm["models"].get(extra[1])
 						if isinstance(target, dict):
 							target[extra[2]] = extra[3]
+							target.pop("fast_failed", None)
 						changes = changes or [(extra[0], extra[1], None)]
 					for kind, key, _entry in changes:
 						# a model that changed is measured again the first time its voices speak
@@ -3651,6 +3684,21 @@ class PhononSettingsDialog(wx.Dialog):
 			"that it cannot run dry, so it starts later but never breaks."))
 		note4.Wrap(520)
 		sizer.Add(note4, flag=wx.LEFT | wx.RIGHT, border=8)
+		self.overlap = wx.CheckBox(self, label=_("Make the &next sentence while this one is spoken"))
+		self.overlap.SetValue(s.get("overlap", False))
+		sizer.Add(self.overlap, flag=wx.ALL, border=8)
+		note5 = wx.StaticText(self, label=_("A second copy of the model makes the next sentence of a long text while the "
+			"current one is spoken, so sentences follow one another without waiting. It needs about 150 MB more memory."))
+		note5.Wrap(520)
+		sizer.Add(note5, flag=wx.LEFT | wx.RIGHT, border=8)
+		self.modelSpeed = wx.CheckBox(self, label=_("At fast rates, let the &model itself speak faster"))
+		self.modelSpeed.SetValue(s.get("model_speed", False))
+		sizer.Add(self.modelSpeed, flag=wx.ALL, border=8)
+		note6 = wx.StaticText(self, label=_("From about Rate boost on, the model speaks about a tenth faster on its own, so "
+			"less of its sound is cut to reach your rate. Works only with Fasih's own build of the Phonon engine; listen "
+			"whether you prefer it."))
+		note6.Wrap(520)
+		sizer.Add(note6, flag=wx.LEFT | wx.RIGHT, border=8)
 		self.gpu = wx.CheckBox(self, label=_("Use the &graphics card when it works (Vulkan); otherwise the processor"))
 		self.gpu.SetValue(s["gpu"])
 		sizer.Add(self.gpu, flag=wx.ALL, border=8)
@@ -3680,6 +3728,8 @@ class PhononSettingsDialog(wx.Dialog):
 			"gpu": self.gpu.GetValue(),
 			"log_input": self.log.GetValue(),
 			"smooth_start": self.smooth.GetValue(),
+			"overlap": self.overlap.GetValue(),
+			"model_speed": self.modelSpeed.GetValue(),
 		})
 		self.EndModal(wx.ID_OK)
 
