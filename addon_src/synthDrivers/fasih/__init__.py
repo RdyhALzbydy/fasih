@@ -1269,10 +1269,11 @@ _EXT_PREFIXES = ("neural:", "cadence:", "phonon:")
 
 
 def _neural_pieces(text, limit=400):
-    """2.2: a neural voice's text in pieces it reads well: whole sentences, and long ones cut at a comma or a space."""
+    """2.2: a neural voice's text in pieces it reads well: whole sentences, and long ones cut at a comma or a space.
+    2.23: limit is the user's (Speech settings); 0 leaves every sentence whole."""
     out = []
     for sent in re.split("(?<=[.!?؟۔])\\s+", text):
-        while len(sent) > limit:
+        while limit and len(sent) > limit:
             cut = max(sent.rfind("،", 0, limit), sent.rfind(",", 0, limit))
             if cut < limit // 3:
                 cut = sent.rfind(" ", 0, limit)
@@ -1766,6 +1767,11 @@ class SynthDriver(SynthDriver):
         DriverSetting("mixedPriority", _("Mixed Arabic and Latin text"), defaultVal="auto", availableInSettingsRing=True),
         DriverSetting("diacritizer", _("Diacritizer"), defaultVal="rawi_barq", availableInSettingsRing=True),
         BooleanDriverSetting("trimSilence", _("Start speaking without leading silence"), defaultVal=True),
+        # 2.23: the longest piece of a long sentence sent at once to a downloaded voice (Phonon, neural, Cadence Pulse);
+        # 0: a sentence always goes whole, however long (speech can then take longer to start)
+        NumericDriverSetting("pieceLimit", _("Longest piece of a sentence for downloaded voices (characters, 0 for no limit)"),
+                             defaultVal=400, minVal=0, maxVal=4000, minStep=50, normalStep=50, largeStep=500,
+                             availableInSettingsRing=False),
     ] + [
         # 2.2: how numbers, dates and the like are read in Arabic, each switchable (Speech settings only, not the ring)
         BooleanDriverSetting(sid, label, defaultVal=default, availableInSettingsRing=False) for sid, _key, label, default in _TEXTNORM_SETTINGS
@@ -2065,7 +2071,7 @@ class SynthDriver(SynthDriver):
             del text[:]
             if not t:
                 return
-            pieces = _neural_pieces(t)
+            pieces = _neural_pieces(t, int(arabic_pipeline.options.get("piece_limit", 400)))
             for k, piece in enumerate(pieces):
                 if cancel.is_set():
                     return
@@ -2220,6 +2226,12 @@ class SynthDriver(SynthDriver):
 
     def _set_proofreading(self, v):
         arabic_pipeline.options["proofing"] = bool(v)
+
+    def _get_pieceLimit(self):
+        return int(arabic_pipeline.options.get("piece_limit", 400))
+
+    def _set_pieceLimit(self, v):
+        arabic_pipeline.options["piece_limit"] = max(0, min(4000, int(v)))
 
     def _get_pausalEnding(self):
         return arabic_pipeline.options["pausal_ending"]

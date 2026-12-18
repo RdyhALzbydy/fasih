@@ -110,6 +110,15 @@ check("a Phonon voice gets the word as it is written (and the helping vowel all 
       ar_prep.mark_wasl("فِي الْبَيْتِ", shorten=False) == "فِي ٱلْبَيْتِ" and ar_prep.mark_wasl("مِنْ الْبَيْتِ", shorten=False) == "مِنَ ٱلْبَيْتِ")
 check("the driver asks for the written spelling only for a Phonon main voice",
       'arabic_pipeline.options["standard_spelling"] = primary.startswith("phonon:")' in drv)
+import ast as _ast
+_src = drv[drv.index("def _neural_pieces"):]
+_src = _src[:_src.index("\n\n\n")]
+_g = {"re": __import__("re")}; exec(_src, _g)
+_long = "كلمة " * 200 + "نهاية."
+check("a long sentence is cut at the limit the user set", max(len(x) for x in _g["_neural_pieces"](_long, 400)) <= 401)
+check("0 leaves every sentence whole, however long", _g["_neural_pieces"](_long + " جملة ثانية.", 0) == [_long, "جملة ثانية."],
+      [len(x) for x in _g["_neural_pieces"](_long + " جملة ثانية.", 0)])
+check("the setting is in Speech settings, 400 by default", 'NumericDriverSetting("pieceLimit"' in drv and "defaultVal=400" in drv)
 shutil.rmtree(tmp, ignore_errors=True)
 
 # --- phonon_host, when a runtime and a model are given ---
