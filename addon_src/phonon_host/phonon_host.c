@@ -188,9 +188,10 @@ static void ws_run(const float *x, int64_t n, int final, Buf *out) {
 
 /* ---- silence: none before speech, none after it, and no pause inside longer than max_pause ---- */
 #define BLK 240                                     /* 10 ms */
-static struct { int started; Buf quiet, part; double max_pause; float thr; } sg;
+static struct { int started; Buf quiet, part; double max_pause; float thr; int64_t sent; } sg;
 static void sg_start(double max_pause) {
     sg.started = 0; sg.quiet.n = 0; sg.part.n = 0; sg.max_pause = max_pause; sg.thr = 0.006f;   /* about -44 dBFS */
+    sg.sent = 0;
 }
 static void sg_block(const float *b, Buf *out) {
     double e = 0; for (int i = 0; i < BLK; i++) e += (double)b[i] * b[i];
@@ -201,15 +202,26 @@ static void sg_block(const float *b, Buf *out) {
         buf_push(out, sg.quiet.d, sg.quiet.n); sg.quiet.n = 0;
         buf_push(out, b, BLK); return;
     }
-    if (!loud) { buf_push(&sg.quiet, b, BLK); return; }
-    int64_t cap = (int64_t)(sg.max_pause * RATE);
+    int64_t cap = (int64_t)(sg.max_pause * RATE), fade = RATE / 25;
+    if (!loud) {
+        /* the first 40 ms after a word (where it fades) go out at once: a pause or the end of the sentence, they are
+         * heard either way, and the end no longer waits for the model to finish */
+        buf_push(&sg.quiet, b, BLK);
+        int64_t lim2 = fade < cap / 2 ? fade : cap / 2;
+        if (sg.sent < lim2) {
+            int64_t k = sg.quiet.n < lim2 ? sg.quiet.n : lim2;
+            buf_push(out, sg.quiet.d + sg.sent, k - sg.sent);
+            sg.sent = k;
+        }
+        return;
+    }
     if (sg.quiet.n > cap) {
         /* a long pause: its start and its end are kept (where the sound fades and comes back), its middle goes */
         int64_t h = cap / 2;
-        buf_push(out, sg.quiet.d, h);
+        if (h > sg.sent) buf_push(out, sg.quiet.d + sg.sent, h - sg.sent);
         buf_push(out, sg.quiet.d + sg.quiet.n - (cap - h), cap - h);
-    } else buf_push(out, sg.quiet.d, sg.quiet.n);
-    sg.quiet.n = 0;
+    } else buf_push(out, sg.quiet.d + sg.sent, sg.quiet.n - sg.sent);
+    sg.quiet.n = 0; sg.sent = 0;
     buf_push(out, b, BLK);
 }
 static void sg_run(const float *x, int64_t n, int final, Buf *out) {
@@ -218,10 +230,8 @@ static void sg_run(const float *x, int64_t n, int final, Buf *out) {
     for (; k + BLK <= sg.part.n; k += BLK) sg_block(sg.part.d + k, out);
     memmove(sg.part.d, sg.part.d + k, sizeof(float) * (sg.part.n - k)); sg.part.n -= k;
     if (final && sg.started) {
-        /* after the last word: 40 ms of its fading kept, faded out; the rest of the trailing silence goes */
-        int64_t keep = sg.quiet.n < RATE / 25 ? sg.quiet.n : RATE / 25;
-        for (int64_t i = 0; i < keep; i++) { float g = 1.0f - (float)i / (float)keep; float v = sg.quiet.d[i] * g; buf_push(out, &v, 1); }
-        sg.quiet.n = 0;
+        /* after the last word: its fading has gone out already; the rest of the trailing silence goes */
+        sg.quiet.n = 0; sg.sent = 0;
     }
 }
 
@@ -295,8 +305,12 @@ static void release_held(void) { started = 1; send_now(held, held_n); held_n = 0
 
 /* ---- one request ---- */
 static struct {
-    float gain; double tempo, t0, spent; int64_t frames_in, frames_est; Buf a, b, c;
+    float gain; double tempo, t0, spent, worst, last_t; int64_t frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
+    int ended; Buf a, b, c;
 } rq;
+/* learned from the sentences already spoken: frames of speech for each letter (this voice's pace), and how long this
+ * computer takes to make one frame; so the start of a sentence holds back what it needs, neither more nor less */
+static double learned_fpl = 0.0, learned_per = 0.0;
 
 static void chain(const float *x, int64_t n, int final) {
     rq.a.n = rq.b.n = rq.c.n = 0;
@@ -326,15 +340,38 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         if (c == 'Q' || c == EOF) { stop_seen = 2; return false; }
     }
     double t = now_s();
+    int64_t frames = (int64_t)(n / 1920 ? n / 1920 : 1);
+    double step = (t - rq.last_t) / (double)frames;        /* what each of these frames took */
+    rq.last_t = t;
     rq.spent = t - rq.t0;
-    rq.frames_in += (int64_t)(n / 1920 ? n / 1920 : 1);
+    rq.frames_in += frames;
+    if (rq.frames_in > 1 && step > rq.worst) rq.worst = step;
     chain(pcm, (int64_t)n, 0);
+    /* the model's closing silence: after the last word it goes on making up to most of a second of silence, which is
+     * cut anyway; once there has been more silence than any pause inside a sentence, it is stopped there, so the next
+     * sentence does not wait for it */
+    {
+        double e = 0; for (size_t i = 0; i < n; i++) e += (double)pcm[i] * pcm[i];
+        if (n && sqrt(e / n) > sg.thr) { rq.voiced_raw += (int64_t)n; rq.quiet_raw = 0; rq.voiced_frames = rq.frames_in; }
+        else if (rq.voiced_raw) rq.quiet_raw += (int64_t)n;
+        if (rq.voiced_raw && rq.quiet_raw >= (int64_t)(0.40 * RATE) && rq.frames_in >= rq.frames_est * 7 / 10) {
+            rq.ended = 1;
+            return false;
+        }
+    }
     if (!started && sg.started) {
-        /* what is left will take spent/frames per frame to make; the sound held back must outlast that, with a margin */
+        /* what is left will take about this long a frame (the average, or the slowest frame so far if that is slower:
+         * the start is the slowest part, and a computer busy with something else slows down); the sound held back must
+         * outlast it, with a margin */
         double per = rq.spent / (double)rq.frames_in;
+        if (rq.worst > per) per = 0.5 * (per + rq.worst);
+        if (learned_per > per) per = learned_per;
         double out_per = 0.080 / rq.tempo;                 /* seconds of sound one frame gives, after the speed */
         int64_t left = rq.frames_est - rq.frames_in; if (left < 0) left = 0;
-        double need = per > out_per ? (per - out_per) * left * 1.3 + 0.03 : 0.0;
+        double need = per > 0.9 * out_per ? (per - 0.9 * out_per) * left * 1.25 + 0.05 : 0.0;
+        /* a word or two (under about a third of a second of sound) is held back whole when the computer is slower than
+         * the speech: waiting for its last syllable costs less than a break inside it */
+        if (per > 0.9 * out_per && rq.frames_est * out_per < 0.35) need = rq.frames_est * out_per;
         if ((double)held_n / RATE >= need) release_held();
     }
     return !failed_write;
@@ -388,14 +425,17 @@ static int speak(void) {
     rq.gain = gain; rq.tempo = tempo; rq.t0 = now_s(); rq.spent = 0; rq.frames_in = 0;
     /* the frames still to come that hold speech: about 0.6 a letter (measured), so 0.7 a letter and 2 more; harakat,
      * spaces and punctuation are not counted (the model's closing silence is made too, but nothing waits for it) */
-    rq.frames_est = (int64_t)(0.7 * letters(text) + 2);
+    rq.letters = letters(text);
+    rq.frames_est = (int64_t)((learned_fpl > 0 ? learned_fpl * 1.15 : 0.9) * rq.letters + 3);
+    rq.voiced_frames = 0;
+    rq.worst = 0; rq.last_t = rq.t0; rq.quiet_raw = rq.voiced_raw = 0; rq.ended = 0;
     started = 0; held_n = 0; stop_seen = 0; failed_write = 0;
     PttsResult res; memset(&res, 0, sizeof res);
     bool ok = p_speak(eng, text, on_frame, NULL, &res);
     free(text);
     if (stop_seen) { wr_u32(0); fflush(out_f); return stop_seen == 2 ? -1 : 1; }
     if (failed_write) return -1;
-    if (!ok) {
+    if (!ok && !rq.ended) {
         const char *e = p_last_error(eng);
         /* nothing left to say once normalized (a lone symbol): an empty reply, not a failure */
         if (e && strstr(e, "nothing to synthesize")) { wr_u32(0); fflush(out_f); return 1; }
@@ -404,6 +444,12 @@ static int speak(void) {
     }
     chain(NULL, 0, 1);
     if (!started) release_held();
+    if (rq.letters >= 4 && rq.voiced_frames > 0) {
+        double fpl = (double)rq.voiced_frames / (double)rq.letters, per = rq.spent / (double)rq.frames_in;
+        learned_fpl = learned_fpl > 0 ? 0.7 * learned_fpl + 0.3 * fpl : fpl;
+        /* the cost of a frame rises at once when the computer gets slower, and comes down slowly */
+        learned_per = per > learned_per ? per : 0.8 * learned_per + 0.2 * per;
+    }
     wr_u32(0);
     fflush(out_f);
     return 1;

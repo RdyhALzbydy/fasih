@@ -169,6 +169,18 @@ def _note_missing_voice(voice, fallback, kind):
             f.write("%s\n%s\n%s\n" % (voice, fallback or "", kind))
     except Exception:
         pass
+def _clear_missing_note(*names):
+    """2.23: a voice that could not start once and now works: the note that would tell of it at next start is removed."""
+    path = os.path.join(config_path, "missing_voice.txt")
+    try:
+        with open(path, encoding="utf-8") as f:
+            first = f.readline().strip()
+        if first in names:
+            os.remove(path)
+    except OSError:
+        pass
+
+
 data_dir = os.path.join(module_dir, "data")
 from . import arabic_pipeline
 try:
@@ -2040,6 +2052,7 @@ class SynthDriver(SynthDriver):
             return
         failed.pop(voice, None)
         self.__dict__.get("_fallback_noticed", set()).discard(voice)     # it works again: a later failure is said again
+        _clear_missing_note(voice, next((l for v, l, _g in self._neural_voices() if v == voice), voice))
         player.final = final
         player.raw = getattr(engine, "RAW", True)     # Cadence Pulse's sound goes through Fasih's output stage
         player.on_new_message()
@@ -2062,6 +2075,9 @@ class SynthDriver(SynthDriver):
                     end = pieces[k - 1].rstrip()[-1:]
                     ms = 380 if end in ".!?؟۔" else 160
                     ms -= getattr(engine, "TAIL_MS", 0)       # Cadence Pulse keeps about 100 ms of its own silence
+                    if getattr(engine, "PAUSE_FOLLOWS_RATE", False):
+                        # 2.23: a Phonon voice's pause between sentences shortens with the rate, as Fasih's own voices' does
+                        ms = int(ms / (2.0 ** ((rate - 50) / 50.0) * (2.3 if boost else 1.0)))
                     player.play(bytes(2 * (player_rate[0] * ms // 1000)))
                 try:
                     for block in engine.speak(voice, piece, rate, pitch, volume, boost, cancel):

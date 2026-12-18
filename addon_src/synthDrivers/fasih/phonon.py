@@ -598,6 +598,7 @@ class Engine:
     NVDA's rate/pitch/volume mapped to Fasih's, each voice matched to Fasih's own."""
 
     RAW = True          # the host levels and limits the sound itself: no output filter after it
+    PAUSE_FOLLOWS_RATE = True   # the driver's pause between sentences shortens with the rate
     TAIL_MS = 0
     BOOST = 2.3         # Rate boost, as for Fasih's other voices
     PAUSE = 0.30        # the longest pause inside a sentence at rate 50, as Fasih's voices make it (seconds)
