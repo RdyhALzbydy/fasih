@@ -38,9 +38,11 @@ TONE_MAX_UP = 2.0            # the largest boost: more would bring out the model
 DEFAULT_SETTINGS = {
     "own_diacritics": False,   # Phonon reads the text without Fasih's diacritizer (the user's own harakat still kept)
     "final_vowels": True,      # a final haraka Fasih keeps (Full case endings, no waqf) is said, not dropped
-    "variation": -1,           # sampling temperature x 100; -1: the model's own
+    "variation": 30,           # sampling temperature x 100; -1: the model's own. 2.23: 30 by default, as Phonon's own
+                               # add-on reads (the model's 0.8 leaves a silence of chance before the first sound)
     "gpu": False,              # the graphics card (Vulkan), when there is one that works
     "log_input": False,        # NVDA's log shows what each Phonon voice was given, piece by piece
+    "smooth_start": False,     # 2.23: a sentence waits until the computer can keep up with it (never breaks, starts later)
 }
 
 # --- Fasih's own voices, measured (tools/phonon_reference.py): what every Phonon voice is matched to -------------------
@@ -409,6 +411,7 @@ class Host:
         self.rate = RATE
         self.voice = self.language = None
         self.temperature = None
+        self.hold = None
         self.on_gpu = False
 
     def _errors(self):
@@ -444,6 +447,7 @@ class Host:
             raise RuntimeError("the Phonon voice could not be loaded: %s" % (self._errors() or "no reason given"))
         self.proc, self.on_gpu = p, status == 2
         self.voice = self.language = self.temperature = None
+        self.hold = None
 
     def ensure(self):
         if self.proc is None or self.proc.poll() is not None:
@@ -465,7 +469,7 @@ class Host:
         d = s.encode("utf-8")
         return self._ask(cmd, struct.pack("<I", len(d)) + d)
 
-    def prepare(self, voice_name, language, temperature, warm=None):
+    def prepare(self, voice_name, language, temperature, warm=None, hold=None):
         """The voice, the language and the variation, sent only when they change (with the lock held). A new voice
         says a word first, unheard, so its first sentence starts as fast as the rest."""
         self.ensure()
@@ -482,6 +486,9 @@ class Host:
         if temperature != self.temperature and temperature is not None:
             self._ask(b"T", struct.pack("<f", temperature))
             self.temperature = temperature
+        if hold is not None and hold != self.hold:
+            self._ask(b"H", struct.pack("<I", 1 if hold else 0))
+            self.hold = hold
 
     def speak(self, text, tempo=1.0, pitch=1.0, gain=1.0, eq=(0.0, 0.0, 0.0), max_pause=0.3, cancel=None):
         """Yields 16-bit mono PCM blocks at 24 kHz (with the lock held by the caller's generator use); a set cancel event
@@ -730,7 +737,7 @@ class Engine:
             # model's own variation, which gives it its life.
             temp = SHORT_VARIATION if _letters(t) <= SHORT_LETTERS else self._model_temp(h)
         with h.lock:
-            h.prepare(parse(voice)[1], lang, temp, WARM.get(lang))
+            h.prepare(parse(voice)[1], lang, temp, WARM.get(lang), hold=bool(s["smooth_start"]))
             for block in h.speak(t, tempo, pm, gain, tuple(cal.get("eq", (0.0, 0.0, 0.0))), maxp, cancel):
                 yield block
 

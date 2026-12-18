@@ -24,6 +24,7 @@
  *   'T' float t                    sampling temperature (variation; 0 = none)         -> uint32 1, or 0
  *   'W' uint32 n, text[n]          warm-up: says the text and throws the sound away, so the first sentence of a voice
  *                                  does not pay for the model's first run (a quarter of a second)  -> uint32 1, or 0
+ *   'H' uint32 hold (1: a sentence waits until the computer can keep up with it; 0: it starts at once) -> uint32 1
  *   'S' uint32 n, text[n] (UTF-8), float tempo, float pitch, float gain, float eq_low_db, float eq_mid_db,
  *       float eq_high_db, float max_pause_s
  *        -> blocks of uint32 count + int16 samples[count], ending with uint32 0 (0xFFFFFFFF: the request failed).
@@ -313,6 +314,7 @@ static struct {
 static double learned_fpl = 0.0, learned_per = 0.0;
 /* 2.23: Fasih's timing log (Fasih-config\\timing.log, when the user turned it on), inherited from NVDA's environment */
 static FILE *prof_f;
+static int hold_mode = 1;     /* 'H': whether a sentence waits until it can no longer break (1) or starts at once (0) */
 
 static void chain(const float *x, int64_t n, int final) {
     rq.a.n = rq.b.n = rq.c.n = 0;
@@ -394,6 +396,7 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
          * ones say too little, and a guess too low there breaks the speech a few seconds in */
         int sure = word_done || rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
+        if (!hold_mode) { need = 0; sure = 1; }      /* at once: the first sound goes as soon as it is made */
         if (sure && (double)held_n / RATE >= need) {
             if (prof_f) fprintf(prof_f, "phonon: sound starts %.0f ms into the sentence, %lld of about %lld frames made, %.1f ms a frame (%.1f ms of sound each), %.0f ms held back\n",
                                 1000 * (now_s() - rq.t0), (long long)rq.frames_in, (long long)rq.frames_est, 1000 * per, 1000 * out_per, 1000.0 * held_n / RATE);
@@ -575,6 +578,12 @@ int main(int argc, char **argv) {
             if (!rd(&t, 4)) break;
             wr_u32(p_set_temperature && isfinite(t) && t >= 0 && t <= 2 && p_set_temperature(eng, t) ? 1 : 0);
             fflush(out_f); continue;
+        }
+        if (c == 'H') {                               /* 2.23: 1 waits so the speech never breaks, 0 speaks at once */
+            uint32_t h;
+            if (!rd(&h, 4)) break;
+            hold_mode = h ? 1 : 0;
+            wr_u32(1); fflush(out_f); continue;
         }
         if (c == 'W') {
             static char w[512];

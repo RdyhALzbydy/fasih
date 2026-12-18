@@ -3510,6 +3510,14 @@ class PhononSettingsDialog(wx.Dialog):
 		note3 = wx.StaticText(self, label=_("How much each reading may differ from the last; 0 reads a sentence the same way every time."))
 		note3.Wrap(520)
 		sizer.Add(note3, flag=wx.LEFT | wx.RIGHT, border=8)
+		self.smooth = wx.CheckBox(self, label=_("&Wait before speaking so speech never breaks"))
+		self.smooth.SetValue(s.get("smooth_start", False))
+		sizer.Add(self.smooth, flag=wx.ALL, border=8)
+		note4 = wx.StaticText(self, label=_("Not checked: a Phonon voice starts as soon as its first sound is made, the quickest way. "
+			"Checked: on a computer that is only just fast enough for your speech rate, it first makes enough of the sentence "
+			"that it cannot run dry, so it starts later but never breaks."))
+		note4.Wrap(520)
+		sizer.Add(note4, flag=wx.LEFT | wx.RIGHT, border=8)
 		self.gpu = wx.CheckBox(self, label=_("Use the &graphics card when it works (Vulkan); otherwise the processor"))
 		self.gpu.SetValue(s["gpu"])
 		sizer.Add(self.gpu, flag=wx.ALL, border=8)
@@ -3538,6 +3546,7 @@ class PhononSettingsDialog(wx.Dialog):
 			"variation": -1 if self.ownVar.GetValue() else int(self.var.GetValue()),
 			"gpu": self.gpu.GetValue(),
 			"log_input": self.log.GetValue(),
+			"smooth_start": self.smooth.GetValue(),
 		})
 		self.EndModal(wx.ID_OK)
 

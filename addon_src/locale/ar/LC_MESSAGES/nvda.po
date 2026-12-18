@@ -2615,3 +2615,12 @@ msgid ""
 "takes a few minutes."
 msgstr "أتريد أن يُنسى ما تعلّمه {voice} وأن يتعلّم من تسجيلاته من جديد؟ يستغرق ذلك بضع دقائق."
 
+msgid "&Wait before speaking so speech never breaks"
+msgstr "ا&نتظر قبل النطق كي لا ينقطع الكلام"
+
+msgid ""
+"Not checked: a Phonon voice starts as soon as its first sound is made, the "
+"quickest way. Checked: on a computer that is only just fast enough for your "
+"speech rate, it first makes enough of the sentence that it cannot run dry, so "
+"it starts later but never breaks."
+msgstr "غير محدَّد: يبدأ صوت فونون حالما يُصنع أول صوت منه، وهي الطريقة الأسرع. محدَّد: على حاسوب لا يكاد يجاري سرعة كلامك، يصنع أولًا من الجملة ما يكفي كي لا ينفد، فيبدأ متأخرًا لكنه لا ينقطع أبدًا."
