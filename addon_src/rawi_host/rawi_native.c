@@ -464,6 +464,8 @@ static float *rd_q(FILE *f, int rows, int cols, int8_t **qq, float **ss) {
         free(b);
     } else if (kind == 2 || kind == 3) {
         int blk = kind == 2 ? 32 : cols;
+        /* 2.23: a size that is not a whole number of blocks would read past the scales: a damaged file is refused */
+        if (blk <= 0 || n % (size_t)blk) goto bad;
         size_t ns = n / (size_t)blk;
         int8_t *q = malloc(n); float *s = malloc(ns * sizeof *s);
         if (!q || !s || fread(q, 1, n, f) != n || fread(s, sizeof *s, ns, f) != ns) { free(q); free(s); goto bad; }
@@ -471,6 +473,7 @@ static float *rd_q(FILE *f, int rows, int cols, int8_t **qq, float **ss) {
         for (size_t i = 0; i < n; i++) p[i] = (float)q[i] * s[i / (size_t)blk];
         free(q); free(s);
     } else if (kind == 4) {
+        if (n % 32) goto bad;           /* 2.23: as above (and n is then even for the half bytes) */
         size_t ns = n / 32;
         uint8_t *b = malloc(n / 2); float *s = malloc(ns * sizeof *s);
         if (!b || !s || fread(b, 1, n / 2, f) != n / 2 || fread(s, sizeof *s, ns, f) != ns) { free(b); free(s); goto bad; }

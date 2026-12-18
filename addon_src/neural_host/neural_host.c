@@ -126,6 +126,18 @@ static int pending(void) {
     return poll(&p, 1, 0) > 0 && (p.revents & POLLIN);
 #endif
 }
+/* 2.23: every allocation is checked: out of memory ends this helper cleanly (Fasih sees it exit and says so), where an
+ * unchecked NULL crashed it mid-speech, and a failed realloc no longer loses the old block */
+static void *xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p) { fprintf(stderr, "neural_host: out of memory\n"); exit(70); }
+    return p;
+}
+static void *xrealloc(void *old, size_t n) {
+    void *p = realloc(old, n ? n : 1);
+    if (!p) { free(old); fprintf(stderr, "neural_host: out of memory\n"); exit(70); }
+    return p;
+}
 static int stop_seen;
 
 /* English and other languages (2.2): their text is turned into IPA by eSpeak NG (downloaded with them), here, outside
@@ -134,18 +146,18 @@ static char *(*esp_to_ph)(const void **, int, int);
 static int phonemes(void) {
     uint32_t n;
     if (!rd(&n, 4) || n > 1000000) return -1;
-    char *t = malloc(n + 1);
+    char *t = xmalloc(n + 1);
     if (!t || (n && !rd(t, n))) return -1;
     t[n] = 0;
     if (!esp_to_ph) { free(t); wr_u32(0xFFFFFFFFu); fflush(out_f); return 1; }
     size_t cap = 4 * n + 64, len = 0;
-    char *o = malloc(cap);
+    char *o = xmalloc(cap);
     const void *p = t;
     while (p && *(const char *)p) {
         const char *r = esp_to_ph(&p, 1 /* utf-8 */, 0x02 /* IPA */);
         if (!r) break;                 /* eSpeak could not read the text: it did not move on, so asking again would never end */
         size_t l = strlen(r);
-        if (len + l + 2 > cap) { cap = (len + l) * 2 + 64; o = realloc(o, cap); }
+        if (len + l + 2 > cap) { cap = (len + l) * 2 + 64; o = xrealloc(o, cap); }
         if (len) o[len++] = ' ';
         memcpy(o + len, r, l);
         len += l;
@@ -178,7 +190,7 @@ static void ws_start(double tempo, int rate) {
     ws.Hs = ws.N / 2;
     ws.D = (int)(rate * 0.008);
     free(ws.win); free(ws.ola);
-    ws.win = malloc(sizeof(float) * ws.N);
+    ws.win = xmalloc(sizeof(float) * ws.N);
     ws.ola = calloc(ws.N, sizeof(float));
     for (int i = 0; i < ws.N; i++) ws.win[i] = 0.5f - 0.5f * cosf(2.0f * 3.14159265f * i / ws.N);
     ws.in_len = 0; ws.in_base = 0; ws.k = 0; ws.prev = -1;
@@ -186,7 +198,7 @@ static void ws_start(double tempo, int rate) {
 static void ws_push(const float *x, int64_t n) {
     if (ws.in_len + n > ws.in_cap) {
         ws.in_cap = (ws.in_len + n) * 2 + 4096;
-        ws.in = realloc(ws.in, sizeof(float) * ws.in_cap);
+        ws.in = xrealloc(ws.in, sizeof(float) * ws.in_cap);
     }
     memcpy(ws.in + ws.in_len, x, sizeof(float) * n);
     ws.in_len += n;
@@ -286,7 +298,7 @@ static void send_now(const int16_t *p, int64_t n) {
 }
 static void out_pcm(const int16_t *p, int64_t n) {
     if (started) { send_now(p, n); return; }
-    if (held_n + n > held_cap) { held_cap = (held_n + n) * 2; held = realloc(held, sizeof(int16_t) * held_cap); }
+    if (held_n + n > held_cap) { held_cap = (held_n + n) * 2; held = xrealloc(held, sizeof(int16_t) * held_cap); }
     memcpy(held + held_n, p, sizeof(int16_t) * n);
     held_n += n;
 }
@@ -311,7 +323,7 @@ static void emit(const float *w, int64_t len, float gain, int flush) {
     const float k = gain * (32000.0f / 32767.0f) * 2.0f;
     int64_t total = (len > 0 ? len : 0) + (flush ? lim.D : 0);
     if (total <= 0) return;
-    int16_t *pcm = malloc(sizeof(int16_t) * total);
+    int16_t *pcm = xmalloc(sizeof(int16_t) * total);
     int64_t m = 0;
     for (int64_t i = 0; i < len; i++) pcm[m++] = lim_step(w[i] * k);
     if (flush) for (int i = 0; i < lim.D; i++) pcm[m++] = lim_step(0.0f);
@@ -324,7 +336,7 @@ static double tempo_now = 1.0;
 static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, int64_t b, float denoise, float gain,
                   int last) {
     int64_t n = e - s;
-    float *m = malloc(sizeof(float) * 80 * n);
+    float *m = xmalloc(sizeof(float) * 80 * n);
     if (!m) return 0;
     for (int c = 0; c < 80; c++) memcpy(m + c * n, mel + c * T + s, sizeof(float) * n);
     int64_t shape[3] = {1, 80, n};
@@ -372,7 +384,7 @@ static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, 
     } else {
         if (to > from) ws_push(w + from, to - from);
         int64_t cap = (int64_t)((ws.in_len + ws.N * 2) / ws.tempo) + ws.N * 2;
-        float *o = malloc(sizeof(float) * cap);
+        float *o = xmalloc(sizeof(float) * cap);
         emit(o, ws_run(o, cap, last), gain, last);
         free(o);
     }
@@ -388,7 +400,10 @@ static int speak(void) {
     if (!rd(&n, 4) || !rd(&pace, 4) || !rd(&spk, 4) || !rd(&pm, 4) || !rd(&pa, 4) || !rd(&dn, 4) || !rd(&gain, 4) || !rd(&tempo, 4))
         return -1;
     if (n == 0 || n > 100000) return -1;
-    int64_t *ids = malloc(sizeof(int64_t) * n);
+    /* 2.23: a value that is not a number (NaN, infinity) is refused: a NaN gain turned into full-scale noise */
+    if (!isfinite(pace) || !isfinite(pm) || !isfinite(pa) || !isfinite(dn) || !isfinite(gain) || !isfinite(tempo) ||
+        pace <= 0 || tempo <= 0 || gain < 0) return -1;
+    int64_t *ids = xmalloc(sizeof(int64_t) * n);
     if (!ids || !rd(ids, sizeof(int64_t) * n)) return -1;
     int64_t shape[2] = {1, n};
     OrtValue *ins[8] = {0};
@@ -561,7 +576,7 @@ int main(int argc, char **argv) {
          * onnxruntime preparing each new size */
         static const int sizes[] = {64, 96, 160, 288, 320};
         for (int i = 0; i < 5; i++) {
-            float *z = malloc(sizeof(float) * 80 * sizes[i]);
+            float *z = xmalloc(sizeof(float) * 80 * sizes[i]);
             for (int k = 0; k < 80 * sizes[i]; k++) z[k] = -8.0f;
             FILE *keep = out_f;
             out_f = fopen(

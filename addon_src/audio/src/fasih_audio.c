@@ -63,6 +63,8 @@ X int fa_opus_lookahead(void* o)
 
 X int fa_opus_encode(void* o, const short* pcm, int frame, unsigned char* out, int cap)
 {
+  /* 2.23: no encoder or no buffers is an error, not a crash (libopus checks the frame size itself) */
+  if (!o || !pcm || !out || cap <= 0 || frame <= 0) return OPUS_BAD_ARG;
   return opus_encode((OpusEncoder*)o, (const opus_int16*)pcm, frame, out, cap);
 }
 

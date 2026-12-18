@@ -281,8 +281,10 @@ class _Lib(object):
         if os.name == "nt":
             # let go of the DLL, so Fasih menu > Cadence Pulse voices can remove or replace it without restarting NVDA
             try:
-                ctypes.windll.kernel32.FreeLibrary.argtypes = [ctypes.c_void_p]
-                ctypes.windll.kernel32.FreeLibrary(self.L._handle)
+                # 2.23: a private kernel32, so NVDA's shared ctypes.windll.kernel32 is not changed for every add-on
+                k32 = ctypes.WinDLL("kernel32")
+                k32.FreeLibrary.argtypes = [ctypes.c_void_p]
+                k32.FreeLibrary(self.L._handle)
             except Exception:
                 pass
         self.L = None
