@@ -305,12 +305,14 @@ static void release_held(void) { started = 1; send_now(held, held_n); held_n = 0
 
 /* ---- one request ---- */
 static struct {
-    float gain; double tempo, t0, spent, worst, last_t; int64_t frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
+    float gain; double tempo, t0, spent, worst, last_t, t_first; int64_t first_frames, frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
     int ended; Buf a, b, c;
 } rq;
 /* learned from the sentences already spoken: frames of speech for each letter (this voice's pace), and how long this
  * computer takes to make one frame; so the start of a sentence holds back what it needs, neither more nor less */
 static double learned_fpl = 0.0, learned_per = 0.0;
+/* 2.23: Fasih's timing log (Fasih-config\\timing.log, when the user turned it on), inherited from NVDA's environment */
+static FILE *prof_f;
 
 static void chain(const float *x, int64_t n, int final) {
     rq.a.n = rq.b.n = rq.c.n = 0;
@@ -344,6 +346,7 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
     double step = (t - rq.last_t) / (double)frames;        /* what each of these frames took */
     rq.last_t = t;
     rq.spent = t - rq.t0;
+    if (rq.frames_in == 0) { rq.t_first = t; rq.first_frames = frames; }   /* the first frames carry the start-up */
     rq.frames_in += frames;
     if (rq.frames_in > 1 && step > rq.worst) rq.worst = step;
     chain(pcm, (int64_t)n, 0);
@@ -363,16 +366,32 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         /* what is left will take about this long a frame (the average, or the slowest frame so far if that is slower:
          * the start is the slowest part, and a computer busy with something else slows down); the sound held back must
          * outlast it, with a margin */
+        /* 2.23: the pace of the frames after the first ones (which carry the model's start-up), blended with what was
+         * learned on the sentences before. The slowest single frame no longer decides: one hiccup (another program
+         * busy for a tenth of a second) made a long sentence wait seconds although it was made twice as fast as it
+         * is spoken; the margin below covers such hiccups. */
         double per = rq.spent / (double)rq.frames_in;
-        if (rq.worst > per) per = 0.5 * (per + rq.worst);
-        if (learned_per > per) per = learned_per;
+        if (rq.frames_in - rq.first_frames >= 3) per = (t - rq.t_first) / (double)(rq.frames_in - rq.first_frames);
+        if (learned_per > 0) per = rq.frames_in - rq.first_frames >= 8 ? 0.7 * per + 0.3 * learned_per : 0.5 * (per + learned_per);
         double out_per = 0.080 / rq.tempo;                 /* seconds of sound one frame gives, after the speed */
+        /* 2.23: less where pauses are shortened: what the frames so far gave (once the speech has started) */
+        if (rq.frames_in - rq.first_frames >= 3) {
+            double got = (double)held_n / RATE / (double)rq.frames_in;
+            if (got < out_per) out_per = 0.5 * (got + out_per);
+        }
         int64_t left = rq.frames_est - rq.frames_in; if (left < 0) left = 0;
-        double need = per > 0.9 * out_per ? (per - 0.9 * out_per) * left * 1.25 + 0.05 : 0.0;
+        double need = per > 0.85 * out_per ? (per - 0.85 * out_per) * left * 1.3 + 0.15 : 0.0;
         /* a word or two (under about a third of a second of sound) is held back whole when the computer is slower than
          * the speech: waiting for its last syllable costs less than a break inside it */
         if (per > 0.9 * out_per && rq.frames_est * out_per < 0.35) need = rq.frames_est * out_per;
-        if ((double)held_n / RATE >= need) release_held();
+        /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
+         * ones say too little, and a guess too low there breaks the speech a few seconds in */
+        int sure = rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
+        if (sure && (double)held_n / RATE >= need) {
+            if (prof_f) fprintf(prof_f, "phonon: sound starts %.0f ms into the sentence, %lld of about %lld frames made, %.1f ms a frame (%.1f ms of sound each), %.0f ms held back\n",
+                                1000 * (now_s() - rq.t0), (long long)rq.frames_in, (long long)rq.frames_est, 1000 * per, 1000 * out_per, 1000.0 * held_n / RATE);
+            release_held();
+        }
     }
     return !failed_write;
 }
@@ -445,11 +464,16 @@ static int speak(void) {
     chain(NULL, 0, 1);
     if (!started) release_held();
     if (rq.letters >= 4 && rq.voiced_frames > 0) {
-        double fpl = (double)rq.voiced_frames / (double)rq.letters, per = rq.spent / (double)rq.frames_in;
+        double fpl = (double)rq.voiced_frames / (double)rq.letters;
         learned_fpl = learned_fpl > 0 ? 0.7 * learned_fpl + 0.3 * fpl : fpl;
-        /* the cost of a frame rises at once when the computer gets slower, and comes down slowly */
-        learned_per = per > learned_per ? per : 0.8 * learned_per + 0.2 * per;
+        /* the steady cost of a frame (start-up left out); it follows a slower computer faster than a quicker one */
+        if (rq.frames_in - rq.first_frames >= 3) {
+            double per = (rq.last_t - rq.t_first) / (double)(rq.frames_in - rq.first_frames);
+            learned_per = learned_per <= 0 ? per : per > learned_per ? 0.5 * learned_per + 0.5 * per : 0.8 * learned_per + 0.2 * per;
+        }
     }
+    if (prof_f) fprintf(prof_f, "phonon: %lld letters, %lld frames made in %.0f ms (%.1fx as fast as spoken)\n", (long long)rq.letters,
+                        (long long)rq.frames_in, 1000 * rq.spent, rq.spent > 0 ? rq.frames_in * 0.080 / rq.spent : 0.0);
     wr_u32(0);
     fflush(out_f);
     return 1;
@@ -498,6 +522,18 @@ int main(int argc, char **argv) {
         *(void **)&p_set_language = SYM(lib, "ptts_set_language");
         *(void **)&p_set_temperature = SYM(lib, "ptts_set_temperature");
         *(void **)&p_last_error = SYM(lib, "ptts_last_error");
+    }
+    {
+        /* Fasih's timing log, when the user turned it on (the environment is NVDA's, set by the driver) */
+#ifdef _WIN32
+        wchar_t pf[1024];
+        DWORD pn = GetEnvironmentVariableW(L"FASIH_PROFILE_FILE", pf, 1024);
+        if (pn > 0 && pn < 1024) prof_f = _wfopen(pf, L"a");
+#else
+        const char *pf = getenv("FASIH_PROFILE_FILE");
+        if (pf && *pf) prof_f = fopen(pf, "a");
+#endif
+        if (prof_f) setvbuf(prof_f, NULL, _IOLBF, 4096);
     }
     if (!lib || !p_new || !p_speak || !p_set_voice || !p_set_language || !p_last_error) {
 #ifdef _WIN32
