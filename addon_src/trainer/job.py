@@ -309,6 +309,31 @@ def stop_children(cleanup=False):
 
 
 # ------------------------------------------------------------------ 1. recordings
+def check_space():
+    """2.23: training needs about 2 GB plus three times the recordings; a full disk used to show as a step failing
+    with an obscure message, hours in. It is checked before the recordings are prepared."""
+    import shutil as _sh
+    total = 0
+    try:
+        for line in open(os.path.join(JOB, "corpus.tsv"), encoding="utf-8"):
+            p = line.rstrip("\n").split("\t")
+            if len(p) == 3:
+                try:
+                    total += os.path.getsize(p[1])
+                except OSError:
+                    pass
+    except OSError:
+        return
+    need = 2 * 1024 ** 3 + 3 * total
+    try:
+        free = _sh.disk_usage(HOME).free
+    except OSError:
+        return
+    if free < need:
+        raise RuntimeError("not enough free space: training needs about %.1f GB in %s and %.1f GB is free"
+                           % (need / 1024 ** 3, HOME, free / 1024 ** 3))
+
+
 def prepare():
     """corpus.tsv (Windows audio in any format soundfile reads: WAV, FLAC, MP3, OGG, Opus) -> SRC/metadata.csv + SRC/wavs/ID.wav"""
 
@@ -337,9 +362,9 @@ def prepare():
                 state.update(stage="prepare", stage_title=STAGES[0][1], stage_no=1, detail="%d of %d" % (i, len(rows)),
                              progress=round(STAGES[0][2] * i / max(1, len(rows)) / TOTAL_W, 4))
                 save_status()
-                if cancelled():
-                    ex.shutdown(cancel_futures=True)
-                    raise Stopped()
+            if cancelled():          # 2.23: on every recording, so Stop is heard at once
+                ex.shutdown(cancel_futures=True)
+                raise Stopped()
     for path, why in bad:
         log("skipped %s: %s" % (path, why))
     state.update(hours=round(secs / 3600, 2), recordings=len(ok), skipped=len(bad))
@@ -360,8 +385,22 @@ def _convert(r):
     import soundfile as sf, soxr, numpy as np
     i, path, _text = r
     out = os.path.join(SRC, "wavs", i + ".wav")
+    # 2.23: a recording converted before is used again only if its source is the same file (size and time): one you
+    # edited or replaced since is converted again
+    try:
+        st = os.stat(path)
+        stamp = "%d %d" % (st.st_size, int(st.st_mtime))
+    except OSError:
+        stamp = ""
+    side = out + ".src"
     if os.path.exists(out):
-        return sf.info(out).duration
+        try:
+            with open(side, encoding="utf-8") as f:
+                same = f.read().strip() == stamp
+        except OSError:
+            same = True           # converted by an earlier Fasih, which kept no stamp
+        if same:
+            return sf.info(out).duration
     x, sr = sf.read(path, dtype="float32", always_2d=True)
     x = x.mean(1)
     # quiet silence at both ends is fine; long silences make the alignment slower and worse: trim to 0.25 s
@@ -377,6 +416,12 @@ def _convert(r):
         x = x * (0.99 / peak)
     sf.write(out + ".tmp.wav", x, 24000, subtype="PCM_16")
     os.replace(out + ".tmp.wav", out)
+    if stamp:
+        try:
+            with open(side, "w", encoding="utf-8") as f:
+                f.write(stamp)
+        except OSError:
+            pass
     return len(x) / 24000.0
 
 
@@ -641,6 +686,7 @@ def main():
         update_progress()
         save_status()
         if not exists(SRC, "metadata.csv"):
+            check_space()
             prepare()
         train()
         update_progress()

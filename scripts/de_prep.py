@@ -104,6 +104,9 @@ def prepare(text):
     text = re.sub(r"\b1\s+(Million|Milliarde)\b", r"eine \1", text)
     # decimal comma, thousands dots: 3,5 / 1.000.000
     text = re.sub(r"\b(\d{1,3}(?:\.\d{3})+|\d+),(\d+)\b", lambda m: "%s Komma %s" % (number(_num(m.group(1))), " ".join(U[int(c)] for c in m.group(2))), text)
+    # 2.23: a decimal written with a point (1.5 kg, 3.75): any number of digits after it other than a group of three,
+    # which is a thousands dot (1.250); it was read "eins.fünf"
+    text = re.sub(r"(?<![\d.])(\d+)\.(\d{1,2}|\d{4,})(?![\d.])", lambda m: "%s Komma %s" % (number(_num(m.group(1))), " ".join(U[int(c)] for c in m.group(2))), text)
     text = re.sub(r"\b\d{1,3}(?:\.\d{3})+\b", lambda m: number(_num(m.group(0))), text)
     text = re.sub(r"\b\d{1,12}\b", lambda m: number(int(m.group(0))), text)
     return text

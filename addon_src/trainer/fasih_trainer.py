@@ -854,7 +854,9 @@ class TrainerDialog(wx.Dialog):
 		name = self.nameEn.GetValue().strip()
 		# 2.2 (T-09): a job name that is unique even for two starts in the same second
 		import uuid
-		jid = "%s-%s-%s-%s" % (re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower(), self.qualityKey(), time.strftime("%Y%m%d-%H%M%S"), uuid.uuid4().hex[:6])
+		# 2.23: a name with no Latin letters gave an id starting with "-"; long names gave long, deep work paths
+		slug = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower()[:20].strip("-") or "voice"
+		jid = "%s-%s-%s-%s" % (slug, self.qualityKey(), time.strftime("%Y%m%d-%H%M%S"), uuid.uuid4().hex[:6])
 		path = os.path.join(JOBS, jid)
 		os.makedirs(path, exist_ok=False)
 		lang = self.langKey()

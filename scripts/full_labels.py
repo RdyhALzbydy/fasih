@@ -9,10 +9,7 @@ FR = os.environ.get("RHV_LANG") == "French"
 EN = os.environ.get("RHV_LANG") in ("English", "EnglishGB")
 
 
-def ends_to_commas(t):
-    """2.23: as in make_ssml.py: only a sentence end (a stop followed by a space and more text) becomes a comma, and
-    after the language's own preparation, so an ordinal, a thousands dot or a decimal is labelled as it is read."""
-    return re.sub(r"[.!?]+(?=\s+\S)", ",", t)
+from sentence_ends import ends_to_commas     # 2.23: shared with make_ssml.py
 
 
 if EN:
@@ -39,9 +36,10 @@ SSML = os.path.join(W, "mono.ssml.part")
 with open(SSML, "w", encoding="utf-8") as f:
     f.write('<speak xml:lang="%s">\n' % ("en" if EN else "fr" if FR else OTHER[0] if OTHER else "ar") + "".join("<s>" + escape(mark_wasl(text[u])) + "</s>\n" for u in mono) + "</speak>\n")
 os.makedirs(os.path.join(W, "full"), exist_ok=True)
-env = dict(os.environ, RHVOICE_DATA_PATH=os.path.join(ROOT, "data"), RHVOICE_CONFIG_PATH=os.environ.get("RHVOICE_LABEL_CONFIG", os.path.join(ROOT, "labelcfg")))
-r = subprocess.run([os.environ.get("RHVOICE_LABELS", os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "build", "rhvoice", "b", "src", "utils", "RHVoice-make-hts-labels")), "-l", os.path.join(W, "mono"),
-                    SSML, os.path.join(W, "full")], env=env, capture_output=True, text=True)
+from ascii_path import short     # 2.23: paths the label maker can read whatever the user's name
+env = dict(os.environ, RHVOICE_DATA_PATH=short(os.path.join(ROOT, "data")), RHVOICE_CONFIG_PATH=short(os.environ.get("RHVOICE_LABEL_CONFIG", os.path.join(ROOT, "labelcfg"))))
+r = subprocess.run([os.environ.get("RHVOICE_LABELS", os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "build", "rhvoice", "b", "src", "utils", "RHVoice-make-hts-labels")), "-l", short(os.path.join(W, "mono")),
+                    short(SSML), short(os.path.join(W, "full"))], env=env, capture_output=True, text=True)
 print(len(mono), "utterances; rc", r.returncode, r.stderr[-500:])
 made = sum(1 for n in os.listdir(os.path.join(W, "full")) if n.endswith(".lab"))
 if r.returncode != 0 or made < len(mono):

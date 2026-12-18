@@ -34,10 +34,14 @@ for src, want in [("21", "yirmi bir"), ("1.250", "bin iki yüz elli"), ("3. sın
     check("tr " + src, tr_prep.prepare(src), want)
 
 # 2.23 (issue 14): training labels: the language's preparation first, then only sentence ends become commas
-_ms = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "make_ssml.py"), encoding="utf-8").read()
-_nsm = {"re": re}; exec(_ms[_ms.index("def ends_to_commas"):_ms.index("tsv, out_ssml")], _nsm)
+import sentence_ends as _se
+_nsm = {"ends_to_commas": _se.ends_to_commas}
 check("labels: German ordinal", _nsm["ends_to_commas"](de_prep.prepare("Am 3. Oktober kommt er.")), "Am dritten Oktober kommt er.")
 check("labels: German thousands", _nsm["ends_to_commas"](de_prep.prepare("Das kostet 1.250 Euro. Wirklich.")), "Das kostet ein tausend zwei hundert fünfzig Euro, Wirklich.")
+check("labels: English abbreviations stay", _se.ends_to_commas("Mr. Smith arrived at 5 p.m. today. He left."), "Mr. Smith arrived at 5 p.m. today, He left.")
+check("labels: Arabic sentence ends", _se.ends_to_commas("ذهب إلى المدرسة. ثم عاد؟ نعم.", "\u060c"), "ذهب إلى المدرسة، ثم عاد، نعم.")
+check("de: a decimal with a point", de_prep.prepare("Das wiegt 1.5 kg."), "Das wiegt eins Komma fünf Kilogramm.")
+check("de: thousands stay", de_prep.prepare("Das kostet 1.250 Euro."), "Das kostet ein tausend zwei hundert fünfzig Euro.")
 
 # 2.23 (issue 13): while a Fasih Turkish voice is installed, RHVoice's Turkish language and voices (same name) are not
 # loaded; with only Fasih's language pack, or none, RHVoice's load as before

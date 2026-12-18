@@ -134,7 +134,9 @@ def labels(c, R):
     if ok(R, "work", "ids.txt") and count(os.path.join(R, "work", "lab0"), ".lab") >= n_ids(R):
         return
     c.stage("labels")
-    e = dict(c.env, RHVOICE_DATA_PATH=os.path.join(R, "data"), RHVOICE_CONFIG_PATH=os.path.join(R, "labelcfg"))
+    sys.path.insert(0, os.path.join(R, "scripts"))
+    from ascii_path import short     # 2.23: paths the label maker can read whatever the user's name
+    e = dict(c.env, RHVOICE_DATA_PATH=short(os.path.join(R, "data")), RHVOICE_CONFIG_PATH=short(os.path.join(R, "labelcfg")))
     for attempt in range(2):
         c.py(["scripts/make_ssml.py", "corpus/text.tsv", "work/input.ssml", "work/ids.txt"], cwd=R)
         lab0 = os.path.join(R, "work", "lab0")
@@ -179,9 +181,9 @@ def _unreadable(c, R, e):
             f.write(head + "\n".join(sents[lo:hi]) + "\n</speak>\n")
         try:
             try:
-                c.run([c.labels, "-p", "u", os.path.join(T, "t.ssml"), os.path.join(T, "out")], env=e, cwd=R, quiet=True)
+                c.run([c.labels, "-p", "u", short(os.path.join(T, "t.ssml")), short(os.path.join(T, "out"))], env=e, cwd=R, quiet=True)
             except TypeError:       # a run() without quiet
-                c.run([c.labels, "-p", "u", os.path.join(T, "t.ssml"), os.path.join(T, "out")], env=e, cwd=R)
+                c.run([c.labels, "-p", "u", short(os.path.join(T, "t.ssml")), short(os.path.join(T, "out"))], env=e, cwd=R)
             return False
         except RuntimeError:
             return True

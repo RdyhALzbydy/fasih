@@ -15,10 +15,7 @@ OTHER = {"German": ("de", "de_prep"), "Norwegian": ("nb", "nb_prep"), "Turkish":
 if OTHER:
     prepare = __import__(OTHER[1]).prepare
 
-# 2.23: only a sentence end (a stop followed by a space and more text) becomes a comma, and after the language's own
-# preparation, so an ordinal (3. Oktober), a thousands dot (1.250) or a decimal (1.5) is labelled as the reader says it
-def ends_to_commas(t, ends=".!?", comma=","):
-    return re.sub("[" + ends + "]+(?=\\s+\\S)", comma, t)
+from sentence_ends import ends_to_commas     # 2.23: shared with full_labels.py
 
 
 tsv, out_ssml, out_ids = sys.argv[1:4]
@@ -35,7 +32,7 @@ for line in open(tsv, encoding="utf-8"):
     elif FR or OTHER:
         sents.append(ends_to_commas(prepare(t)))
     else:
-        t = ends_to_commas(t, ".!?\u061F\u06D4", "\u060C")
+        t = ends_to_commas(t, "\u060C")
         sents.append(mark_wasl(t))
 with open(out_ssml, "w", encoding="utf-8") as f:
     f.write('<speak xml:lang="%s">\n' % ("en" if EN else "fr" if FR else OTHER[0] if OTHER else "ar"))   # the bilingual language answers to ar
