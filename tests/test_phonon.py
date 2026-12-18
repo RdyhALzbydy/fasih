@@ -123,6 +123,45 @@ check("compact and premium voices follow the same limit (0: none)",
       'limit = int(arabic_pipeline.options.get("piece_limit", 400))' in drv and "if limit and len(piece) > limit" in drv and "len(piece) > 400" not in drv)
 shutil.rmtree(tmp, ignore_errors=True)
 
+# --- a stop reaches the host at once, even while it holds the start of a sentence back (a stand-in host) ---
+# The stand-in sends nothing for its first sentence until it gets 'C' (or, after 3 s, a block and the end); the second
+# sentence gets a block at once.
+FAKE = r'''
+import struct, sys, threading
+inp, out = sys.stdin.buffer, sys.stdout.buffer
+lock, seen = threading.Lock(), threading.Event()
+def reply(blocks):
+    with lock:
+        for b in blocks:
+            out.write(struct.pack("<I", len(b) // 2) + b)
+        out.write(struct.pack("<I", 0)); out.flush()
+k = 0
+while True:
+    c = inp.read(1)
+    if not c or c == b"Q":
+        break
+    if c == b"C":
+        if k == 1 and not seen.is_set():
+            seen.set(); reply([])
+        continue
+    n = struct.unpack("<I", inp.read(4))[0]; inp.read(n + 28); k += 1
+    if k == 1:
+        threading.Timer(3.0, lambda: seen.is_set() or (seen.set(), reply([b"\x10\x27" * 480]))).start()
+    else:
+        reply([b"\x10\x27" * 480])
+'''
+fh = phonon.Host("stand-in", "lib", os.path.join(tempfile.gettempdir(), "a", "b"), "ar")
+fh.proc = subprocess.Popen([sys.executable, "-c", FAKE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+ev = threading.Event()
+threading.Timer(0.05, ev.set).start()
+t0 = time.time()
+got = b"".join(fh.speak("نَعَمْ", cancel=ev))
+check("a stop set while the host holds the start back ends the sentence at once, with nothing played",
+      not got and time.time() - t0 < 1.0, (len(got), round(time.time() - t0, 2)))
+time.sleep(0.1)       # the watcher has seen the reply end: it must not stop the next sentence
+check("the next sentence is not stopped by the stop before it", len(b"".join(fh.speak("مِيم", cancel=threading.Event()))) == 960)
+fh.close()
+
 # --- phonon_host, when a runtime and a model are given ---
 lib, model = os.environ.get("FASIH_TEST_PHONON_LIB"), os.environ.get("FASIH_TEST_PHONON_MODEL")
 host = os.path.join(REPO, "addon_src", "phonon_host", "phonon_host")
