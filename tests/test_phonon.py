@@ -52,6 +52,10 @@ for v in ("Bilal", "Asma", "default"):
     open(os.path.join(tmp, "models", "ar", "voices", v + ".safetensors"), "w").write("x")
 for v in ("Freya", "Coralie", "Unknown One"):
     open(os.path.join(tmp, "models", "base", "voices", v + ".safetensors"), "w").write("x")
+os.makedirs(os.path.join(tmp, "models", "q8"))
+for f in ("config.json", "tokenizer.json", "model.q8.gguf"):
+    open(os.path.join(tmp, "models", "q8", f), "w").write("{}")
+check("a model with only the 8-bit weights is complete", phonon._model_present(tmp, "models/q8") and not phonon._model_present(tmp, "models/none"))
 check("a model alone, without the runtime, offers nothing", phonon.voices(tmp) == [])
 phonon.write_manifest(tmp, {"runtime": {"files": ["bin/ptts_ffi.dll", "bin/libunwind.dll"], "library": "bin/ptts_ffi.dll"},
     "models": {"ar": {"dir": "models/ar", "languages": ["ar"]}, "base": {"dir": "models/base", "languages": ["en", "fr", "de", "es", "pt"]}},

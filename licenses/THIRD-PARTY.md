@@ -35,4 +35,4 @@ Fasih itself is under the GNU General Public License, version 3 or later (LICENS
 
 ## Not part of Fasih
 
-Evan's voice data is IBM's and is not covered by any licence here: see Evan-NOTICE.md. The neural voices, the Cadence Pulse voices and the Phonon voices are separate downloads, each with its own licence, which the download keeps beside the files. Phonon's models and voices are Gradium's, under CC BY-NC 4.0 (non-commercial use); its runtime is MIT or Apache 2.0.
+Evan's voice data is IBM's and is not covered by any licence here: see Evan-NOTICE.md. The neural voices, the Cadence Pulse voices and the Phonon voices are separate downloads, each with its own licence, which the download keeps beside the files. Phonon's models and voices are Gradium's, under CC BY-NC 4.0 (non-commercial use); its runtime is MIT or Apache 2.0, both the build in OnjLouis's Phonon add-on and Fasih's own build of Gradium's xn-ptts.

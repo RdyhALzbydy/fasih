@@ -3127,6 +3127,31 @@ _PH_RELEASE = "https://api.github.com/repos/%s/releases/latest" % _PH_REPO
 _PH_DOWNLOAD = "https://github.com/%s/releases/download/" % _PH_REPO
 _PH_PACKS = "https://raw.githubusercontent.com/%s/main/addon/data/phonon-language-packs.json" % _PH_REPO
 _PH_VOICES = "https://huggingface.co/gradium/phonon-voices/resolve/main/voices.jsonl"
+# Fasih's own files, beside its voices: a newer build of the runtime (Gradium's xn-ptts, MIT or Apache 2.0, built for
+# processors with AVX2), which hands each frame over as soon as it is made and runs faster, and the 8-bit Arabic model
+# Gradium publishes with phonon-40m-ar (smaller and faster than model.safetensors; same licence, CC BY-NC 4.0).
+# Each comes with the component it belongs to and is checked against its SHA-256 here.
+_FASIH_FILES = "https://github.com/riadassoum/Fasih/releases/download/voices/"
+_PH_FAST = {"url": _FASIH_FILES + "ptts_ffi.dll", "size": 14679040,
+	"sha256": "4852f82f1ba30aaf69e1f5aba93bdff11673cb8bdd83ed703e1f5c6b44fb5f5b"}
+_PH_Q8 = {"ar": {"url": _FASIH_FILES + "model.q8.gguf", "size": 74553568,
+	"sha256": "116cf5247d91a9183950552a6f82ecfcbbec6ee1d2b10c4afce3bc9cfaa91385"}}
+
+
+def _cpu_avx2():
+	"""Whether this processor runs Fasih's runtime build (AVX2). Only Windows uses it."""
+	if os.name != "nt":
+		return False
+	try:
+		import ctypes
+		return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(40))   # PF_AVX2_INSTRUCTIONS_AVAILABLE
+	except Exception:
+		return False
+
+
+def _extra_field(kind):
+	"""Where the manifest records Fasih's file of a component: the runtime build, or a model's 8-bit weights."""
+	return "fast" if kind == "runtime" else "q8"
 # what is kept from the Phonon add-on: its runtime, its base model, and the licences that come with them
 _PH_RUNTIME_MEMBERS = {
 	"synthDrivers/phononLocal/bin/ptts_ffi.dll": "bin/ptts_ffi.dll",
@@ -3167,6 +3192,8 @@ def _phonon_catalogue():
 		if url.startswith(_PH_DOWNLOAD) and re.fullmatch("[0-9a-f]{64}", sha):
 			items.append({"kind": "runtime", "key": "runtime", "url": url, "sha256": sha, "size": int(upd.get("size") or 0),
 				"version": str(upd.get("version", ""))})
+			if _cpu_avx2():
+				items[-1]["extra"] = dict(_PH_FAST, key="runtime-fast")
 	p = requests.get(_PH_PACKS, timeout=TIMEOUT)
 	p.raise_for_status()
 	for code, e in sorted(p.json().items()):
@@ -3177,6 +3204,8 @@ def _phonon_catalogue():
 			continue
 		items.append({"kind": "model", "key": code, "url": "%slanguage-packs-v%s/phonon-%s.zip" % (_PH_DOWNLOAD, ver, code),
 			"sha256": e["sha256"], "size": int(e.get("size") or 0), "version": ver})
+		if code in _PH_Q8:
+			items[-1]["extra"] = dict(_PH_Q8[code], key=code + "-q8")
 	voices = {}
 	try:
 		v = requests.get(_PH_VOICES, timeout=TIMEOUT)
@@ -3234,6 +3263,36 @@ def _phonon_place(item, path, base):
 		"sha256": item["sha256"]})]
 
 
+def _phonon_place_extra(item, path, base):
+	"""Puts Fasih's file of a component in place (the runtime build over OnjLouis's, or the 8-bit Arabic weights,
+	which make model.safetensors unneeded); returns the manifest change as (kind, key, field, sha256)."""
+	if item["kind"] == "runtime":
+		target = os.path.join(base, "bin", "ptts_ffi.dll")
+	else:
+		target = os.path.join(base, "models", item["key"], "model.q8.gguf")
+	os.makedirs(os.path.dirname(target), exist_ok=True)
+	shutil.copyfile(path, target + ".part")
+	os.replace(target + ".part", target)
+	if item["kind"] != "runtime":
+		try:
+			os.remove(os.path.join(base, "models", item["key"], "model.safetensors"))
+		except OSError:
+			pass
+	return (item["kind"], item["key"], _extra_field(item["kind"]), item["extra"]["sha256"])
+
+
+def _safetensors_ok(path):
+	"""Whether a file looks like a safetensors file (an 8-byte header length, then a JSON header)."""
+	try:
+		with open(path, "rb") as f:
+			n = int.from_bytes(f.read(8), "little")
+			if not 2 <= n <= 100 * 1024 * 1024:
+				return False
+			return isinstance(json.loads(f.read(n).decode("utf-8")), dict)
+	except (OSError, ValueError, UnicodeDecodeError):
+		return False
+
+
 def _phonon_engine():
 	"""The running Fasih's Phonon engine (its hosts hold the files open), or None."""
 	try:
@@ -3262,7 +3321,9 @@ class PhononVoicesDialog(wx.Dialog):
 			"you check it and press Download. The engine comes with English, French, German, Spanish and Portuguese voices; "
 			"Arabic and other languages are packs. Arabic Phonon voices are Fasih voices and read Fasih's diacritics and yours; "
 			"the others are secondary voices, which read Latin text. They run in a separate program, never inside NVDA, and "
-			"are not for commercial use (CC BY-NC 4.0)."))
+			"are not for commercial use (CC BY-NC 4.0). On a processor with AVX2 (most from 2013 on), Fasih adds its own faster build "
+			"of the engine, and Arabic comes with Gradium's smaller 8-bit model. Add voice file adds a voice made for an "
+			"installed language, such as one you cloned."))
 		intro.Wrap(560)
 		sizer.Add(intro, flag=wx.ALL, border=8)
 		self.status = wx.StaticText(self, label=_("Looking for Phonon voices..."))
@@ -3273,13 +3334,15 @@ class PhononVoicesDialog(wx.Dialog):
 		buttons = wx.BoxSizer(wx.HORIZONTAL)
 		self.installButton = wx.Button(self, label=_("&Download checked"))
 		self.removeButton = wx.Button(self, label=_("&Remove checked"))
+		self.addButton = wx.Button(self, label=_("&Add voice file..."))
 		self.settingsButton = wx.Button(self, label=_("&Settings..."))
 		close = wx.Button(self, wx.ID_CLOSE, _("&Close"))
-		for b in (self.installButton, self.removeButton, self.settingsButton, close):
+		for b in (self.installButton, self.removeButton, self.addButton, self.settingsButton, close):
 			buttons.Add(b, flag=wx.RIGHT, border=6)
 		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
 		self.Bind(wx.EVT_BUTTON, self.onInstall, self.installButton)
 		self.Bind(wx.EVT_BUTTON, self.onRemove, self.removeButton)
+		self.Bind(wx.EVT_BUTTON, self.onAddVoice, self.addButton)
 		self.Bind(wx.EVT_BUTTON, lambda e: PhononSettingsDialog(self).ShowModal(), self.settingsButton)
 		self.Bind(wx.EVT_BUTTON, lambda e: self.Close(), close)
 		self.Bind(wx.EVT_CHECKLISTBOX, self.onToggle, self.list)
@@ -3340,6 +3403,16 @@ class PhononVoicesDialog(wx.Dialog):
 			return bool(self.pm.runtime_library(self.base, m))
 		return key in self.pm.models(self.base, m)
 
+	def _needs(self, m, it, key, kind):
+		"""What a checked component needs: "all" (it and Fasih's file of it), "extra" (only Fasih's file), or None."""
+		entry = (m.get("runtime") if kind == "runtime" else m["models"].get(key)) or {}
+		if not self._installed(m, key, kind) or entry.get("sha256") != it["sha256"]:
+			return "all"
+		ex = it.get("extra")
+		if ex and entry.get(_extra_field(kind)) != ex["sha256"]:
+			return "extra"
+		return None
+
 	def refresh(self):
 		m = self.pm.read_manifest(self.base)
 		self.rows = self._rows()
@@ -3353,6 +3426,8 @@ class PhononVoicesDialog(wx.Dialog):
 			entry = (m.get("runtime") if kind == "runtime" else m["models"].get(key)) or {}
 			if installed and it and entry.get("sha256") and entry.get("sha256") != it["sha256"]:
 				state = _("installed; a newer version is published ({size}): check it to update").format(size=_size(it["size"]))
+			elif installed and it and self._needs(m, it, key, kind) == "extra":
+				state = _("installed; a faster version is available ({size}): check it to update").format(size=_size(it["extra"]["size"]))
 			elif installed:
 				state = _("installed")
 			elif it:
@@ -3372,18 +3447,18 @@ class PhononVoicesDialog(wx.Dialog):
 			it, key, kind = self.rows[i]
 			if it is None:
 				continue
-			entry = (m.get("runtime") if kind == "runtime" else m["models"].get(key)) or {}
-			if not self._installed(m, key, kind) or entry.get("sha256") != it["sha256"]:
-				chosen.append(it)
+			need = self._needs(m, it, key, kind)
+			if need:
+				chosen.append(dict(it, need=need))
 		if not chosen:
 			messageBox(_("Check the components to download first."), _("Phonon voices"), wx.OK | wx.ICON_INFORMATION, parent=self)
 			return
 		runtime = next((it for it in self.items if it["kind"] == "runtime"), None)
-		if not self.pm.runtime_library(self.base, m) and runtime and runtime not in chosen:
+		if not self.pm.runtime_library(self.base, m) and runtime and not any(c["kind"] == "runtime" for c in chosen):
 			if messageBox(_("Phonon voices need the Phonon engine, so it will be downloaded too ({size}). Continue?").format(
 					size=_size(runtime["size"])), _("Phonon voices"), wx.YES_NO | wx.ICON_QUESTION, parent=self) != wx.YES:
 				return
-			chosen.insert(0, runtime)
+			chosen.insert(0, dict(runtime, need="all"))
 		try:
 			os.makedirs(self.base, exist_ok=True)
 			tmp = tempfile.mkdtemp(dir=self.base)
@@ -3391,7 +3466,12 @@ class PhononVoicesDialog(wx.Dialog):
 			messageBox(_("Fasih could not write to its settings folder. Check that the disk is not full, then try again."),
 				_("Error"), style=wx.OK | wx.ICON_ERROR, parent=self)
 			return
-		items = [(it["key"], it["url"], None, it["sha256"]) for it in chosen]
+		items = []
+		for it in chosen:
+			if it["need"] == "all":
+				items.append((it["key"], it["url"], None, it["sha256"]))
+			if it.get("extra"):
+				items.append((it["extra"]["key"], it["extra"]["url"], None, it["extra"]["sha256"]))
 		dlg = DownloadDialog(self, _("Downloading Phonon voices"), items, tmp)
 		result = dlg.ShowModal()
 		worker = dlg.worker
@@ -3409,14 +3489,21 @@ class PhononVoicesDialog(wx.Dialog):
 			eng.close()                       # a running model's files cannot be replaced on Windows
 		try:
 			for it in chosen:
-				changes = _phonon_place(it, worker.paths[it["key"]], self.base)
+				changes = _phonon_place(it, worker.paths[it["key"]], self.base) if it["need"] == "all" else []
+				extra = _phonon_place_extra(it, worker.paths[it["extra"]["key"]], self.base) if it.get("extra") else None
 
-				def apply(mm, changes=changes):
+				def apply(mm, changes=changes, extra=extra):
 					for kind, key, entry in changes:
 						if kind == "runtime":
 							mm["runtime"] = entry
 						else:
 							mm["models"][key] = entry
+					if extra:
+						target = mm["runtime"] if extra[0] == "runtime" else mm["models"].get(extra[1])
+						if isinstance(target, dict):
+							target[extra[2]] = extra[3]
+						changes = changes or [(extra[0], extra[1], None)]
+					for kind, key, _entry in changes:
 						# a model that changed is measured again the first time its voices speak
 						mm["cal"] = {v: c for v, c in mm["cal"].items() if kind == "runtime" or self.pm.parse(v)[0] != key}
 					mm["voices"].update(self.voices_info)
@@ -3432,6 +3519,52 @@ class PhononVoicesDialog(wx.Dialog):
 			ui.message(_("Phonon voices are ready. Choose an Arabic one in NVDA's Speech settings, and any other as the secondary voice; their names end in Phonon."))
 		elif vs:
 			ui.message(_("Phonon voices are ready. They read Latin text: choose one as the secondary voice in NVDA's Speech settings; their names end in Phonon."))
+
+	def onAddVoice(self, evt):
+		"""Adds a Phonon voice file (a .safetensors voice made for one of the installed models, such as a cloned voice)."""
+		m = self.pm.read_manifest(self.base)
+		mods = sorted(self.pm.models(self.base, m), key=lambda k: (k != "ar", k))
+		if not self.pm.runtime_library(self.base, m) or not mods:
+			messageBox(_("Download the Phonon engine and the language of the voice first."), _("Phonon voices"),
+				wx.OK | wx.ICON_INFORMATION, parent=self)
+			return
+		with wx.FileDialog(self, _("Choose a Phonon voice file"), wildcard=_("Phonon voice files") + " (*.safetensors)|*.safetensors",
+				style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fd:
+			if fd.ShowModal() != wx.ID_OK:
+				return
+			path = fd.GetPath()
+		if not _safetensors_ok(path):
+			messageBox(_("This is not a Phonon voice file."), _("Error"), wx.OK | wx.ICON_ERROR, parent=self)
+			return
+
+		def label(k):
+			return _("English, French, German, Spanish and Portuguese") if k == "base" else self._language(k)
+		key = mods[0]
+		if len(mods) > 1:
+			with wx.SingleChoiceDialog(self, _("Which language is this voice for?"), _("Add voice file"), [label(k) for k in mods]) as ch:
+				if ch.ShowModal() != wx.ID_OK:
+					return
+				key = mods[ch.GetSelection()]
+		name = re.sub(r"[^\w\- ]+", "", os.path.splitext(os.path.basename(path))[0], flags=re.UNICODE).strip()
+		if not name or name.lower() in ("default", "default-voice"):
+			name = "Voice"
+		d = os.path.join(self.base, *self.pm.models(self.base, m)[key]["dir"].split("/"), "voices")
+		target = os.path.join(d, name + ".safetensors")
+		if os.path.exists(target) and messageBox(_("A voice named {name} is already there. Replace it?").format(name=name),
+				_("Add voice file"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent=self) != wx.YES:
+			return
+		eng = _phonon_engine()
+		if eng is not None:
+			eng.close()                       # a voice in use cannot be replaced on Windows
+		try:
+			os.makedirs(d, exist_ok=True)
+			shutil.copyfile(path, target + ".part")
+			os.replace(target + ".part", target)
+		except OSError:
+			log.error("Fasih: a Phonon voice file could not be added", exc_info=True)
+			messageBox(_("The voice file could not be added. See NVDA's log for details."), _("Error"), wx.OK | wx.ICON_ERROR, parent=self)
+			return
+		ui.message(_("{name} added. Choose {name}, Phonon in NVDA's Speech settings.").format(name=name))
 
 	def onRemove(self, evt):
 		m = self.pm.read_manifest(self.base)

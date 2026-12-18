@@ -170,6 +170,13 @@ def runtime_library(base, m=None):
 
 
 MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors")
+# the weights: either file is enough (the runtime prefers the 8-bit model.q8.gguf when it is there)
+WEIGHTS = ("model.safetensors", "model.q8.gguf")
+
+
+def _model_present(base, d):
+    return _present(base, ["%s/%s" % (d, f) for f in MODEL_FILES if f not in WEIGHTS]) and \
+        any(_present(base, ["%s/%s" % (d, w)]) for w in WEIGHTS)
 
 
 def models(base, m=None):
@@ -178,7 +185,7 @@ def models(base, m=None):
     out = {}
     for key, e in m["models"].items():
         d = e.get("dir", "models/" + key)
-        if _present(base, ["%s/%s" % (d, f) for f in MODEL_FILES]):
+        if _model_present(base, d):
             out[key] = dict(e, dir=d)
     return out
 

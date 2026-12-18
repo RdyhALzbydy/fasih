@@ -3,11 +3,17 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Fasih 1.1\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-19 00:45+0200\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ar\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: ar <LL@li.org>\n"
 "Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
 
 msgid "&Secondary voice (for non-Arabic text)"
 msgstr "الصوت ال&ثانوي (للنصوص غير العربية)"
@@ -162,18 +168,23 @@ msgstr "ال&تقدّم:"
 msgid "&Cancel"
 msgstr "إل&غاء"
 
+#, python-brace-format
 msgid "Downloaded: {done} of {total}"
 msgstr "المنزَّل: {done} من {total}"
 
+#, python-brace-format
 msgid "Speed: {speed}/s"
 msgstr "السرعة: {speed} في الثانية"
 
+#, python-brace-format
 msgid "Time elapsed: {t}"
 msgstr "الوقت المنقضي: {t}"
 
+#, python-brace-format
 msgid "Time remaining: {t}"
 msgstr "الوقت المتبقي: {t}"
 
+#, python-brace-format, python-format
 msgid "{pct}% complete"
 msgstr "اكتمل {pct}%"
 
@@ -219,9 +230,11 @@ msgstr "سيُثبَّت بعد إعادة التشغيل"
 msgid "Not installed"
 msgstr "غير مثبَّت"
 
+#, python-brace-format
 msgid "Downloading {voice}"
 msgstr "تنزيل {voice}"
 
+#, python-brace-format
 msgid ""
 "The voice could not be downloaded: {error}\n"
 "Check your internet connection and try again."
@@ -235,15 +248,14 @@ msgstr "خطأ"
 msgid "The voice could not be installed."
 msgstr "تعذّر تثبيت الصوت."
 
-msgid ""
-"{voice} is installed. It will be available after NVDA restarts, as a "
-"secondary voice in Fasih."
-msgstr ""
-"ثُبِّت {voice}، وسيكون متاحًا صوتًا ثانويًا في فصيح بعد إعادة تشغيل NVDA."
+#, python-brace-format
+msgid "{voice} is installed. It will be available after NVDA restarts, as a secondary voice in Fasih."
+msgstr "ثُبِّت {voice}، وسيكون متاحًا صوتًا ثانويًا في فصيح بعد إعادة تشغيل NVDA."
 
 msgid "Voice installed"
 msgstr "ثُبِّت الصوت"
 
+#, python-brace-format
 msgid "Remove {voice}? It will be removed when NVDA restarts."
 msgstr "أتريد إزالة {voice}؟ سيُزال عند إعادة تشغيل NVDA."
 
@@ -265,8 +277,7 @@ msgstr "فصيح"
 msgid "Getting the list of voices..."
 msgstr "جارٍ جلب قائمة الأصوات..."
 
-msgid ""
-"The list of voices could not be retrieved. Check your internet connection."
+msgid "The list of voices could not be retrieved. Check your internet connection."
 msgstr "تعذّر جلب قائمة الأصوات. تحقق من اتصالك بالإنترنت."
 
 msgid "Modulation postfilter (livelier, less muffled)"
@@ -281,9 +292,8 @@ msgstr "نسائي"
 msgid "male"
 msgstr "رجالي"
 
-msgid ""
-"{voice} is installed. It will be available after NVDA restarts, among "
-"Fasih's voices."
+#, python-brace-format
+msgid "{voice} is installed. It will be available after NVDA restarts, among Fasih's voices."
 msgstr "ثُبِّت {voice}، وسيكون متاحًا بين أصوات فصيح بعد إعادة تشغيل NVDA."
 
 msgid "&Pronunciation dictionary..."
@@ -340,14 +350,9 @@ msgstr "الإعراب الكامل (قراءة فصحى تامة)"
 msgid "Download more Fasih voices and voices in other languages"
 msgstr "تنزيل مزيد من أصوات فصيح وأصوات بلغات أخرى"
 
-msgid ""
-"{voice} is no longer part of the Fasih add-on, so Fasih is speaking with "
-"Aseel for now. {voice} and the other Arabic voices can be downloaded from "
-"Tools > Fasih > Download voices. Open it now?"
-msgstr ""
-"لم يعد الصوت {voice} جزءًا من إضافة فصيح، لذلك يتكلم فصيح الآن بصوت أصيل. "
-"يمكنك تنزيل {voice} والأصوات العربية الأخرى من «أدوات» ثم «فصيح» ثم «تنزيل "
-"أصوات». هل تريد فتحها الآن؟"
+#, python-brace-format
+msgid "{voice} is no longer part of the Fasih add-on, so Fasih is speaking with Aseel for now. {voice} and the other Arabic voices can be downloaded from Tools > Fasih > Download voices. Open it now?"
+msgstr "لم يعد الصوت {voice} جزءًا من إضافة فصيح، لذلك يتكلم فصيح الآن بصوت أصيل. يمكنك تنزيل {voice} والأصوات العربية الأخرى من «أدوات» ثم «فصيح» ثم «تنزيل أصوات». هل تريد فتحها الآن؟"
 
 msgid "Diacritizer"
 msgstr "المشكِّل"
@@ -409,15 +414,18 @@ msgstr "تعذّرت قراءة الملف."
 msgid "Diacritizing..."
 msgstr "جارٍ التشكيل..."
 
+#, python-brace-format, python-format
 msgid "{pct}% done"
 msgstr "اكتمل {pct}%"
 
+#, python-brace-format
 msgid "Diacritization failed: {err}"
 msgstr "فشل التشكيل: {err}"
 
 msgid "Stopped. The part done so far is in the result."
 msgstr "توقّف التشكيل. الجزء المنجز حتى الآن موجود في النتيجة."
 
+#, python-brace-format
 msgid "Done in {secs:.1f} seconds."
 msgstr "تمّ في {secs:.1f} ثانية."
 
@@ -442,9 +450,11 @@ msgstr "نسخة تجريبية"
 msgid "version"
 msgstr "نسخة"
 
+#, python-brace-format
 msgid "A new Fasih {kind} is available: {new}. You have {cur}."
 msgstr "تتوفّر {kind} جديدة من فصيح: {new}. لديك النسخة {cur}."
 
+#, python-brace-format
 msgid "Updates are also available for these voices: {names}."
 msgstr "وتتوفّر أيضًا تحديثات لهذه الأصوات: {names}."
 
@@ -466,9 +476,11 @@ msgstr "ذكّرني لا&حقًا"
 msgid "Updating Fasih"
 msgstr "تحديث فصيح"
 
+#, python-brace-format
 msgid "Downloading Fasih {v}..."
 msgstr "جارٍ تنزيل فصيح {v}..."
 
+#, python-brace-format
 msgid "Downloaded {got} of {total}"
 msgstr "نُزِّل {got} من {total}"
 
@@ -478,6 +490,7 @@ msgstr "التنزيل غير مكتمل"
 msgid "the downloaded file does not match the release (checksum mismatch)"
 msgstr "الملف المنزَّل لا يطابق الإصدار (اختلاف في المجموع الاختباري)"
 
+#, python-brace-format
 msgid "Fasih could not be updated: {err}. Open the download page instead?"
 msgstr "تعذّر تحديث فصيح: {err}. هل تريد فتح صفحة التنزيل بدلًا من ذلك؟"
 
@@ -487,24 +500,22 @@ msgstr "تحديث فصيح"
 msgid "Could not check for updates. Check your internet connection."
 msgstr "تعذّر البحث عن تحديثات. تحقّق من اتصالك بالإنترنت."
 
-msgid ""
-"Fasih is up to date, but newer versions of these voices are available: "
-"{names}. Open Download voices to update them?"
-msgstr ""
-"فصيح محدَّث، لكن تتوفّر نسخ أحدث من هذه الأصوات: {names}. هل تريد فتح «تنزيل"
-" الأصوات» لتحديثها؟"
+#, python-brace-format
+msgid "Fasih is up to date, but newer versions of these voices are available: {names}. Open Download voices to update them?"
+msgstr "فصيح محدَّث، لكن تتوفّر نسخ أحدث من هذه الأصوات: {names}. هل تريد فتح «تنزيل الأصوات» لتحديثها؟"
 
+#, python-brace-format
 msgid "You have Fasih {cur}, newer than the latest published release ({new})."
 msgstr "لديك فصيح {cur}، وهي أحدث من آخر إصدار منشور ({new})."
 
+#, python-brace-format
 msgid "Fasih {cur} is up to date, and so are your voices."
 msgstr "فصيح {cur} محدَّث، وكذلك أصواتك."
 
 msgid "Dia&critize text..."
 msgstr "&تشكيل نص..."
 
-msgid ""
-"Add harakat to Arabic text of any length, with the diacritizer you choose"
+msgid "Add harakat to Arabic text of any length, with the diacritizer you choose"
 msgstr "إضافة الحركات إلى نص عربي بأي طول، بالمشكِّل الذي تختاره"
 
 msgid "Check for &updates..."
@@ -537,9 +548,11 @@ msgstr "مدمج"
 msgid "&Description:"
 msgstr "الو&صف:"
 
+#, python-format
 msgid "Fasih %s (premium Arabic voice)"
 msgstr "فصيح %s (صوت عربي ممتاز)"
 
+#, python-format
 msgid "Fasih %s (Arabic voice)"
 msgstr "فصيح %s (صوت عربي)"
 
@@ -627,17 +640,11 @@ msgstr "الفرنسية"
 msgid "Arabic and English (one bilingual voice)"
 msgstr "العربية والإنجليزية (صوت واحد ثنائي اللغة)"
 
-msgid ""
-"Compact (statistical voice, a few megabytes; two hours of recordings or "
-"more)"
+msgid "Compact (statistical voice, a few megabytes; two hours of recordings or more)"
 msgstr "مُدمَج (صوت إحصائي، بضعة ميغابايتات؛ ساعتان من التسجيلات أو أكثر)"
 
-msgid ""
-"Premium (made of the real recordings, about 20 MB per hour; five hours or "
-"more, ten is better)"
-msgstr ""
-"مُمتاز (مصنوع من التسجيلات الحقيقية، نحو 20 ميغابايت لكل ساعة؛ خمس ساعات أو "
-"أكثر، والعشر أفضل)"
+msgid "Premium (made of the real recordings, about 20 MB per hour; five hours or more, ten is better)"
+msgstr "مُمتاز (مصنوع من التسجيلات الحقيقية، نحو 20 ميغابايت لكل ساعة؛ خمس ساعات أو أكثر، والعشر أفضل)"
 
 msgid "Looking for Ubuntu's base system..."
 msgstr "جارٍ البحث عن نظام أوبونتو الأساسي..."
@@ -698,27 +705,14 @@ msgstr "الأ&صوات المدرَّبة أو قيد التدريب:"
 msgid "Checking..."
 msgstr "جارٍ الفحص..."
 
-msgid ""
-"The Windows Subsystem for Linux (WSL) is not installed. Set up the trainer "
-"to install it: Windows asks for administrator rights, then the computer must"
-" restart. Then come back here and set up the trainer again."
-msgstr ""
-"نظام ويندوز الفرعي للينكس (WSL) غير مثبّت. اختر إعداد المدرِّب لتثبيته: "
-"سيطلب ويندوز صلاحيات المسؤول، ثم يجب إعادة تشغيل الحاسوب. بعدها عُد إلى هنا "
-"واختر إعداد المدرِّب مرة أخرى."
+msgid "The Windows Subsystem for Linux (WSL) is not installed. Set up the trainer to install it: Windows asks for administrator rights, then the computer must restart. Then come back here and set up the trainer again."
+msgstr "نظام ويندوز الفرعي للينكس (WSL) غير مثبّت. اختر إعداد المدرِّب لتثبيته: سيطلب ويندوز صلاحيات المسؤول، ثم يجب إعادة تشغيل الحاسوب. بعدها عُد إلى هنا واختر إعداد المدرِّب مرة أخرى."
 
-msgid ""
-"WSL is installed. The trainer's own Linux system is not set up yet: set up "
-"the trainer (about 1.5 GB to download, 20 to 40 minutes)."
-msgstr ""
-"نظام WSL مثبّت. لم يُعَدّ نظام لينكس الخاص بالمدرِّب بعد: اختر إعداد "
-"المدرِّب (نحو 1.5 غيغابايت للتنزيل، من 20 إلى 40 دقيقة)."
+msgid "WSL is installed. The trainer's own Linux system is not set up yet: set up the trainer (about 1.5 GB to download, 20 to 40 minutes)."
+msgstr "نظام WSL مثبّت. لم يُعَدّ نظام لينكس الخاص بالمدرِّب بعد: اختر إعداد المدرِّب (نحو 1.5 غيغابايت للتنزيل، من 20 إلى 40 دقيقة)."
 
-msgid ""
-"The trainer's setup has not finished. Set up the trainer again: it continues"
-" where it stopped."
-msgstr ""
-"لم يكتمل إعداد المدرِّب. اختر إعداد المدرِّب مرة أخرى: سيكمل من حيث توقّف."
+msgid "The trainer's setup has not finished. Set up the trainer again: it continues where it stopped."
+msgstr "لم يكتمل إعداد المدرِّب. اختر إعداد المدرِّب مرة أخرى: سيكمل من حيث توقّف."
 
 msgid "Setting up the trainer..."
 msgstr "جارٍ إعداد المدرِّب..."
@@ -805,16 +799,8 @@ msgstr "م&صدر التسجيلات:"
 msgid "Sa&mple sentence:"
 msgstr "جملة الع&يّنة:"
 
-msgid ""
-"Check everything, then start the training. You can stop it at any time with "
-"Stop: what is done is kept, and Continue goes on from there, even days "
-"later. The pitch range is found from the gender; change it only if the "
-"speaker's voice is unusually low or high."
-msgstr ""
-"راجع كل شيء، ثم ابدأ التدريب. يمكنك إيقافه متى شئت بزر الإيقاف: يُحفظ ما "
-"أُنجز، ويكمل زر المتابعة من هناك، ولو بعد أيام. يُحدَّد مجال طبقة الصوت من "
-"الجنس؛ فلا تغيّره إلا إذا كان صوت المتحدّث منخفضًا أو مرتفعًا على غير "
-"المعتاد."
+msgid "Check everything, then start the training. You can stop it at any time with Stop: what is done is kept, and Continue goes on from there, even days later. The pitch range is found from the gender; change it only if the speaker's voice is unusually low or high."
+msgstr "راجع كل شيء، ثم ابدأ التدريب. يمكنك إيقافه متى شئت بزر الإيقاف: يُحفظ ما أُنجز، ويكمل زر المتابعة من هناك، ولو بعد أيام. يُحدَّد مجال طبقة الصوت من الجنس؛ فلا تغيّره إلا إذا كان صوت المتحدّث منخفضًا أو مرتفعًا على غير المعتاد."
 
 msgid "Su&mmary:"
 msgstr "ال&ملخّص:"
@@ -822,19 +808,13 @@ msgstr "ال&ملخّص:"
 msgid "Training started"
 msgstr "بدأ التدريب"
 
-msgid ""
-"The progress of the setup or of the training. The status below is updated "
-"every few seconds; the stage is also spoken when it changes. You can close "
-"this window: the training goes on, and Tools > Fasih > Train a voice shows "
-"it again."
-msgstr ""
-"تقدُّم الإعداد أو التدريب. تتحدّث الحالة أدناه كل بضع ثوانٍ، وتُنطق المرحلة "
-"أيضًا عند تغيّرها. يمكنك إغلاق هذه النافذة: يستمرّ التدريب، ويعرضه أدوات > "
-"فصيح > تدريب صوت من جديد."
+msgid "The progress of the setup or of the training. The status below is updated every few seconds; the stage is also spoken when it changes. You can close this window: the training goes on, and Tools > Fasih > Train a voice shows it again."
+msgstr "تقدُّم الإعداد أو التدريب. تتحدّث الحالة أدناه كل بضع ثوانٍ، وتُنطق المرحلة أيضًا عند تغيّرها. يمكنك إغلاق هذه النافذة: يستمرّ التدريب، ويعرضه أدوات > فصيح > تدريب صوت من جديد."
 
 msgid "S&tatus:"
 msgstr "ال&حالة:"
 
+#, python-brace-format
 msgid ""
 "Your browser opens a new report on Fasih's GitHub page, with the voice's details already written. Then:\n"
 "1. Sign in to GitHub (a free account) if asked.\n"
@@ -853,9 +833,11 @@ msgstr ""
 msgid "Submit as an official voice"
 msgstr "الإرسال صوتًا رسميًا"
 
+#, python-brace-format
 msgid "{h} h {m:02d} min"
 msgstr "{h} س {m:02d} د"
 
+#, python-brace-format
 msgid "{m} min"
 msgstr "{m} د"
 
@@ -874,19 +856,11 @@ msgstr "< ال&سابق"
 msgid "Wait until the recordings have been checked."
 msgstr "انتظر حتى ينتهي فحص التسجيلات."
 
-msgid ""
-"Choose the recordings first: a folder, a zip file, or the audio files with "
-"their text file."
-msgstr ""
-"اختر التسجيلات أولًا: مجلدًا، أو ملفًا مضغوطًا، أو الملفات الصوتية مع ملف "
-"نصوصها."
+msgid "Choose the recordings first: a folder, a zip file, or the audio files with their text file."
+msgstr "اختر التسجيلات أولًا: مجلدًا، أو ملفًا مضغوطًا، أو الملفات الصوتية مع ملف نصوصها."
 
-msgid ""
-"Write the voice's name in Latin letters (2 to 31 letters, digits, spaces or "
-"hyphens), for example Bassam."
-msgstr ""
-"اكتب اسم الصوت بحروف لاتينية (من 2 إلى 31 حرفًا أو رقمًا أو مسافة أو شَرطة)،"
-" مثل Bassam."
+msgid "Write the voice's name in Latin letters (2 to 31 letters, digits, spaces or hyphens), for example Bassam."
+msgstr "اكتب اسم الصوت بحروف لاتينية (من 2 إلى 31 حرفًا أو رقمًا أو مسافة أو شَرطة)، مثل Bassam."
 
 msgid "&Set up the trainer"
 msgstr "إ&عداد المدرِّب"
@@ -930,8 +904,7 @@ msgstr "اختيار ملف م&ضغوط أو ملفات..."
 msgid "C&lear"
 msgstr "م&سح"
 
-msgid ""
-"&Diacritize the texts that are not diacritized (Rawi + Barq), recommended"
+msgid "&Diacritize the texts that are not diacritized (Rawi + Barq), recommended"
 msgstr "&تشكيل النصوص غير المشكولة (راوي + برق)، مستحسَن"
 
 msgid "Folder with the recordings and their texts"
@@ -943,19 +916,11 @@ msgstr "كل الملفات"
 msgid "Zip file, or recordings with their text file"
 msgstr "ملف مضغوط، أو تسجيلات مع ملف نصوصها"
 
-msgid ""
-"No texts were found for the recordings. Add the text file (for example "
-"metadata.csv) or the folder that holds it."
-msgstr ""
-"لم يُعثر على نصوص للتسجيلات. أضِف ملف النصوص (مثل metadata.csv) أو المجلد "
-"الذي فيه."
+msgid "No texts were found for the recordings. Add the text file (for example metadata.csv) or the folder that holds it."
+msgstr "لم يُعثر على نصوص للتسجيلات. أضِف ملف النصوص (مثل metadata.csv) أو المجلد الذي فيه."
 
-msgid ""
-"Some texts contain Latin letters: for Arabic voices that also read English, "
-"choose the bilingual language."
-msgstr ""
-"في بعض النصوص حروف لاتينية: للأصوات العربية التي تقرأ الإنجليزية أيضًا، اختر"
-" اللغة الثنائية."
+msgid "Some texts contain Latin letters: for Arabic voices that also read English, choose the bilingual language."
+msgstr "في بعض النصوص حروف لاتينية: للأصوات العربية التي تقرأ الإنجليزية أيضًا، اختر اللغة الثنائية."
 
 msgid "I want to submit this voice to become an &official Fasih voice"
 msgstr "أريد إرسال هذا الصوت ليصبح صوتًا &رسميًا من أصوات فصيح"
@@ -996,6 +961,7 @@ msgstr "جارٍ الإيقاف..."
 msgid "The trainer is not ready: set it up first."
 msgstr "المدرِّب غير جاهز: أعِدّه أولًا."
 
+#, python-brace-format
 msgid "{path} is not on a drive of this computer."
 msgstr "{path} ليس على قرص في هذا الحاسوب."
 
@@ -1020,44 +986,34 @@ msgstr "فشل"
 msgid "About this step:"
 msgstr "عن هذه الخطوة:"
 
+#, python-brace-format
 msgid "Fasih voice trainer: step {n} of {t}, {name}"
 msgstr "مدرِّب أصوات فصيح: الخطوة {n} من {t}، {name}"
 
 msgid "(none yet)"
 msgstr "(لا شيء بعد)"
 
+#, python-brace-format
 msgid "The trainer is ready (Fasih's training tools {v})."
 msgstr "المدرِّب جاهز (أدوات التدريب من فصيح {v})."
 
+#, python-brace-format
 msgid "WSL could not be checked: {e}"
 msgstr "تعذّر فحص WSL: {e}"
 
-msgid ""
-"Windows will ask for administrator rights to install the Windows Subsystem "
-"for Linux. When it has finished, restart the computer, then open the trainer"
-" again and choose Set up the trainer. Install WSL now?"
-msgstr ""
-"سيطلب ويندوز صلاحيات المسؤول لتثبيت نظام ويندوز الفرعي للينكس. عند انتهائه "
-"أعِد تشغيل الحاسوب، ثم افتح المدرِّب مرة أخرى واختر إعداد المدرِّب. أتثبّت "
-"WSL الآن؟"
+msgid "Windows will ask for administrator rights to install the Windows Subsystem for Linux. When it has finished, restart the computer, then open the trainer again and choose Set up the trainer. Install WSL now?"
+msgstr "سيطلب ويندوز صلاحيات المسؤول لتثبيت نظام ويندوز الفرعي للينكس. عند انتهائه أعِد تشغيل الحاسوب، ثم افتح المدرِّب مرة أخرى واختر إعداد المدرِّب. أتثبّت WSL الآن؟"
 
-msgid ""
-"WSL is installed. Restart the computer, then open the trainer again and "
-"choose Set up the trainer."
-msgstr ""
-"ثُبِّت WSL. أعِد تشغيل الحاسوب، ثم افتح المدرِّب مرة أخرى واختر إعداد "
-"المدرِّب."
+msgid "WSL is installed. Restart the computer, then open the trainer again and choose Set up the trainer."
+msgstr "ثُبِّت WSL. أعِد تشغيل الحاسوب، ثم افتح المدرِّب مرة أخرى واختر إعداد المدرِّب."
 
-msgid ""
-"WSL is installed. Restart the computer, then open Tools > Fasih > Train a "
-"voice again and choose Set up the trainer."
-msgstr ""
-"ثُبِّت WSL. أعِد تشغيل الحاسوب، ثم افتح أدوات > فصيح > تدريب صوت مرة أخرى "
-"واختر إعداد المدرِّب."
+msgid "WSL is installed. Restart the computer, then open Tools > Fasih > Train a voice again and choose Set up the trainer."
+msgstr "ثُبِّت WSL. أعِد تشغيل الحاسوب، ثم افتح أدوات > فصيح > تدريب صوت مرة أخرى واختر إعداد المدرِّب."
 
 msgid "The setup was stopped. Set up the trainer again to continue."
 msgstr "أُوقف الإعداد. اختر إعداد المدرِّب مرة أخرى للمتابعة."
 
+#, python-brace-format
 msgid ""
 "Setting up the trainer: step {n} of {t}, {what}\n"
 "Time so far: {spent}\n"
@@ -1076,9 +1032,11 @@ msgstr "أنثى"
 msgid "Recordings, texts and zip files"
 msgstr "تسجيلات ونصوص وملفات مضغوطة"
 
+#, python-brace-format
 msgid "Recordings found: {n}"
 msgstr "التسجيلات الموجودة: {n}"
 
+#, python-brace-format
 msgid "{h:.1f} hours"
 msgstr "{h:.1f} ساعة"
 
@@ -1091,75 +1049,63 @@ msgstr "أدنى &طبقة (هرتز):"
 msgid "&Highest pitch (Hz):"
 msgstr "أ&على طبقة (هرتز):"
 
+#, python-brace-format
 msgid "Voice: {n}{ar}"
 msgstr "الصوت: {n}{ar}"
 
+#, python-brace-format
 msgid "Language: {l}"
 msgstr "اللغة: {l}"
 
+#, python-brace-format
 msgid "Quality: {q}"
 msgstr "الجودة: {q}"
 
+#, python-brace-format
 msgid "Speaker: {g}"
 msgstr "المتحدّث: {g}"
 
+#, python-brace-format
 msgid "Recordings: {n}, {h:.1f} hours"
 msgstr "التسجيلات: {n}، {h:.1f} ساعة"
 
+#, python-brace-format
 msgid "Sample sentence: {s}"
 msgstr "جملة العيّنة: {s}"
 
-msgid ""
-"Rough estimate of the training time on this computer ({c} processor "
-"threads): {t}. The real time is shown as the training goes."
-msgstr ""
-"تقدير تقريبي لمدة التدريب على هذا الحاسوب ({c} من خيوط المعالج): {t}. ويظهر "
-"الوقت الحقيقي أثناء التدريب."
+#, python-brace-format
+msgid "Rough estimate of the training time on this computer ({c} processor threads): {t}. The real time is shown as the training goes."
+msgstr "تقدير تقريبي لمدة التدريب على هذا الحاسوب ({c} من خيوط المعالج): {t}. ويظهر الوقت الحقيقي أثناء التدريب."
 
+#, python-brace-format
 msgid "{name}: {lang}, {q} voice"
 msgstr "{name}: {lang}، صوت {q}"
 
-msgid ""
-"Install it to use it in Fasih, keep the file, or submit it as an official "
-"voice."
+msgid "Install it to use it in Fasih, keep the file, or submit it as an official voice."
 msgstr "ثبّته لتستخدمه في فصيح، أو احتفظ بالملف، أو أرسله صوتًا رسميًا."
 
 msgid "Stop the training? What is done is kept; Continue goes on from there."
 msgstr "أتوقف التدريب؟ يُحفظ ما أُنجز، ويكمل زر المتابعة من هناك."
 
-msgid ""
-"The setup is still running. Stop it? (Setting up again continues where it "
-"stopped.)"
+msgid "The setup is still running. Stop it? (Setting up again continues where it stopped.)"
 msgstr "ما زال الإعداد جاريًا. أتوقفه؟ (إعادة الإعداد تكمل من حيث توقّف.)"
 
-msgid ""
-"The pack is larger than GitHub accepts (25 MB): upload it to Google Drive, "
-"Dropbox or similar and paste its link instead."
-msgstr ""
-"الحزمة أكبر مما يقبله GitHub (25 ميغابايت): ارفعها إلى Google Drive أو "
-"Dropbox أو ما شابههما والصق رابطها بدلًا منها."
+msgid "The pack is larger than GitHub accepts (25 MB): upload it to Google Drive, Dropbox or similar and paste its link instead."
+msgstr "الحزمة أكبر مما يقبله GitHub (25 ميغابايت): ارفعها إلى Google Drive أو Dropbox أو ما شابههما والصق رابطها بدلًا منها."
 
-msgid ""
-"Fasih: the voice {name} is ready. Open the trainer (Tools > Fasih > Train a "
-"voice) to listen to it and install it."
-msgstr ""
-"فصيح: الصوت {name} جاهز. افتح المدرِّب (أدوات > فصيح > تدريب صوت) للاستماع "
-"إليه وتثبيته."
+#, python-brace-format
+msgid "Fasih: the voice {name} is ready. Open the trainer (Tools > Fasih > Train a voice) to listen to it and install it."
+msgstr "فصيح: الصوت {name} جاهز. افتح المدرِّب (أدوات > فصيح > تدريب صوت) للاستماع إليه وتثبيته."
 
-msgid ""
-"Fasih: the training of {name} failed. Open the trainer (Tools > Fasih > "
-"Train a voice) for the details."
-msgstr ""
-"فصيح: فشل تدريب {name}. افتح المدرِّب (أدوات > فصيح > تدريب صوت) لمعرفة "
-"التفاصيل."
+#, python-brace-format
+msgid "Fasih: the training of {name} failed. Open the trainer (Tools > Fasih > Train a voice) for the details."
+msgstr "فصيح: فشل تدريب {name}. افتح المدرِّب (أدوات > فصيح > تدريب صوت) لمعرفة التفاصيل."
 
-msgid ""
-"A voice named {name} is already being trained. Continue it from the first "
-"step, or choose another name."
-msgstr ""
-"يجري تدريب صوت باسم {name} من قبل. تابِعه من الخطوة الأولى، أو اختر اسمًا "
-"آخر."
+#, python-brace-format
+msgid "A voice named {name} is already being trained. Continue it from the first step, or choose another name."
+msgstr "يجري تدريب صوت باسم {name} من قبل. تابِعه من الخطوة الأولى، أو اختر اسمًا آخر."
 
+#, python-brace-format
 msgid "Set up the trainer again to update its tools to Fasih {v}."
 msgstr "أعِد إعداد المدرِّب لتحديث أدواته إلى فصيح {v}."
 
@@ -1169,12 +1115,9 @@ msgstr "أُوقف الإعداد."
 msgid "The trainer is ready."
 msgstr "المدرِّب جاهز."
 
-msgid ""
-"Delete {name}: its training work and its files (the voice pack and sample "
-"too, unless you have kept a copy)?"
-msgstr ""
-"أتحذف {name}: عمل تدريبه وملفاته (وحزمة الصوت والعيّنة أيضًا، ما لم تكن "
-"احتفظت بنسخة)؟"
+#, python-brace-format
+msgid "Delete {name}: its training work and its files (the voice pack and sample too, unless you have kept a copy)?"
+msgstr "أتحذف {name}: عمل تدريبه وملفاته (وحزمة الصوت والعيّنة أيضًا، ما لم تكن احتفظت بنسخة)؟"
 
 msgid "Unpacking the zip file"
 msgstr "فكّ ضغط الملف"
@@ -1185,18 +1128,23 @@ msgstr "قراءة الملفات النصّية"
 msgid "Measuring the recordings"
 msgstr "قياس التسجيلات"
 
+#, python-brace-format
 msgid "The recordings could not be read: {e}"
 msgstr "تعذّرت قراءة التسجيلات: {e}"
 
+#, python-brace-format
 msgid "Recordings with their text: {n}, found through {how}{file}"
 msgstr "التسجيلات التي لها نصّ: {n}، عُثر عليها عبر {how}{file}"
 
+#, python-brace-format
 msgid "about {h:.1f} hours (measured exactly during the training)"
 msgstr "نحو {h:.1f} ساعة (تُقاس بدقة أثناء التدريب)"
 
+#, python-brace-format
 msgid "Length: {l}"
 msgstr "المدّة: {l}"
 
+#, python-brace-format
 msgid ""
 "First recording: {f}\n"
 "Its text: {t}"
@@ -1204,73 +1152,74 @@ msgstr ""
 "أول تسجيل: {f}\n"
 "نصّه: {t}"
 
+#, python-brace-format
 msgid "Recordings without a text (left out): {n}, for example {f}"
 msgstr "تسجيلات بلا نصّ (مستبعَدة): {n}، مثل {f}"
 
+#, python-brace-format
 msgid "Lines of text without a recording (left out): {n}"
 msgstr "أسطر نصّ بلا تسجيل (مستبعَدة): {n}"
 
+#, python-brace-format
 msgid "Warning: the texts are in Arabic but the language chosen is {l}."
 msgstr "تنبيه: النصوص عربية لكن اللغة المختارة {l}."
 
+#, python-brace-format
 msgid "Diacritized Arabic words: {p}%"
 msgstr "الكلمات العربية المشكولة: {p}%"
 
-msgid ""
-"To be submitted as an official voice. Made by {a}; source: {s}; licence: "
-"{l}."
+#, python-brace-format
+msgid "To be submitted as an official voice. Made by {a}; source: {s}; licence: {l}."
 msgstr "سيُرسَل صوتًا رسميًا. صنعه {a}؛ المصدر: {s}؛ الرخصة: {l}."
 
 msgid "Stopped before the training started."
 msgstr "أُوقف قبل بدء التدريب."
 
+#, python-brace-format
 msgid "Stage {n} of {t}: {what}{detail}"
 msgstr "المرحلة {n} من {t}: {what}{detail}"
 
+#, python-brace-format
 msgid "Done: {p}%"
 msgstr "المُنجَز: {p}%"
 
+#, python-brace-format
 msgid "Time so far: {t}"
 msgstr "الوقت المنقضي: {t}"
 
+#, python-brace-format
 msgid "Time left: {t}"
 msgstr "الوقت المتبقّي: {t}"
 
 msgid "The sample could not be recorded; the log says why."
 msgstr "تعذّر تسجيل العيّنة؛ والسبب في السجلّ."
 
-msgid ""
-"Continue tries again from where it stopped. Show the log for the details."
+msgid "Continue tries again from where it stopped. Show the log for the details."
 msgstr "تحاول المتابعة مرة أخرى من حيث توقّف. اعرض السجلّ لمعرفة التفاصيل."
 
+#, python-brace-format
 msgid "Recordings used: {n}, {h:.2f} hours{sk}"
 msgstr "التسجيلات المستخدَمة: {n}، {h:.2f} ساعة{sk}"
 
+#, python-brace-format
 msgid "To submit the voice as an official Fasih voice, also fill in: {list}."
 msgstr "لإرسال الصوت صوتًا رسميًا لفصيح، املأ أيضًا: {list}."
 
-msgid ""
-"Virtualization may be turned off in the computer's firmware (BIOS/UEFI) "
-"settings."
-msgstr ""
-"قد تكون المحاكاة الافتراضية (Virtualization) معطّلة في إعدادات البرنامج "
-"الثابت للحاسوب (BIOS/UEFI)."
+msgid "Virtualization may be turned off in the computer's firmware (BIOS/UEFI) settings."
+msgstr "قد تكون المحاكاة الافتراضية (Virtualization) معطّلة في إعدادات البرنامج الثابت للحاسوب (BIOS/UEFI)."
 
-msgid ""
-"The WSL installer ended with error {code}. Restart the computer and try "
-"again."
+#, python-brace-format
+msgid "The WSL installer ended with error {code}. Restart the computer and try again."
 msgstr "انتهى مثبّت WSL بالخطأ {code}. أعِد تشغيل الحاسوب وحاول مرة أخرى."
 
-msgid ""
-"Warning: a {q} voice needs at least {n} hours; with less, it can sound "
-"unclear."
-msgstr ""
-"تنبيه: يحتاج الصوت ال{q} إلى {n} ساعات على الأقل؛ وبأقلّ منها قد يبدو غير "
-"واضح."
+#, python-brace-format
+msgid "Warning: a {q} voice needs at least {n} hours; with less, it can sound unclear."
+msgstr "تنبيه: يحتاج الصوت ال{q} إلى {n} ساعات على الأقل؛ وبأقلّ منها قد يبدو غير واضح."
 
 msgid "being estimated..."
 msgstr "قيد التقدير..."
 
+#, python-brace-format
 msgid "The voice is ready: {pack} ({mb:.1f} MB)."
 msgstr "الصوت جاهز: {pack} ({mb:.1f} ميغابايت)."
 
@@ -1289,12 +1238,15 @@ msgstr "الوصف بالإنجليزية"
 msgid "starting"
 msgstr "البدء"
 
+#, python-brace-format
 msgid "The training failed: {e}"
 msgstr "فشل التدريب: {e}"
 
+#, python-brace-format
 msgid "Downloading Ubuntu's base system: {pct}%"
 msgstr "جارٍ تنزيل نظام أوبونتو الأساسي: {pct}%"
 
+#, python-brace-format
 msgid ""
 "Preparing the texts: {a} of {b}\n"
 "Time so far: {t}"
@@ -1302,18 +1254,19 @@ msgstr ""
 "جارٍ تجهيز النصوص: {a} من {b}\n"
 "الوقت المنقضي: {t}"
 
+#, python-brace-format
 msgid "about {t}"
 msgstr "نحو {t}"
 
-msgid ""
-"The training is stopped at stage {n} of {t} ({p}% done). Continue goes on "
-"from there."
-msgstr ""
-"التدريب متوقّف عند المرحلة {n} من {t} (أُنجز {p}%). وتكمل المتابعة من هناك."
+#, python-brace-format, python-format
+msgid "The training is stopped at stage {n} of {t} ({p}% done). Continue goes on from there."
+msgstr "التدريب متوقّف عند المرحلة {n} من {t} (أُنجز {p}%). وتكمل المتابعة من هناك."
 
+#, python-brace-format
 msgid "; left out: {k} (see the log)"
 msgstr "؛ المستبعَدة: {k} (انظر السجلّ)"
 
+#, python-brace-format
 msgid "The setup failed (error {rc})."
 msgstr "فشل الإعداد (الخطأ {rc})."
 
@@ -1344,18 +1297,19 @@ msgstr "هذا الملف ليس صوتًا: ليس ملفًا مضغوطًا."
 msgid "The sample could not be downloaded. Check your internet connection."
 msgstr "تعذّر تنزيل العيّنة. تحقّق من اتصالك بالإنترنت."
 
+#, python-brace-format
 msgid "Voice: {name}"
 msgstr "الصوت: {name}"
 
+#, python-brace-format
 msgid "Language: {lang}"
 msgstr "اللغة: {lang}"
 
-msgid ""
-"A voice named {name} is already installed. Replace it? The new one is used "
-"after NVDA restarts."
-msgstr ""
-"صوت باسم {name} مثبّت من قبل. أتستبدله؟ يُستخدم الجديد بعد إعادة تشغيل NVDA."
+#, python-brace-format
+msgid "A voice named {name} is already installed. Replace it? The new one is used after NVDA restarts."
+msgstr "صوت باسم {name} مثبّت من قبل. أتستبدله؟ يُستخدم الجديد بعد إعادة تشغيل NVDA."
 
+#, python-brace-format
 msgid "{name} is installed. Restart NVDA now to use it?"
 msgstr "ثُبِّت {name}. أتعيد تشغيل NVDA الآن لاستخدامه؟"
 
@@ -1365,15 +1319,19 @@ msgstr "تعذّر فتح مدرِّب الأصوات. انظر سجلّ NVDA ل
 msgid "Voice to install"
 msgstr "الصوت المراد تثبيته"
 
+#, python-brace-format
 msgid "Made by: {a}"
 msgstr "صنعه: {a}"
 
+#, python-brace-format
 msgid "Source of the recordings: {s}"
 msgstr "مصدر التسجيلات: {s}"
 
+#, python-brace-format
 msgid "Licence: {l}"
 msgstr "الرخصة: {l}"
 
+#, python-brace-format
 msgid "Warning: Fasih has no {lang} language, so this voice may not speak."
 msgstr "تنبيه: ليس في فصيح اللغة {lang}، لذا قد لا ينطق هذا الصوت."
 
@@ -1400,26 +1358,20 @@ msgstr ""
 "- الوقت: يستغرق الصوت المدمج ساعات كثيرة (ليلة أو أكثر غالبًا)، والصوت الممتاز من ساعة إلى بضع ساعات. يجب أن يبقى الحاسوب يعمل، ويُبقيه المدرِّب مستيقظًا ما دام NVDA يعمل. يمكنك إغلاق هذه النافذة بل وإغلاق NVDA: يستمرّ التدريب، ويمكنك العودة إلى هنا لمتابعته.\n"
 "- تسجيلات متحدّث واحد: ساعتان على الأقل للصوت المدمج، وخمس أو أكثر للممتاز. ويحتاج كل تسجيل إلى نصّه."
 
-msgid ""
-"The trainer is not set up yet. Set it up to download its own Python and "
-"libraries (about 120 MB, a few minutes)."
-msgstr ""
-"لم يُعَدّ المدرِّب بعد. اختر إعداده لتنزيل نسخة بايثون الخاصة به ومكتباتها "
-"(نحو 120 ميغابايت، بضع دقائق)."
+msgid "The trainer is not set up yet. Set it up to download its own Python and libraries (about 120 MB, a few minutes)."
+msgstr "لم يُعَدّ المدرِّب بعد. اختر إعداده لتنزيل نسخة بايثون الخاصة به ومكتباتها (نحو 120 ميغابايت، بضع دقائق)."
 
-msgid ""
-"This version of Fasih needs newer training libraries. Set up the trainer "
-"again to download them."
-msgstr ""
-"يحتاج هذا الإصدار من فصيح إلى مكتبات تدريب أحدث. أعِد إعداد المدرِّب "
-"لتنزيلها."
+msgid "This version of Fasih needs newer training libraries. Set up the trainer again to download them."
+msgstr "يحتاج هذا الإصدار من فصيح إلى مكتبات تدريب أحدث. أعِد إعداد المدرِّب لتنزيلها."
 
 msgid "&Set up the trainer again"
 msgstr "إعادة إ&عداد المدرِّب"
 
+#, python-brace-format
 msgid "The trainer could not be checked: {e}"
 msgstr "تعذّر فحص المدرِّب: {e}"
 
+#, python-brace-format
 msgid ""
 "Setting up the trainer: file {n} of {t}, {name}\n"
 "Downloaded: {d:.0f} of {all:.0f} MB\n"
@@ -1429,20 +1381,21 @@ msgstr ""
 "المنزَّل: {d:.0f} من {all:.0f} ميغابايت\n"
 "الوقت المتبقّي: {left}"
 
+#, python-brace-format
 msgid "The trainer's Python does not work: {e}"
 msgstr "نسخة بايثون الخاصة بالمدرِّب لا تعمل: {e}"
 
 msgid "a moment"
 msgstr "لحظة"
 
-msgid ""
-"The setup was stopped. Set up the trainer again to continue: what was "
-"downloaded is kept."
+msgid "The setup was stopped. Set up the trainer again to continue: what was downloaded is kept."
 msgstr "أُوقف الإعداد. أعِد إعداد المدرِّب للمتابعة: ما نُزِّل محفوظ."
 
+#, python-brace-format
 msgid "{name} is damaged (checksum mismatch). Try again."
 msgstr "الملف {name} تالف (المجموع الاختباري غير مطابق). حاول مرة أخرى."
 
+#, python-brace-format
 msgid ""
 "The setup failed: {e}\n"
 "Check your internet connection and try again."
@@ -1453,27 +1406,21 @@ msgstr ""
 msgid "Save voices"
 msgstr "حفظ الأصوات"
 
-msgid ""
-"Voice &pack (.zip): install it with Tools > Fasih > Install a voice from a "
-"file, or share it"
-msgstr ""
-"&حزمة صوت (‎.zip): تثبّتها من أدوات > فصيح > تثبيت صوت من ملف، أو تشاركها"
+msgid "Voice &pack (.zip): install it with Tools > Fasih > Install a voice from a file, or share it"
+msgstr "&حزمة صوت (‎.zip): تثبّتها من أدوات > فصيح > تثبيت صوت من ملف، أو تشاركها"
 
-msgid ""
-"Ready &add-on (.nvda-addon): installs by opening it, like any NVDA add-on"
+msgid "Ready &add-on (.nvda-addon): installs by opening it, like any NVDA add-on"
 msgstr "إ&ضافة جاهزة (‎.nvda-addon): تُثبَّت بفتحها، مثل أي إضافة لـNVDA"
 
 msgid "&Save to a folder..."
 msgstr "&حفظ في مجلد..."
 
-msgid ""
-"Installed: {voices}. They will be available after NVDA restarts, among "
-"Fasih's voices."
+#, python-brace-format
+msgid "Installed: {voices}. They will be available after NVDA restarts, among Fasih's voices."
 msgstr "ثُبِّت: {voices}. ستتاح بعد إعادة تشغيل NVDA، ضمن أصوات فصيح."
 
-msgid ""
-"Installed: {voices}. They will be available after NVDA restarts, as "
-"secondary voices in Fasih."
+#, python-brace-format
+msgid "Installed: {voices}. They will be available after NVDA restarts, as secondary voices in Fasih."
 msgstr "ثُبِّت: {voices}. ستتاح بعد إعادة تشغيل NVDA، أصواتًا ثانوية في فصيح."
 
 msgid "Voices installed"
@@ -1488,6 +1435,7 @@ msgstr "حُفظت الأصوات"
 msgid "Remove voices"
 msgstr "إزالة الأصوات"
 
+#, python-brace-format
 msgid ""
 "{voice} could not be downloaded: {error}\n"
 "Check your internet connection and try again."
@@ -1495,9 +1443,11 @@ msgstr ""
 "تعذّر تنزيل {voice}: {error}\n"
 "تحقّق من اتصالك بالإنترنت وحاول مرة أخرى."
 
+#, python-brace-format
 msgid "{voice} could not be installed."
 msgstr "تعذّر تثبيت {voice}."
 
+#, python-brace-format
 msgid ""
 "Saved in {folder}:\n"
 "{files}"
@@ -1505,21 +1455,19 @@ msgstr ""
 "حُفظت في {folder}:\n"
 "{files}"
 
+#, python-brace-format
 msgid "Remove {voices}? They will be removed when NVDA restarts."
 msgstr "أتزيل {voices}؟ ستُزال عند إعادة تشغيل NVDA."
 
+#, python-brace-format
 msgid "{voice} could not be saved: {error}"
 msgstr "تعذّر حفظ {voice}: {error}"
 
 msgid "Fasih voices in &other programs (SAPI5)"
 msgstr "أصوات فصيح في البرامج الأ&خرى (SAPI5)"
 
-msgid ""
-"Lets JAWS, book readers and other programs that use Windows voices speak "
-"with Fasih"
-msgstr ""
-"يتيح لـJAWS وقارئات الكتب وغيرها من البرامج التي تستخدم أصوات ويندوز أن تنطق"
-" بفصيح"
+msgid "Lets JAWS, book readers and other programs that use Windows voices speak with Fasih"
+msgstr "يتيح لـJAWS وقارئات الكتب وغيرها من البرامج التي تستخدم أصوات ويندوز أن تنطق بفصيح"
 
 msgid "Fasih in other programs"
 msgstr "فصيح في البرامج الأخرى"
@@ -1554,17 +1502,17 @@ msgstr "جارٍ التحقق من أن فصيح ينطق..."
 msgid "Fasih was removed from Windows' voices."
 msgstr "أُزيل فصيح من أصوات ويندوز."
 
-msgid ""
-"Fasih could not be removed from Windows' voices (no administrator "
-"permission). They stay hidden."
+msgid "Fasih could not be removed from Windows' voices (no administrator permission). They stay hidden."
 msgstr "تعذّرت إزالة فصيح من أصوات ويندوز (لم يُمنح إذن المسؤول). تبقى مخفية."
 
 msgid "Windows did not give the permission, or registering failed."
 msgstr "لم يمنح ويندوز الإذن، أو فشل التسجيل."
 
+#, python-brace-format
 msgid "Downloading Python ({done} of {total} MB)..."
 msgstr "جارٍ تنزيل بايثون ({done} من {total} ميغابايت)..."
 
+#, python-brace-format
 msgid ""
 "Fasih's voices are now available in other programs: {voices}.\n"
 "Programs that are already open must be restarted to see them. The first sentence can take a few seconds, while Fasih starts."
@@ -1572,6 +1520,7 @@ msgstr ""
 "أصبحت أصوات فصيح متاحة في البرامج الأخرى: {voices}.\n"
 "البرامج المفتوحة الآن يجب إعادة تشغيلها لتراها. قد تستغرق الجملة الأولى بضع ثوانٍ ريثما يبدأ فصيح."
 
+#, python-brace-format
 msgid "Fasih could not be made available to other programs: {error}"
 msgstr "تعذّر إتاحة فصيح للبرامج الأخرى: {error}"
 
@@ -1581,8 +1530,7 @@ msgstr "وصل الملف تالفًا. أعد المحاولة."
 msgid "There is not enough free space on the disk."
 msgstr "لا توجد مساحة فارغة كافية على القرص."
 
-msgid ""
-"Fasih could not reach the internet. Check your connection and try again."
+msgid "Fasih could not reach the internet. Check your connection and try again."
 msgstr "تعذّر على فصيح الوصول إلى الإنترنت. تحقّق من اتصالك وأعد المحاولة."
 
 msgid "The server did not send the file. Try again later."
@@ -1591,37 +1539,26 @@ msgstr "لم يرسل الخادم الملف. أعد المحاولة لاحق�
 msgid "Fasih could not write the file to its settings folder."
 msgstr "تعذّر على فصيح كتابة الملف في مجلد إعداداته."
 
-msgid ""
-"Something went wrong. Try again; if it happens again, use Tools > Fasih > "
-"Report a problem."
-msgstr ""
-"حدث خطأ. أعد المحاولة، وإن تكرّر فاستعمل أدوات > فصيح > الإبلاغ عن مشكلة."
+msgid "Something went wrong. Try again; if it happens again, use Tools > Fasih > Report a problem."
+msgstr "حدث خطأ. أعد المحاولة، وإن تكرّر فاستعمل أدوات > فصيح > الإبلاغ عن مشكلة."
 
-msgid ""
-"Fasih could not write to its settings folder. Check that the disk is not "
-"full, then try again."
-msgstr ""
-"تعذّر على فصيح الكتابة في مجلد إعداداته. تأكّد أن القرص غير ممتلئ، ثم أعد "
-"المحاولة."
+msgid "Fasih could not write to its settings folder. Check that the disk is not full, then try again."
+msgstr "تعذّر على فصيح الكتابة في مجلد إعداداته. تأكّد أن القرص غير ممتلئ، ثم أعد المحاولة."
 
+#, python-brace-format
 msgid "{voice} could not be downloaded. {error}"
 msgstr "تعذّر تنزيل {voice}. {error}"
 
-msgid ""
-"This voice file is damaged or contains files that are not part of a voice, "
-"so it was not installed."
+msgid "This voice file is damaged or contains files that are not part of a voice, so it was not installed."
 msgstr "ملف الصوت هذا تالف أو فيه ملفات ليست من ملفات الأصوات، فلم يُثبَّت."
 
-msgid ""
-"Your dictionary file could not be read, so the list is empty. If you save, "
-"the damaged file is kept beside it as user-dic.json.damaged."
-msgstr ""
-"تعذّرت قراءة ملف قاموسك، فالقائمة فارغة. إن حفظت، يُحتفَظ بالملف التالف "
-"بجانبه باسم user-dic.json.damaged."
+msgid "Your dictionary file could not be read, so the list is empty. If you save, the damaged file is kept beside it as user-dic.json.damaged."
+msgstr "تعذّرت قراءة ملف قاموسك، فالقائمة فارغة. إن حفظت، يُحتفَظ بالملف التالف بجانبه باسم user-dic.json.damaged."
 
 msgid "The entry was not saved: \"Said as\" is empty."
 msgstr "لم يُحفظ المُدخَل: خانة «يُنطق» فارغة."
 
+#, python-brace-format
 msgid "Remove {word} from the dictionary?"
 msgstr "إزالة {word} من القاموس؟"
 
@@ -1637,9 +1574,7 @@ msgstr "البدء مع فصيح، وما تفعله إذا حدثت مشكلة"
 msgid "&Report a problem..."
 msgstr "&الإبلاغ عن مشكلة..."
 
-msgid ""
-"Copy a short description of your setup and open the page where problems are "
-"reported"
+msgid "Copy a short description of your setup and open the page where problems are reported"
 msgstr "نسخ وصف قصير لإعداداتك وفتح صفحة الإبلاغ عن المشكلات"
 
 msgid ""
@@ -1651,19 +1586,13 @@ msgstr ""
 "\n"
 "تحديثها الآن؟"
 
-msgid ""
-"Fasih's voices in other programs are up to date. Programs that are already "
-"open must be restarted."
-msgstr ""
-"أصوات فصيح في البرامج الأخرى محدَّثة. يجب إعادة تشغيل البرامج المفتوحة."
+msgid "Fasih's voices in other programs are up to date. Programs that are already open must be restarted."
+msgstr "أصوات فصيح في البرامج الأخرى محدَّثة. يجب إعادة تشغيل البرامج المفتوحة."
 
-msgid ""
-"Fasih's voices in other programs were not updated (no administrator "
-"permission). They stay hidden until they are."
-msgstr ""
-"لم تُحدَّث أصوات فصيح في البرامج الأخرى (لم يُمنح إذن المسؤول). وتبقى مخفية "
-"حتى تُحدَّث."
+msgid "Fasih's voices in other programs were not updated (no administrator permission). They stay hidden until they are."
+msgstr "لم تُحدَّث أصوات فصيح في البرامج الأخرى (لم يُمنح إذن المسؤول). وتبقى مخفية حتى تُحدَّث."
 
+#, python-brace-format
 msgid ""
 "A short description of your setup was copied:\n"
 "\n"
@@ -1683,22 +1612,12 @@ msgstr "الإبلاغ عن مشكلة"
 msgid "another synthesizer"
 msgstr "مركِّب آخر"
 
-msgid ""
-"Fasih could not start, so NVDA is speaking with {using}. Restarting NVDA "
-"often fixes this; if it does not, reinstall Fasih, or use Tools > Fasih > "
-"Report a problem. The details are in NVDA's log."
-msgstr ""
-"تعذّر تشغيل فصيح، فصار NVDA يتكلم بـ {using}. إعادة تشغيل NVDA تحل هذا "
-"غالبًا، وإلا فأعد تثبيت فصيح، أو استعمل أدوات > فصيح > الإبلاغ عن مشكلة. "
-"التفاصيل في سجلّ NVDA."
+#, python-brace-format
+msgid "Fasih could not start, so NVDA is speaking with {using}. Restarting NVDA often fixes this; if it does not, reinstall Fasih, or use Tools > Fasih > Report a problem. The details are in NVDA's log."
+msgstr "تعذّر تشغيل فصيح، فصار NVDA يتكلم بـ {using}. إعادة تشغيل NVDA تحل هذا غالبًا، وإلا فأعد تثبيت فصيح، أو استعمل أدوات > فصيح > الإبلاغ عن مشكلة. التفاصيل في سجلّ NVDA."
 
-msgid ""
-"Fasih is installed. Use it as NVDA's voice now? You can change this at any "
-"time in NVDA's Speech settings (NVDA+Control+S), where Fasih is in the list "
-"of synthesizers."
-msgstr ""
-"ثُبِّت فصيح. هل تستخدمه صوتًا لـ NVDA الآن؟ يمكنك تغيير ذلك في أي وقت من "
-"إعدادات الكلام في NVDA ‏(NVDA+Control+S)، حيث تجد فصيح في قائمة المركِّبات."
+msgid "Fasih is installed. Use it as NVDA's voice now? You can change this at any time in NVDA's Speech settings (NVDA+Control+S), where Fasih is in the list of synthesizers."
+msgstr "ثُبِّت فصيح. هل تستخدمه صوتًا لـ NVDA الآن؟ يمكنك تغيير ذلك في أي وقت من إعدادات الكلام في NVDA ‏(NVDA+Control+S)، حيث تجد فصيح في قائمة المركِّبات."
 
 msgid "Fasih could not be selected. See NVDA's log for details."
 msgstr "تعذّر اختيار فصيح. انظر سجلّ NVDA لمعرفة التفاصيل."
@@ -1706,28 +1625,17 @@ msgstr "تعذّر اختيار فصيح. انظر سجلّ NVDA لمعرفة ا
 msgid "the default voice"
 msgstr "الصوت الافتراضي"
 
-msgid ""
-"{voice} is no longer part of the Fasih add-on, so Fasih is speaking with "
-"{using} for now. {voice} and the other Arabic voices can be downloaded from "
-"Tools > Fasih > Download voices. Open it now?"
-msgstr ""
-"لم يعد {voice} جزءًا من إضافة فصيح، فصار فصيح يتكلم بصوت {using} مؤقتًا. "
-"يمكنك تنزيل {voice} وبقية الأصوات العربية من أدوات > فصيح > تنزيل الأصوات. "
-"هل تفتحها الآن؟"
+#, python-brace-format
+msgid "{voice} is no longer part of the Fasih add-on, so Fasih is speaking with {using} for now. {voice} and the other Arabic voices can be downloaded from Tools > Fasih > Download voices. Open it now?"
+msgstr "لم يعد {voice} جزءًا من إضافة فصيح، فصار فصيح يتكلم بصوت {using} مؤقتًا. يمكنك تنزيل {voice} وبقية الأصوات العربية من أدوات > فصيح > تنزيل الأصوات. هل تفتحها الآن؟"
 
-msgid ""
-"The voice chosen for other languages, {voice}, is not installed, so Fasih is"
-" using {using} for them. Open Tools > Fasih > Download voices now?"
-msgstr ""
-"الصوت المختار للغات الأخرى، {voice}، غير مثبَّت، فصار فصيح يستعمل {using} "
-"لها. هل تفتح أدوات > فصيح > تنزيل الأصوات الآن؟"
+#, python-brace-format
+msgid "The voice chosen for other languages, {voice}, is not installed, so Fasih is using {using} for them. Open Tools > Fasih > Download voices now?"
+msgstr "الصوت المختار للغات الأخرى، {voice}، غير مثبَّت، فصار فصيح يستعمل {using} لها. هل تفتح أدوات > فصيح > تنزيل الأصوات الآن؟"
 
-msgid ""
-"The voice {voice} is not installed or could not be loaded, so Fasih is "
-"speaking with {using}. Open Tools > Fasih > Download voices now?"
-msgstr ""
-"الصوت {voice} غير مثبَّت أو تعذّر تحميله، فصار فصيح يتكلم بصوت {using}. هل "
-"تفتح أدوات > فصيح > تنزيل الأصوات الآن؟"
+#, python-brace-format
+msgid "The voice {voice} is not installed or could not be loaded, so Fasih is speaking with {using}. Open Tools > Fasih > Download voices now?"
+msgstr "الصوت {voice} غير مثبَّت أو تعذّر تحميله، فصار فصيح يتكلم بصوت {using}. هل تفتح أدوات > فصيح > تنزيل الأصوات الآن؟"
 
 msgid ""
 "Fasih is being removed. Also remove the Fasih voices you downloaded and Fasih's settings and dictionary?\n"
@@ -1741,17 +1649,10 @@ msgstr ""
 msgid "Removing Fasih"
 msgstr "إزالة فصيح"
 
-msgid ""
-"Fasih's voices are also set up in other programs (JAWS, book readers...). "
-"They are updated with Fasih: Windows will ask for administrator permission. "
-"Update them now?"
-msgstr ""
-"أصوات فصيح مُعَدّة أيضًا في البرامج الأخرى (JAWS وقارئات الكتب...). وهي "
-"تُحدَّث مع فصيح، وسيطلب Windows إذن المسؤول. أتريد تحديثها الآن؟"
+msgid "Fasih's voices are also set up in other programs (JAWS, book readers...). They are updated with Fasih: Windows will ask for administrator permission. Update them now?"
+msgstr "أصوات فصيح مُعَدّة أيضًا في البرامج الأخرى (JAWS وقارئات الكتب...). وهي تُحدَّث مع فصيح، وسيطلب Windows إذن المسؤول. أتريد تحديثها الآن؟"
 
-msgid ""
-"A voice is being trained with the trainer's Python: update it once the "
-"training has ended."
+msgid "A voice is being trained with the trainer's Python: update it once the training has ended."
 msgstr "يجري تدريب صوت باستخدام بايثون المدرِّب: حدِّثه بعد انتهاء التدريب."
 
 msgid "unknown (measured during the training)"
@@ -1775,22 +1676,16 @@ msgstr "التدقيق: قراءة الحركات كما كُتبت"
 msgid "Fasih: download voices"
 msgstr "فصيح: تنزيل الأصوات"
 
+#, python-brace-format
 msgid "{voice} is installed. Restart NVDA now and speak with {voice}?"
 msgstr "ثُبِّت {voice}. أتريد إعادة تشغيل NVDA الآن والتحدث بصوت {voice}؟"
 
-msgid ""
-"Fasih {new} is available. To see what is new and install it: NVDA menu, "
-"Tools, Fasih, Check for updates."
-msgstr ""
-"فصيح {new} متاح. لمعرفة الجديد وتثبيته: قائمة NVDA، ثم أدوات، ثم فصيح، ثم "
-"البحث عن تحديثات."
+#, python-brace-format
+msgid "Fasih {new} is available. To see what is new and install it: NVDA menu, Tools, Fasih, Check for updates."
+msgstr "فصيح {new} متاح. لمعرفة الجديد وتثبيته: قائمة NVDA، ثم أدوات، ثم فصيح، ثم البحث عن تحديثات."
 
-msgid ""
-"Newer versions of Fasih voices are available: NVDA menu, Tools, Fasih, Check"
-" for updates."
-msgstr ""
-"تتوفر إصدارات أحدث من أصوات فصيح: قائمة NVDA، ثم أدوات، ثم فصيح، ثم البحث عن"
-" تحديثات."
+msgid "Newer versions of Fasih voices are available: NVDA menu, Tools, Fasih, Check for updates."
+msgstr "تتوفر إصدارات أحدث من أصوات فصيح: قائمة NVDA، ثم أدوات، ثم فصيح، ثم البحث عن تحديثات."
 
 msgid "Fasih: voice networks"
 msgstr "فصيح: شبكات الأصوات"
@@ -1798,12 +1693,8 @@ msgstr "فصيح: شبكات الأصوات"
 msgid "&Premium voices:"
 msgstr "الأصوات ال&ممتازة:"
 
-msgid ""
-"No Premium voice is installed. Premium voices can be downloaded from the "
-"Fasih menu, Download voices."
-msgstr ""
-"لا يوجد صوت ممتاز مثبَّت. يمكن تنزيل الأصوات الممتازة من قائمة فصيح، تنزيل "
-"الأصوات."
+msgid "No Premium voice is installed. Premium voices can be downloaded from the Fasih menu, Download voices."
+msgstr "لا يوجد صوت ممتاز مثبَّت. يمكن تنزيل الأصوات الممتازة من قائمة فصيح، تنزيل الأصوات."
 
 msgid "&Close"
 msgstr "إ&غلاق"
@@ -1811,25 +1702,22 @@ msgstr "إ&غلاق"
 msgid "learned"
 msgstr "تعلَّم"
 
+#, python-brace-format
 msgid "Network on for {voice}"
 msgstr "الشبكة مفعَّلة لـ{voice}"
 
+#, python-brace-format
 msgid "Network off for {voice}"
 msgstr "الشبكة معطَّلة لـ{voice}"
 
-msgid ""
-"The setting could not be changed: the voice's folder cannot be written."
+msgid "The setting could not be changed: the voice's folder cannot be written."
 msgstr "تعذّر تغيير الإعداد: لا يمكن الكتابة في مجلد الصوت."
 
 msgid "Voice &networks..."
 msgstr "&شبكات الأصوات..."
 
-msgid ""
-"Choose which Premium voices use their neural network to join their "
-"recordings more naturally"
-msgstr ""
-"اختر الأصوات الممتازة التي تستعمل شبكتها العصبية لتصل تسجيلاتها وصلًا أكثر "
-"طبيعية"
+msgid "Choose which Premium voices use their neural network to join their recordings more naturally"
+msgstr "اختر الأصوات الممتازة التي تستعمل شبكتها العصبية لتصل تسجيلاتها وصلًا أكثر طبيعية"
 
 msgid "English: Fasih voices"
 msgstr "الإنجليزية: أصوات فصيح"
@@ -1837,30 +1725,21 @@ msgstr "الإنجليزية: أصوات فصيح"
 msgid "French: Fasih voices"
 msgstr "الفرنسية: أصوات فصيح"
 
-msgid ""
-"Checked Premium voices use a neural network, learned from the voice's own "
-"recordings, to choose which recorded pieces to join, so joins follow the way"
-" the speaker talks. A voice learns once, when you first check it (a few "
-"minutes); what it learned is kept with the voice, and only that voice uses "
-"it. Learn again forgets what the selected voice learned and learns it anew."
-msgstr ""
-"الأصوات الممتازة المحدَّدة تستعمل شبكة عصبية تعلّمت من تسجيلات الصوت نفسه، "
-"لتختار المقاطع المسجَّلة التي توصل بعضها ببعض، فيأتي الوصل على طريقة كلام "
-"المتحدث. ويتعلّم الصوت مرة واحدة عند أول تحديد له (بضع دقائق)، ويُحفظ ما "
-"تعلّمه مع الصوت، ولا يستعمله غيره. أما «أعد التعلّم» فيُنسي الصوتَ المحدَّد "
-"ما تعلّمه ويعلّمه من جديد."
+msgid "Checked Premium voices use a neural network, learned from the voice's own recordings, to choose which recorded pieces to join, so joins follow the way the speaker talks. A voice learns once, when you first check it (a few minutes); what it learned is kept with the voice, and only that voice uses it. Learn again forgets what the selected voice learned and learns it anew."
+msgstr "الأصوات الممتازة المحدَّدة تستعمل شبكة عصبية تعلّمت من تسجيلات الصوت نفسه، لتختار المقاطع المسجَّلة التي توصل بعضها ببعض، فيأتي الوصل على طريقة كلام المتحدث. ويتعلّم الصوت مرة واحدة عند أول تحديد له (بضع دقائق)، ويُحفظ ما تعلّمه مع الصوت، ولا يستعمله غيره. أما «أعد التعلّم» فيُنسي الصوتَ المحدَّد ما تعلّمه ويعلّمه من جديد."
 
 msgid "not learned yet"
 msgstr "لم يتعلّم بعد"
 
+#, python-brace-format
 msgid "Fasih: learning {voice}"
 msgstr "فصيح: {voice} يتعلّم"
 
-msgid ""
-"{voice} is learning from its recordings. This takes a few minutes; you can "
-"go on using NVDA."
+#, python-brace-format
+msgid "{voice} is learning from its recordings. This takes a few minutes; you can go on using NVDA."
 msgstr "{voice} يتعلّم من تسجيلاته. يستغرق ذلك بضع دقائق، ويمكنك متابعة استعمال NVDA."
 
+#, python-brace-format
 msgid "{voice} could not learn its network. See NVDA's log for details."
 msgstr "تعذّر على {voice} أن يتعلّم شبكته. راجع سجل NVDA لمعرفة التفاصيل."
 
@@ -1885,13 +1764,10 @@ msgstr "انتهى التحويل"
 msgid "Con&vert text to audio..."
 msgstr "&تحويل النص إلى ملف صوتي..."
 
-msgid ""
-"Make an MP3, WAV or Opus file of a book, a document or pasted text, with the"
-" Fasih voice you choose"
-msgstr ""
-"اصنع ملف MP3 أو WAV أو Opus من كتاب أو مستند أو نص ملصق، بصوت فصيح الذي "
-"تختاره"
+msgid "Make an MP3, WAV or Opus file of a book, a document or pasted text, with the Fasih voice you choose"
+msgstr "اصنع ملف MP3 أو WAV أو Opus من كتاب أو مستند أو نص ملصق، بصوت فصيح الذي تختاره"
 
+#, python-format
 msgid "Fasih %s language"
 msgstr "لغة فصيح %s"
 
@@ -1937,8 +1813,7 @@ msgstr "فتح كتاب أو مستند"
 msgid "Save the audio as"
 msgstr "حفظ الملف الصوتي باسم"
 
-msgid ""
-"There is no text to convert. Type or paste it, or open a book or document."
+msgid "There is no text to convert. Type or paste it, or open a book or document."
 msgstr "لا يوجد نص لتحويله. اكتبه أو الصقه، أو افتح كتابًا أو مستندًا."
 
 msgid "Stopped; nothing was saved."
@@ -1947,6 +1822,7 @@ msgstr "أُوقف التحويل، ولم يُحفظ شيء."
 msgid "Conversion stopped"
 msgstr "أُوقف التحويل"
 
+#, python-format
 msgid "%s language (needed by its voices and to train one)"
 msgstr "اللغة %s (تحتاجها أصواتها ويحتاجها تدريب صوت بها)"
 
@@ -1977,51 +1853,66 @@ msgstr "تعذّر تشغيل فصيح"
 msgid "Uncompressed (largest files)"
 msgstr "غير مضغوط (أكبر الملفات حجمًا)"
 
+#, python-brace-format
 msgid "Reading {name}..."
 msgstr "جارٍ قراءة {name}..."
 
+#, python-brace-format
 msgid "Reading {name}"
 msgstr "جارٍ قراءة {name}"
 
+#, python-brace-format
 msgid "{name}: {words} words"
 msgstr "{name}: {words} كلمة"
 
+#, python-brace-format
 msgid "{name} loaded, {words} words"
 msgstr "فُتح {name}، {words} كلمة"
 
+#, python-brace-format
 msgid "{h} h {m} min"
 msgstr "{h} ساعة و{m} دقيقة"
 
+#, python-brace-format
 msgid "{m} min {s} s"
 msgstr "{m} دقيقة و{s} ثانية"
 
+#, python-brace-format
 msgid "Saved {name} ({length})."
 msgstr "حُفظ {name} ({length})."
 
 msgid "A conversion is under way. Stop it and close?"
 msgstr "التحويل جارٍ. هل تريد إيقافه والإغلاق؟"
 
+#, python-brace-format
 msgid "Fasih could not start: {reason}"
 msgstr "تعذّر تشغيل فصيح: {reason}"
 
+#, python-brace-format
 msgid "{name} could not be read: {reason}"
 msgstr "تعذّرت قراءة {name}: {reason}"
 
+#, python-brace-format
 msgid "{name} has no text that can be read."
 msgstr "لا يحتوي {name} على نص يمكن قراءته."
 
+#, python-brace-format
 msgid "The folder {folder} does not exist."
 msgstr "المجلد {folder} غير موجود."
 
+#, python-brace-format, python-format
 msgid "{pct}% done, about {min} minutes left"
 msgstr "أُنجز {pct}%، ويبقى نحو {min} دقيقة"
 
+#, python-brace-format, python-format
 msgid "{pct}% done, less than a minute left"
 msgstr "أُنجز {pct}%، ويبقى أقل من دقيقة"
 
+#, python-brace-format
 msgid "The conversion failed: {reason}"
 msgstr "فشل التحويل: {reason}"
 
+#, python-brace-format
 msgid ""
 "{name} is saved ({length}) in {folder}.\n"
 "\n"
@@ -2031,12 +1922,15 @@ msgstr ""
 "\n"
 "هل تريد فتح المجلد؟"
 
+#, python-brace-format
 msgid "{kbps} kbps"
 msgstr "{kbps} كيلوبت في الثانية"
 
+#, python-brace-format
 msgid "{name} already exists. Replace it?"
 msgstr "الملف {name} موجود. هل تريد استبداله؟"
 
+#, python-brace-format
 msgid "Preparing {n} voices..."
 msgstr "جارٍ تجهيز {n} أصوات..."
 
@@ -2073,12 +1967,9 @@ msgstr "الألمانية"
 msgid "Norwegian (Bokmål)"
 msgstr "النرويجية (بوكمول)"
 
-msgid ""
-"Training a {l} voice needs the {l} language. Install it from the Fasih menu,"
-" Download voices, then restart NVDA."
-msgstr ""
-"يحتاج تدريب صوت {l} إلى اللغة {l}. ثبّتها من قائمة فصيح، تنزيل الأصوات، ثم "
-"أعد تشغيل NVDA."
+#, python-brace-format
+msgid "Training a {l} voice needs the {l} language. Install it from the Fasih menu, Download voices, then restart NVDA."
+msgstr "يحتاج تدريب صوت {l} إلى اللغة {l}. ثبّتها من قائمة فصيح، تنزيل الأصوات، ثم أعد تشغيل NVDA."
 
 msgid "neural"
 msgstr "عصبي"
@@ -2086,11 +1977,8 @@ msgstr "عصبي"
 msgid "N&eural voices..."
 msgstr "الأصوات ال&عصبية..."
 
-msgid ""
-"Download optional neural voices (MixerTTS, FastPitch) with their vocoder"
-msgstr ""
-"تنزيل أصوات عصبية اختيارية (MixerTTS وFastPitch) مع المُرمِّز الصوتي الخاص "
-"بها"
+msgid "Download optional neural voices (MixerTTS, FastPitch) with their vocoder"
+msgstr "تنزيل أصوات عصبية اختيارية (MixerTTS وFastPitch) مع المُرمِّز الصوتي الخاص بها"
 
 msgid "Neural voices"
 msgstr "الأصوات العصبية"
@@ -2113,6 +2001,7 @@ msgstr "مثبَّت"
 msgid "Check the components to download first."
 msgstr "حدِّد المكونات المراد تنزيلها أولًا."
 
+#, python-brace-format
 msgid ""
 "A neural voice needs the engine, a model and a vocoder, so these will be downloaded too:\n"
 "\n"
@@ -2129,44 +2018,31 @@ msgstr ""
 msgid "Downloading neural voices"
 msgstr "جارٍ تنزيل الأصوات العصبية"
 
+#, python-brace-format
 msgid "The neural voices could not be downloaded. {error}"
 msgstr "تعذَّر تنزيل الأصوات العصبية. {error}"
 
 msgid "The neural voices could not be installed. See NVDA's log for details."
 msgstr "تعذَّر تثبيت الأصوات العصبية. راجع سجل NVDA للتفاصيل."
 
-msgid ""
-"Neural voices are ready. Choose one in NVDA's Speech settings; their names "
-"end in neural."
-msgstr ""
-"الأصوات العصبية جاهزة. اختر أحدها من إعدادات الكلام في NVDA؛ تنتهي أسماؤها "
-"بكلمة عصبي."
+msgid "Neural voices are ready. Choose one in NVDA's Speech settings; their names end in neural."
+msgstr "الأصوات العصبية جاهزة. اختر أحدها من إعدادات الكلام في NVDA؛ تنتهي أسماؤها بكلمة عصبي."
 
-msgid ""
-"English neural voices are ready. Choose one as the secondary voice in NVDA's"
-" Speech settings; their names end in neural."
-msgstr ""
-"الأصوات العصبية الإنجليزية جاهزة. اختر أحدها صوتًا ثانويًا من إعدادات الكلام"
-" في NVDA؛ تنتهي أسماؤها بكلمة عصبي."
+msgid "English neural voices are ready. Choose one as the secondary voice in NVDA's Speech settings; their names end in neural."
+msgstr "الأصوات العصبية الإنجليزية جاهزة. اختر أحدها صوتًا ثانويًا من إعدادات الكلام في NVDA؛ تنتهي أسماؤها بكلمة عصبي."
 
 msgid "Check the installed components to remove first."
 msgstr "حدِّد المكونات المثبَّتة المراد إزالتها أولًا."
 
-msgid ""
-"Remove {n} component(s)? A neural voice in use is replaced by a Fasih voice "
-"the next time NVDA starts."
-msgstr ""
-"هل تريد إزالة {n} من المكونات؟ يُستبدَل الصوت العصبي المستخدَم بصوت من فصيح "
-"عند تشغيل NVDA في المرة القادمة."
+#, python-brace-format
+msgid "Remove {n} component(s)? A neural voice in use is replaced by a Fasih voice the next time NVDA starts."
+msgstr "هل تريد إزالة {n} من المكونات؟ يُستبدَل الصوت العصبي المستخدَم بصوت من فصيح عند تشغيل NVDA في المرة القادمة."
 
 msgid "Removed"
 msgstr "أُزيل"
 
-msgid ""
-"Neural engine: ONNX Runtime 1.32 (Microsoft) and the Arabic text reader "
-"(nipponjo)"
-msgstr ""
-"المحرك العصبي: ONNX Runtime 1.32 (مايكروسوفت) وقارئ النص العربي (nipponjo)"
+msgid "Neural engine: ONNX Runtime 1.32 (Microsoft) and the Arabic text reader (nipponjo)"
+msgstr "المحرك العصبي: ONNX Runtime 1.32 (مايكروسوفت) وقارئ النص العربي (nipponjo)"
 
 msgid "Model: MixerTTS (4 speakers, best quality)"
 msgstr "نموذج: MixerTTS (4 متحدثين، أفضل جودة)"
@@ -2177,10 +2053,8 @@ msgstr "نموذج: MixerTTS الخفيف (4 متحدثين، أصغر وأسر�
 msgid "Model: FastPitch (4 speakers, large)"
 msgstr "نموذج: FastPitch (4 متحدثين، كبير الحجم)"
 
-msgid ""
-"Vocoder: Vocos, 22 kHz (needed by every neural voice; this one or the next)"
-msgstr ""
-"مُرمِّز صوتي: Vocos بتردد 22 كيلوهرتز (يحتاجه كل صوت عصبي؛ هذا أو التالي)"
+msgid "Vocoder: Vocos, 22 kHz (needed by every neural voice; this one or the next)"
+msgstr "مُرمِّز صوتي: Vocos بتردد 22 كيلوهرتز (يحتاجه كل صوت عصبي؛ هذا أو التالي)"
 
 msgid "Vocoder: Vocos, 44 kHz (brighter, a little slower)"
 msgstr "مُرمِّز صوتي: Vocos بتردد 44 كيلوهرتز (أنصع، وأبطأ قليلًا)"
@@ -2191,18 +2065,8 @@ msgstr "محدَّد"
 msgid "not checked"
 msgstr "غير محدَّد"
 
-msgid ""
-"Neural voices are optional and are not part of Fasih. A neural voice needs "
-"three downloads: the neural engine, a model (the voices) and a vocoder (the "
-"sound). Their Latin text is read by Fasih's English voice, or by an English "
-"neural voice, which needs the English text reader too and is chosen as the "
-"secondary voice. They run in a separate program, never inside NVDA."
-msgstr ""
-"الأصوات العصبية اختيارية وليست جزءًا من فصيح. يحتاج الصوت العصبي إلى ثلاثة "
-"تنزيلات: المحرك العصبي، ونموذج (الأصوات)، ومُرمِّز صوتي (الصوت). يقرأ "
-"نصوصَها اللاتينية صوتُ فصيح الإنجليزي، أو صوتٌ عصبي إنجليزي يحتاج أيضًا إلى "
-"قارئ النص الإنجليزي ويُختار صوتًا ثانويًّا. وهي تعمل في برنامج مستقل، لا "
-"داخل NVDA أبدًا."
+msgid "Neural voices are optional and are not part of Fasih. A neural voice needs three downloads: the neural engine, a model (the voices) and a vocoder (the sound). Their Latin text is read by Fasih's English voice, or by an English neural voice, which needs the English text reader too and is chosen as the secondary voice. They run in a separate program, never inside NVDA."
+msgstr "الأصوات العصبية اختيارية وليست جزءًا من فصيح. يحتاج الصوت العصبي إلى ثلاثة تنزيلات: المحرك العصبي، ونموذج (الأصوات)، ومُرمِّز صوتي (الصوت). يقرأ نصوصَها اللاتينية صوتُ فصيح الإنجليزي، أو صوتٌ عصبي إنجليزي يحتاج أيضًا إلى قارئ النص الإنجليزي ويُختار صوتًا ثانويًّا. وهي تعمل في برنامج مستقل، لا داخل NVDA أبدًا."
 
 msgid "English text reader: eSpeak NG (needed by the English neural voices)"
 msgstr "قارئ النص الإنجليزي: eSpeak NG (تحتاجه الأصوات العصبية الإنجليزية)"
@@ -2218,11 +2082,9 @@ msgstr "نموذج إنجليزي: MixerTTS الكبير (متحدث واحد، 
 
 #. Translators: the English text reader need not be downloaded, NVDA's own is
 #. used
-msgid ""
-"not needed: NVDA's own eSpeak NG is used; {size} to download one anyway"
-msgstr ""
-"لا حاجة إليه: يُستعمَل eSpeak NG المرفق مع NVDA؛ {size} لتنزيل نسخة منه على "
-"أي حال"
+#, python-brace-format
+msgid "not needed: NVDA's own eSpeak NG is used; {size} to download one anyway"
+msgstr "لا حاجة إليه: يُستعمَل eSpeak NG المرفق مع NVDA؛ {size} لتنزيل نسخة منه على أي حال"
 
 #: globalPlugins/fasihVoices.py
 msgid "Downloading Cadence Pulse voices"
@@ -2233,12 +2095,8 @@ msgid "Cadence Pu&lse voices..."
 msgstr "أصوات Cadence Pu&lse..."
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"Download the optional Cadence Pulse voices (Arabic and English), a small "
-"offline engine by Zakaria Belhadi"
-msgstr ""
-"تنزيل أصوات Cadence Pulse الاختيارية (العربية والإنجليزية)، وهو محرك صغير "
-"يعمل دون اتصال من صنع زكريا بلهادي"
+msgid "Download the optional Cadence Pulse voices (Arabic and English), a small offline engine by Zakaria Belhadi"
+msgstr "تنزيل أصوات Cadence Pulse الاختيارية (العربية والإنجليزية)، وهو محرك صغير يعمل دون اتصال من صنع زكريا بلهادي"
 
 #: globalPlugins/fasihVoices.py
 msgid "Cadence Pulse engine (needed by every Cadence Pulse voice)"
@@ -2249,69 +2107,41 @@ msgid "Arabic voices: Tariq (male) and Layla (female)"
 msgstr "الأصوات العربية: طارق (Tariq، ذكر) وليلى (Layla، أنثى)"
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"English voices: Daniel (male) and Claire (female), with their earlier "
-"tunings, as secondary voices"
-msgstr ""
-"الأصوات الإنجليزية: Daniel (ذكر) وClaire (أنثى)، مع ضبطهما الأقدم، أصواتًا "
-"ثانوية"
+msgid "English voices: Daniel (male) and Claire (female), with their earlier tunings, as secondary voices"
+msgstr "الأصوات الإنجليزية: Daniel (ذكر) وClaire (أنثى)، مع ضبطهما الأقدم، أصواتًا ثانوية"
 
 #: globalPlugins/fasihVoices.py
 msgid "Cadence Pulse voices"
 msgstr "أصوات Cadence Pulse"
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"Cadence Pulse is a small offline speech engine by Zakaria Belhadi (Notex29)."
-" Its voices are optional and are not part of Fasih: they download from the "
-"author's own repository and are free to use under his licence. A voice needs"
-" the engine and its language. The Arabic voices read Fasih's own text, with "
-"its diacritizer, numbers and pronunciation dictionary; the English voices "
-"read text in other languages, as secondary voices."
-msgstr ""
-"Cadence Pulse محرك كلام صغير يعمل دون اتصال، من صنع زكريا بلهادي (Notex29). "
-"أصواته اختيارية وليست جزءًا من فصيح: تُنزَّل من مستودع مؤلفها نفسه، "
-"واستعمالها مجاني بموجب رخصته. يحتاج الصوت إلى المحرك وإلى لغته. تقرأ الأصوات"
-" العربية نصَّ فصيح نفسه، بمشكِّله وأرقامه وقاموس النطق، وتقرأ الأصوات "
-"الإنجليزية نصوص اللغات الأخرى أصواتًا ثانوية."
+msgid "Cadence Pulse is a small offline speech engine by Zakaria Belhadi (Notex29). Its voices are optional and are not part of Fasih: they download from the author's own repository and are free to use under his licence. A voice needs the engine and its language. The Arabic voices read Fasih's own text, with its diacritizer, numbers and pronunciation dictionary; the English voices read text in other languages, as secondary voices."
+msgstr "Cadence Pulse محرك كلام صغير يعمل دون اتصال، من صنع زكريا بلهادي (Notex29). أصواته اختيارية وليست جزءًا من فصيح: تُنزَّل من مستودع مؤلفها نفسه، واستعمالها مجاني بموجب رخصته. يحتاج الصوت إلى المحرك وإلى لغته. تقرأ الأصوات العربية نصَّ فصيح نفسه، بمشكِّله وأرقامه وقاموس النطق، وتقرأ الأصوات الإنجليزية نصوص اللغات الأخرى أصواتًا ثانوية."
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"Cadence Pulse voices are ready. Choose Tariq or Layla in NVDA's Speech "
-"settings; their names end in Cadence Pulse."
-msgstr ""
-"أصوات Cadence Pulse جاهزة. اختر Tariq أو Layla من إعدادات الكلام في NVDA؛ "
-"ينتهي اسماهما بـ Cadence Pulse."
+msgid "Cadence Pulse voices are ready. Choose Tariq or Layla in NVDA's Speech settings; their names end in Cadence Pulse."
+msgstr "أصوات Cadence Pulse جاهزة. اختر Tariq أو Layla من إعدادات الكلام في NVDA؛ ينتهي اسماهما بـ Cadence Pulse."
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"English Cadence Pulse voices are ready. Choose one as the secondary voice in"
-" NVDA's Speech settings; their names end in Cadence Pulse."
-msgstr ""
-"أصوات Cadence Pulse الإنجليزية جاهزة. اختر أحدها صوتًا ثانويًّا من إعدادات "
-"الكلام في NVDA؛ تنتهي أسماؤها بـ Cadence Pulse."
+msgid "English Cadence Pulse voices are ready. Choose one as the secondary voice in NVDA's Speech settings; their names end in Cadence Pulse."
+msgstr "أصوات Cadence Pulse الإنجليزية جاهزة. اختر أحدها صوتًا ثانويًّا من إعدادات الكلام في NVDA؛ تنتهي أسماؤها بـ Cadence Pulse."
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"Some files are still in use and were left in place. Restart NVDA, then "
-"remove them again."
-msgstr ""
-"بعض الملفات ما زالت قيد الاستعمال فبقيت في مكانها. أعد تشغيل NVDA ثم أزلها "
-"مرة أخرى."
+msgid "Some files are still in use and were left in place. Restart NVDA, then remove them again."
+msgstr "بعض الملفات ما زالت قيد الاستعمال فبقيت في مكانها. أعد تشغيل NVDA ثم أزلها مرة أخرى."
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format
 msgid "These could not be downloaded: {items}. {error}"
 msgstr "تعذّر تنزيل ما يلي: {items}. {error}"
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"Remove {n} component(s)? A Cadence Pulse voice in use is replaced by a Fasih"
-" voice."
-msgstr ""
-"هل تريد إزالة {n} من العناصر؟ يحلّ صوت من أصوات فصيح محلّ صوت Cadence Pulse "
-"المستعمَل."
+#, python-brace-format
+msgid "Remove {n} component(s)? A Cadence Pulse voice in use is replaced by a Fasih voice."
+msgstr "هل تريد إزالة {n} من العناصر؟ يحلّ صوت من أصوات فصيح محلّ صوت Cadence Pulse المستعمَل."
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format
 msgid ""
 "A Cadence Pulse voice needs the engine, so this will be downloaded too:\n"
 "\n"
@@ -2334,6 +2164,7 @@ msgid "the downloaded file is not Fasih"
 msgstr "الملف المنزَّل ليس فصيح"
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format
 msgid "the downloaded file is Fasih {got}, not {want}"
 msgstr "الملف المنزَّل هو فصيح {got} وليس {want}"
 
@@ -2342,31 +2173,37 @@ msgid "this release has no checksum to check the download against"
 msgstr "هذا الإصدار بلا بصمة يُتحقَّق بها من التنزيل"
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format
 msgid "{done} downloaded"
 msgstr "نُزِّل {done}"
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format, python-format
 msgid "{pct}% downloaded, {t} left"
 msgstr "نُزِّل {pct}%، ويتبقى {t}"
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format, python-format
 msgid "{pct}% downloaded"
 msgstr "نُزِّل {pct}%"
 
 #: globalPlugins/fasihVoices.py
-msgid ""
-"Fasih {v} is downloaded and checked; NVDA asks next whether to install it."
+#, python-brace-format
+msgid "Fasih {v} is downloaded and checked; NVDA asks next whether to install it."
 msgstr "نُزِّل فصيح {v} وتُحُقِّق منه، وسيسألك NVDA الآن عن تثبيته."
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format
 msgid "Install the checked voices: {voices}?"
 msgstr "هل تريد تثبيت الأصوات المحدَّدة: {voices}؟"
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format
 msgid "Install {voices}?"
 msgstr "هل تريد تثبيت {voices}؟"
 
 #: globalPlugins/fasihVoices.py
+#, python-brace-format
 msgid "About {size} to download."
 msgstr "حجم التنزيل نحو {size}."
 
@@ -2399,6 +2236,7 @@ msgstr "وقفة بين الفق&رات:"
 msgid "As the voice pauses when it speaks"
 msgstr "كما يقف الصوت حين يتكلم"
 
+#, python-brace-format
 msgid "{n} milliseconds"
 msgstr "{n} ميلي ثانية"
 
@@ -2417,54 +2255,30 @@ msgstr "تقدّم التشكيل"
 msgid "Phonon voices"
 msgstr "أصوات Phonon"
 
-msgid ""
-"Phonon voices are optional and are not part of Fasih: Gradium's Phonon "
-"model, with the runtime and language packs OnjLouis publishes for his Phonon"
-" add-on. The list below is what they publish today; nothing is downloaded "
-"until you check it and press Download. The engine comes with English, "
-"French, German, Spanish and Portuguese voices; Arabic and other languages "
-"are packs. Arabic Phonon voices are Fasih voices and read Fasih's diacritics"
-" and yours; the others are secondary voices, which read Latin text. They run"
-" in a separate program, never inside NVDA, and are not for commercial use "
-"(CC BY-NC 4.0)."
-msgstr ""
-"أصوات Phonon اختيارية وليست جزءًا من فصيح: نموذج Phonon من شركة Gradium، مع "
-"المحرك وحزم اللغات التي ينشرها OnjLouis لإضافته Phonon. القائمة أدناه هي ما "
-"ينشرونه اليوم؛ ولا يُنزَّل شيء حتى تحدِّده وتضغط «تنزيل المحدَّد». يأتي "
-"المحرك بأصوات إنجليزية وفرنسية وألمانية وإسبانية وبرتغالية، والعربية وغيرها "
-"من اللغات حِزَم. أصوات Phonon العربية أصواتٌ لفصيح، تقرأ تشكيل فصيح وتشكيلك "
-"أنت؛ والأخرى أصوات ثانوية تقرأ النص اللاتيني. تعمل في برنامج مستقل، لا داخل "
-"NVDA أبدًا، وهي للاستعمال غير التجاري فقط (CC BY-NC 4.0)."
-
 msgid "Looking for Phonon voices..."
 msgstr "جارٍ البحث عن أصوات Phonon..."
 
 msgid "&Settings..."
 msgstr "الإ&عدادات..."
 
-msgid ""
-"The list of Phonon voices could not be read. {error} Installed components "
-"are listed."
-msgstr ""
-"تعذَّرت قراءة قائمة أصوات Phonon. {error} المكوِّنات المثبَّتة معروضة."
+#, python-brace-format
+msgid "The list of Phonon voices could not be read. {error} Installed components are listed."
+msgstr "تعذَّرت قراءة قائمة أصوات Phonon. {error} المكوِّنات المثبَّتة معروضة."
 
-msgid ""
-"No Phonon voices are published at the moment. Installed components are "
-"listed."
+msgid "No Phonon voices are published at the moment. Installed components are listed."
 msgstr "لا توجد أصوات Phonon منشورة حاليًّا. المكوِّنات المثبَّتة معروضة."
 
-msgid ""
-"Phonon voices published today: check what you want, then press Download "
-"checked."
+msgid "Phonon voices published today: check what you want, then press Download checked."
 msgstr "أصوات Phonon المنشورة اليوم: حدِّد ما تريد، ثم اضغط «تنزيل المحدَّد»."
 
-msgid ""
-"Phonon engine, with English, French, German, Spanish and Portuguese voices"
+msgid "Phonon engine, with English, French, German, Spanish and Portuguese voices"
 msgstr "محرك Phonon، مع أصوات إنجليزية وفرنسية وألمانية وإسبانية وبرتغالية"
 
+#, python-brace-format
 msgid "{language} voices"
 msgstr "أصوات باللغة {language}"
 
+#, python-brace-format
 msgid "installed; a newer version is published ({size}): check it to update"
 msgstr "مثبَّت؛ ونُشرت نسخة أحدث ({size}): حدِّده لتحديثه"
 
@@ -2474,48 +2288,32 @@ msgstr "الحجم غير معروف"
 msgid "no longer published"
 msgstr "لم يعد منشورًا"
 
-msgid ""
-"Phonon voices need the Phonon engine, so it will be downloaded too ({size})."
-" Continue?"
-msgstr ""
-"تحتاج أصوات Phonon إلى محرك Phonon، فسيُنزَّل أيضًا ({size}). هل تتابع؟"
+#, python-brace-format
+msgid "Phonon voices need the Phonon engine, so it will be downloaded too ({size}). Continue?"
+msgstr "تحتاج أصوات Phonon إلى محرك Phonon، فسيُنزَّل أيضًا ({size}). هل تتابع؟"
 
 msgid "Downloading Phonon voices"
 msgstr "تنزيل أصوات Phonon"
 
+#, python-brace-format
 msgid "The Phonon voices could not be downloaded. {error}"
 msgstr "تعذَّر تنزيل أصوات Phonon. {error}"
 
 msgid "The Phonon voices could not be installed. See NVDA's log for details."
 msgstr "تعذَّر تثبيت أصوات Phonon. انظر سجل NVDA لمعرفة التفاصيل."
 
-msgid ""
-"Phonon voices are ready. Choose an Arabic one in NVDA's Speech settings, and"
-" any other as the secondary voice; their names end in Phonon."
-msgstr ""
-"أصوات Phonon جاهزة. اختر صوتًا عربيًّا منها في إعدادات الكلام في NVDA، وأيَّ"
-" صوت آخر صوتًا ثانويًّا؛ وأسماؤها تنتهي بـ Phonon."
+msgid "Phonon voices are ready. Choose an Arabic one in NVDA's Speech settings, and any other as the secondary voice; their names end in Phonon."
+msgstr "أصوات Phonon جاهزة. اختر صوتًا عربيًّا منها في إعدادات الكلام في NVDA، وأيَّ صوت آخر صوتًا ثانويًّا؛ وأسماؤها تنتهي بـ Phonon."
 
-msgid ""
-"Phonon voices are ready. They read Latin text: choose one as the secondary "
-"voice in NVDA's Speech settings; their names end in Phonon."
-msgstr ""
-"أصوات Phonon جاهزة. وهي تقرأ النص اللاتيني: اختر أحدها صوتًا ثانويًّا في "
-"إعدادات الكلام في NVDA؛ وأسماؤها تنتهي بـ Phonon."
+msgid "Phonon voices are ready. They read Latin text: choose one as the secondary voice in NVDA's Speech settings; their names end in Phonon."
+msgstr "أصوات Phonon جاهزة. وهي تقرأ النص اللاتيني: اختر أحدها صوتًا ثانويًّا في إعدادات الكلام في NVDA؛ وأسماؤها تنتهي بـ Phonon."
 
-msgid ""
-"Remove {n} component(s)? A Phonon voice in use is replaced by a Fasih voice."
-msgstr ""
-"هل تزيل {n} من المكوِّنات؟ صوت Phonon المستخدَم يحلّ محلَّه صوت من أصوات "
-"فصيح."
+#, python-brace-format
+msgid "Remove {n} component(s)? A Phonon voice in use is replaced by a Fasih voice."
+msgstr "هل تزيل {n} من المكوِّنات؟ صوت Phonon المستخدَم يحلّ محلَّه صوت من أصوات فصيح."
 
-msgid ""
-"Without the engine, no Phonon voice can speak: its English, French, German, "
-"Spanish and Portuguese voices go with it, and the language packs stay until "
-"you remove them."
-msgstr ""
-"بدون المحرك لا يتكلم أيُّ صوت من أصوات Phonon: تذهب معه أصواته الإنجليزية "
-"والفرنسية والألمانية والإسبانية والبرتغالية، وتبقى حزم اللغات حتى تزيلها."
+msgid "Without the engine, no Phonon voice can speak: its English, French, German, Spanish and Portuguese voices go with it, and the language packs stay until you remove them."
+msgstr "بدون المحرك لا يتكلم أيُّ صوت من أصوات Phonon: تذهب معه أصواته الإنجليزية والفرنسية والألمانية والإسبانية والبرتغالية، وتبقى حزم اللغات حتى تزيلها."
 
 msgid "Phonon settings"
 msgstr "إعدادات Phonon"
@@ -2523,30 +2321,14 @@ msgstr "إعدادات Phonon"
 msgid "Use &Phonon's own diacritics"
 msgstr "استخدام ت&شكيل Phonon نفسه"
 
-msgid ""
-"Checked: an Arabic Phonon voice reads the text without Fasih's diacritizer "
-"(Rawi, Barq or both), and vowels it as it was trained to. The harakat you "
-"write, and those of your pronunciation dictionary, are still read exactly as"
-" Fasih reads them. Not checked: it reads Fasih's diacritics, like every "
-"Fasih voice."
-msgstr ""
-"عند التحديد: يقرأ صوت Phonon العربي النص دون مُشكِّل فصيح (راوي أو برق أو "
-"كليهما)، ويشكِّله كما دُرِّب. وتبقى الحركات التي تكتبها أنت، وحركات قاموس "
-"النطق، تُقرأ كما يقرؤها فصيح تمامًا. وعند عدم التحديد: يقرأ تشكيل فصيح، ككل "
-"صوت من أصوات فصيح."
+msgid "Checked: an Arabic Phonon voice reads the text without Fasih's diacritizer (Rawi, Barq or both), and vowels it as it was trained to. The harakat you write, and those of your pronunciation dictionary, are still read exactly as Fasih reads them. Not checked: it reads Fasih's diacritics, like every Fasih voice."
+msgstr "عند التحديد: يقرأ صوت Phonon العربي النص دون مُشكِّل فصيح (راوي أو برق أو كليهما)، ويشكِّله كما دُرِّب. وتبقى الحركات التي تكتبها أنت، وحركات قاموس النطق، تُقرأ كما يقرؤها فصيح تمامًا. وعند عدم التحديد: يقرأ تشكيل فصيح، ككل صوت من أصوات فصيح."
 
 msgid "Say the &final haraka of a sentence when Fasih keeps it"
 msgstr "نطق ال&حركة الأخيرة في الجملة حين يُبقيها فصيح"
 
-msgid ""
-"Phonon stops on the last consonant of a sentence whatever its haraka. With "
-"Full case endings on, or the pause at the end of sentences off, this has the"
-" last word's ending said all the same (البابُ is heard bābu), without "
-"changing how the sentence ends in tune."
-msgstr ""
-"يقف Phonon على الحرف الأخير من الجملة أيًّا كانت حركته. فإذا كان الإعراب "
-"الكامل مفعَّلًا، أو الوقف في آخر الجمل معطَّلًا، جعل هذا الخيار حركة الكلمة "
-"الأخيرة تُنطق مع ذلك (البابُ تُسمع «بابُو»)، دون أن يتغيَّر نغم آخر الجملة."
+msgid "Phonon stops on the last consonant of a sentence whatever its haraka. With Full case endings on, or the pause at the end of sentences off, this has the last word's ending said all the same (البابُ is heard bābu), without changing how the sentence ends in tune."
+msgstr "يقف Phonon على الحرف الأخير من الجملة أيًّا كانت حركته. فإذا كان الإعراب الكامل مفعَّلًا، أو الوقف في آخر الجمل معطَّلًا، جعل هذا الخيار حركة الكلمة الأخيرة تُنطق مع ذلك (البابُ تُسمع «بابُو»)، دون أن يتغيَّر نغم آخر الجملة."
 
 msgid "Model's own &variation"
 msgstr "&تنويع النموذج نفسه"
@@ -2557,12 +2339,8 @@ msgstr "ال&تنويع:"
 msgid "Variation"
 msgstr "التنويع"
 
-msgid ""
-"How much each reading may differ from the last; 0 reads a sentence the same "
-"way every time."
-msgstr ""
-"مقدار ما قد تختلف فيه كل قراءة عن سابقتها؛ و0 يقرأ الجملة بالطريقة نفسها كل "
-"مرة."
+msgid "How much each reading may differ from the last; 0 reads a sentence the same way every time."
+msgstr "مقدار ما قد تختلف فيه كل قراءة عن سابقتها؛ و0 يقرأ الجملة بالطريقة نفسها كل مرة."
 
 msgid "Use the &graphics card when it works (Vulkan); otherwise the processor"
 msgstr "استخدام بطاقة ال&رسوميات حين تعمل (Vulkan)، وإلا فالمعالج"
@@ -2573,26 +2351,17 @@ msgstr "عرض ما يُعطى لكل صوت Phonon في &سجل NVDA، قطعة
 msgid "&Measure the voices again"
 msgstr "&قياس الأصوات من جديد"
 
-msgid ""
-"Every Phonon voice is matched to Fasih's own voices in loudness, speed and "
-"tone the first time it speaks; this does it again."
-msgstr ""
-"يُضبط كل صوت من أصوات Phonon على أصوات فصيح في الارتفاع والسرعة والنبرة أول "
-"مرة يتكلم؛ وهذا يعيد ذلك."
+msgid "Every Phonon voice is matched to Fasih's own voices in loudness, speed and tone the first time it speaks; this does it again."
+msgstr "يُضبط كل صوت من أصوات Phonon على أصوات فصيح في الارتفاع والسرعة والنبرة أول مرة يتكلم؛ وهذا يعيد ذلك."
 
 msgid "Each Phonon voice will be measured again the next time it speaks."
-msgstr ""
-"سيُقاس كل صوت من أصوات Phonon من جديد في المرة القادمة التي يتكلم فيها."
+msgstr "سيُقاس كل صوت من أصوات Phonon من جديد في المرة القادمة التي يتكلم فيها."
 
 msgid "Phonon voice&s..."
 msgstr "أصوات &Phonon..."
 
-msgid ""
-"Download optional Phonon voices (Gradium) in Arabic and other languages, and"
-" set how they read"
-msgstr ""
-"تنزيل أصوات Phonon الاختيارية (Gradium) بالعربية ولغات أخرى، وضبط طريقة "
-"قراءتها"
+msgid "Download optional Phonon voices (Gradium) in Arabic and other languages, and set how they read"
+msgstr "تنزيل أصوات Phonon الاختيارية (Gradium) بالعربية ولغات أخرى، وضبط طريقة قراءتها"
 
 msgid "Longest piece of a sentence (characters, 0 for no limit)"
 msgstr "أطول جزء من الجملة (بالأحرف، و0 بلا حد)"
@@ -2603,24 +2372,61 @@ msgstr "أ&عد التعلّم"
 msgid "learned by an older Fasih, will learn again"
 msgstr "تعلّم بإصدار أقدم من فصيح، وسيتعلّم من جديد"
 
-#. Translators: how often a voice's network picks the recorded piece that really comes next, against the plain comparison
+#. Translators: how often a voice's network picks the recorded piece that
+#. really comes next, against the plain comparison
+#, python-brace-format, python-format
 msgid "learned: picks the right piece {net}% of the time, {plain}% without it"
 msgstr "تعلَّم: يختار المقطع الصحيح في {net}% من المرات، و{plain}% بدونها"
 
 msgid "off"
 msgstr "معطَّلة"
 
-msgid ""
-"Forget what {voice} learned and learn it again from its recordings? This "
-"takes a few minutes."
+#, python-brace-format
+msgid "Forget what {voice} learned and learn it again from its recordings? This takes a few minutes."
 msgstr "أتريد أن يُنسى ما تعلّمه {voice} وأن يتعلّم من تسجيلاته من جديد؟ يستغرق ذلك بضع دقائق."
 
 msgid "&Wait before speaking so speech never breaks"
 msgstr "ا&نتظر قبل النطق كي لا ينقطع الكلام"
 
-msgid ""
-"Not checked: a Phonon voice starts as soon as its first sound is made, the "
-"quickest way. Checked: on a computer that is only just fast enough for your "
-"speech rate, it first makes enough of the sentence that it cannot run dry, so "
-"it starts later but never breaks."
+msgid "Not checked: a Phonon voice starts as soon as its first sound is made, the quickest way. Checked: on a computer that is only just fast enough for your speech rate, it first makes enough of the sentence that it cannot run dry, so it starts later but never breaks."
 msgstr "غير محدَّد: يبدأ صوت فونون حالما يُصنع أول صوت منه، وهي الطريقة الأسرع. محدَّد: على حاسوب لا يكاد يجاري سرعة كلامك، يصنع أولًا من الجملة ما يكفي كي لا ينفد، فيبدأ متأخرًا لكنه لا ينقطع أبدًا."
+
+msgid "&Add voice file..."
+msgstr "إضافة &ملف صوت..."
+
+#, python-brace-format
+msgid "installed; a faster version is available ({size}): check it to update"
+msgstr "مثبّت؛ تتوفر نسخة أسرع ({size}): حدّده للتحديث"
+
+msgid "Download the Phonon engine and the language of the voice first."
+msgstr "نزّل محرّك Phonon ولغة الصوت أولًا."
+
+msgid "Choose a Phonon voice file"
+msgstr "اختر ملف صوت Phonon"
+
+msgid "Phonon voice files"
+msgstr "ملفات أصوات Phonon"
+
+msgid "This is not a Phonon voice file."
+msgstr "هذا ليس ملف صوت Phonon."
+
+msgid "English, French, German, Spanish and Portuguese"
+msgstr "الإنجليزية والفرنسية والألمانية والإسبانية والبرتغالية"
+
+msgid "Which language is this voice for?"
+msgstr "لأي لغة هذا الصوت؟"
+
+msgid "Add voice file"
+msgstr "إضافة ملف صوت"
+
+#, python-brace-format
+msgid "A voice named {name} is already there. Replace it?"
+msgstr "يوجد صوت باسم {name}. أتريد استبداله؟"
+
+msgid "The voice file could not be added. See NVDA's log for details."
+msgstr "تعذّرت إضافة ملف الصوت. راجع سجل NVDA للتفاصيل."
+
+#, python-brace-format
+msgid "{name} added. Choose {name}, Phonon in NVDA's Speech settings."
+msgstr "أُضيف {name}. اختر {name}, Phonon في إعدادات الكلام في NVDA."
+

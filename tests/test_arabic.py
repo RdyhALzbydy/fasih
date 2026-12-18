@@ -308,6 +308,20 @@ _g = _fv["_fasih_groups"]([{"name": "Nour"}, {"name": "Bassam", "language": "Ara
                            {"name": "Arthur", "language": "EnglishGB"}, {"name": "Evan", "language": "English"}, {"name": "Sami", "language": "Arabic"}])
 check("Fasih voices by language: Arabic first, then English, then French", [g["lang2code"] for g in _g], ["ar", "en", "fr"])
 check("Fasih voices by language: no language means Arabic, bilingual voices are Arabic", [v["name"] for v in _g[0]["voices"]], ["Nour", "Bassam", "Sami"])
+# Phonon: Fasih's runtime build and the 8-bit Arabic weights go in place, and a voice file is checked before it is added
+import tempfile as _tf, json as _json
+_pb = _tf.mkdtemp(); _src = os.path.join(_pb, "dl"); open(_src, "wb").write(b"NEW")
+os.makedirs(os.path.join(_pb, "models", "ar")); open(os.path.join(_pb, "models", "ar", "model.safetensors"), "wb").write(b"old")
+_ch = _fv["_phonon_place_extra"]({"kind": "model", "key": "ar", "extra": _fv["_PH_Q8"]["ar"]}, _src, _pb)
+check("Phonon q8: placed, model.safetensors no longer needed", (open(os.path.join(_pb, "models", "ar", "model.q8.gguf"), "rb").read(),
+      os.path.exists(os.path.join(_pb, "models", "ar", "model.safetensors")), _ch[2]), (b"NEW", False, "q8"))
+_ch = _fv["_phonon_place_extra"]({"kind": "runtime", "key": "runtime", "extra": _fv["_PH_FAST"]}, _src, _pb)
+check("Phonon runtime build: replaces bin/ptts_ffi.dll", (open(os.path.join(_pb, "bin", "ptts_ffi.dll"), "rb").read(), _ch[2]), (b"NEW", "fast"))
+_hdr = _json.dumps({"x": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}}).encode()
+open(os.path.join(_pb, "v.safetensors"), "wb").write(len(_hdr).to_bytes(8, "little") + _hdr + b"\0" * 4)
+check("Phonon voice file: a safetensors file is accepted, anything else is not",
+      (_fv["_safetensors_ok"](os.path.join(_pb, "v.safetensors")), _fv["_safetensors_ok"](_src)), (True, False))
+check("Phonon: Fasih's runtime build is offered only on Windows with AVX2", _fv["_cpu_avx2"](), False)
 check("Fasih voices by language: British and American English together", [v["name"] for v in _g[1]["voices"]], ["Arthur", "Evan"])
 check("Fasih voices by language: every group is Fasih's", all(g["fasih"] for g in _g), True)
 check("Fasih voices by language: a list without languages is all Arabic, as before", [g["lang2code"] for g in _fv["_fasih_groups"]([{"name": "Nour"}])], ["ar"])
