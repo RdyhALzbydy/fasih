@@ -26,6 +26,8 @@ The Windows DLLs are cross-compiled with zig 0.13 (clang for x86_64-windows-gnu,
 
 Every other native program the add-on ships has its recipe in the repository, all with zig 0.13: `unit/build_engine.sh "" windows` (RHVoice.dll, libRHVoice_core.dll, into `third_party/rhvoice-win-x64` by hand), `tools/build_trainer_tools.sh` (the trainer's label maker, encoder and usage tool, needs the Windows engine build and Opus), `addon_src/sapi/src/build.sh` (the SAPI5 DLLs), `addon_src/rawi_host/build.sh` (Rawi's native host) and `third_party/tashkeel_engine/scripts/build_windows_zig.sh` (Barq, an AVX2 build and a baseline build). `tools/release_manifest.py` writes the hashes of everything native into the add-on's `manifest-native.json`.
 
+The Phonon runtime (`ptts_ffi.dll`) is Gradium's xn-ptts, MIT or Apache-2.0, and is built with Rust rather than zig: `addon_src/phonon_host/build_runtime.sh [WORK_DIR]` (Git Bash on Windows, rustup with the MSVC toolchain) checks out the pinned commit, builds it with the flags of Gradium's own Windows release (x86-64-v3, static C runtime) and writes the DLL with its SHA-256 for the catalogue. The commit is pinned so every build is the same engine; builds older than 2026-12 hand over the first frames one by one and then in batches, which breaks short words at a fast rate. The DLL needs a processor with AVX2.
+
 - the unit-selection backend for premium (concatenative) voices, in `unit/src` and applied by `unit/build_engine.sh`, which also builds sonic and Opus into the core: a voice folder with `units.bin` is a unit voice. See `unit/README.md` for how they are trained and packed.
 
 ## Languages
