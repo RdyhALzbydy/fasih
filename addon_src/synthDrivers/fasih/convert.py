@@ -57,9 +57,41 @@ def configure(s, voice, secondary, rate, pitch, volume, boost=False):
     s._set_volume(volume)
 
 
+PER_WORKER_MB = 150      # one more voice converting text costs about 100 MB; kept with room to spare
+MAX_WORKERS = 32
+
+
+def _free_mb():
+    """Memory free for programs right now, in MB; None when it cannot be told."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong)] + \
+                           [(n, ctypes.c_ulonglong) for n in ("tp", "ap", "tf", "af", "tv", "av", "aev")]
+            m = MS()
+            m.len = ctypes.sizeof(MS)
+            if ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(m)):
+                return m.ap // 2 ** 20
+            return None
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except Exception:
+        pass
+    return None
+
+
 def workers_wanted():
-    """How many voices speak at once: the processor's cores less one for NVDA, at most 6."""
-    return max(1, min(6, (os.cpu_count() or 2) - 1))
+    """How many voices speak at once: every processor core but one (kept for NVDA), as many as half the free memory
+    allows, at most 32."""
+    n = max(1, min(MAX_WORKERS, (os.cpu_count() or 2) - 1))
+    free = _free_mb()
+    if free is not None:
+        n = max(1, min(n, free // 2 // PER_WORKER_MB))
+    return n
 
 
 _SENT_END = re.compile(r"(?<=[.!?\u061f\u06d4\u3002\u2026])\s+")

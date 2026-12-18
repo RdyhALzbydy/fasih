@@ -2397,8 +2397,7 @@ class ConvertDialog(wx.Dialog):
 		secs = 0.0
 		writer = None
 		try:
-			# 2.2: several voices speak at once, one per processor core but one (left for NVDA): about a second or two
-			# per minute of speech
+			# several voices speak at once: one per processor core but one (left for NVDA), as many as free memory allows
 			want = self.convert.workers_wanted()
 			wx.CallAfter(self.status.SetLabel, _("Preparing {n} voices...").format(n=want) if want > 1 else _("Converting..."))
 			extra = []
