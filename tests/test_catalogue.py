@@ -53,4 +53,5 @@ check("FASIH_DROP removes a voice on purpose", r.returncode == 0 and "Gone" not 
 check("a dry run leaves tools/ as it was", all(open(os.path.join(ROOT, "tools", p), "rb").read() == b for p, b in tracked.items()))
 
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

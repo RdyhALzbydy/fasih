@@ -88,7 +88,8 @@ def onUninstall():
 			try:
 				addon.requestRemove()
 			except Exception:
-				pass
+				from logHandler import log      # 2.23: said in the log, not swallowed
+				log.error("Fasih: cannot remove %s while removing Fasih" % addon.name, exc_info=True)
 	shutil.rmtree(os.path.join(globalVars.appArgs.configPath, "Fasih-config"), ignore_errors=True)
 	try:
 		import config

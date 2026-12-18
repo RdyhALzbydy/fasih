@@ -92,6 +92,12 @@ def _replace(src, dst):
             time.sleep(0.5)
 
 
+def _read_text(path):
+    """2.23: a whole text file, closed at once."""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def cancelled():
     return os.path.exists(os.path.join(JOB, "cancel"))
 
@@ -106,7 +112,8 @@ class Stopped(Exception):
 def n_ids():
     p = os.path.join(T, "work", "ids.txt")
     try:
-        return sum(1 for _ in open(p))
+        with open(p) as f:
+            return sum(1 for _ in f)
     except OSError:
         return 0
 
@@ -440,7 +447,7 @@ def lang_dir():
     # 2.2: a language Fasih downloads as a language pack (German, Norwegian, Turkish) is found among the installed
     # packs' folders, which the trainer window passes in FASIH_EXTRA_LANGS
     for d in os.environ.get("FASIH_EXTRA_LANGS", "").split(os.pathsep):
-        if d and exists(d, "language.info") and "name=%s\n" % LANG in open(os.path.join(d, "language.info"), encoding="utf-8").read() + "\n":
+        if d and exists(d, "language.info") and "name=%s\n" % LANG in _read_text(os.path.join(d, "language.info")) + "\n":
             return d
     if os.environ.get("FASIH_LANGS") and os.path.isdir(os.path.join(os.environ["FASIH_LANGS"], LANG)):
         return os.path.join(os.environ["FASIH_LANGS"], LANG)
@@ -512,7 +519,7 @@ def pack():
                     continue
                 if f == "voice.info":
                     # "Name Premium", as Fasih's own premium voices, so it can sit next to a compact voice of the same name
-                    info = open(p, encoding="utf-8").read()
+                    info = _read_text(p)
                     zf.writestr("data/voice.info", re.sub(r"(?m)^name=.*$", "name=" + VOICE_NAME, info))
                 elif f == "units.bin":
                     zf.writestr("data/units.bin.q", vq(p))

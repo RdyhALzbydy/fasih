@@ -139,4 +139,5 @@ else:
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

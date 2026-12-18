@@ -480,38 +480,8 @@ def _x_times(t, opts):
             return period
         return g
 
-    def repl(m):
-        h, mi = int(m.group(1)), int(m.group(2))
-        if not (0 <= h <= 23 and 0 <= mi <= 59):
-            return m.group(0)
-        given = m.group(3)
-        # 2.1: twenty to and a quarter to are counted from the next hour: 12:45 is الواحدة إلا ربعا
-        to = {40: "إلا ثلثا", 45: "إلا ربعا", 50: "إلا عشر دقائق", 55: "إلا خمس دقائق"}.get(mi)
-        hh, period = day_part((h + 1) % 24 if to else h)
-        if given:
-            period = written(given, h, period)
-            if to and h % 12 == 11:          # 11:45 م is a quarter to midnight; 11:45 ص a quarter to noon
-                period = "ليلا" if period == "مساء" else "ظهرا"
-        # «الساعة الآن 1:00»: the word is already there, it is not said twice
-        said = re.search(r"ساعة(?:\s+\S+){0,2}\s*$", m.string[:m.start()])
-        base = ("" if said else "الساعة ") + hour_name(hh)
-        if to:
-            base += " " + to
-        elif mi == 15:
-            base += " والربع"
-        elif mi == 20:
-            base += " والثلث"
-        elif mi == 30:
-            base += " والنصف"
-        elif mi == 1:
-            base += " ودقيقة"
-        elif mi == 2:
-            base += " ودقيقتان"
-        elif mi:
-            base += " و%s %s" % (_cardinal(mi, fem=True), "دقائق" if 3 <= mi <= 10 else "دقيقة")
-        return base + (" " + period if period else "")
+    # 2.23: an unused first repl() that duplicated repl_clock() was removed
 
-    # durations: what a phone shows for a recording, a call or a video (0:05, 1:23, 00:01:23, 3:21 / 4:05)
     def dur(h, mi, se):
         parts = []
         for n, one, two, few, many in ((h, "ساعة", "ساعتان", "ساعات", "ساعة"), (mi, "دقيقة", "دقيقتان", "دقائق", "دقيقة"),

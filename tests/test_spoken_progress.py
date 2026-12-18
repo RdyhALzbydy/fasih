@@ -59,4 +59,5 @@ inst = body("	def onInstall(self, evt):\n		todo = [(i, b) for i, b in self.targe
 check("Install asks first, naming the voices", "Install voices" in inst and inst.index("messageBox(ask") < inst.index("self._installOne("))
 
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

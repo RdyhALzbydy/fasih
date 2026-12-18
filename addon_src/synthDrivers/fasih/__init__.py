@@ -1769,7 +1769,7 @@ class SynthDriver(SynthDriver):
     def __init(self):
         self.__lib = load_tts_library()
         self.__cancel_flag = threading.Event()
-        self.outputDeviceSection = config.conf["speech"] if buildVersion.version_year < 2025 else config.conf["audio"]
+        self.outputDeviceSection = config.conf["audio"]       # 2.23: Fasih needs NVDA 2026.1 or later
         self.__player = AudioPlayer(self, self.__cancel_flag)
         self.__sample_rate_callback = SampleRateCallback(self.__lib, self.__player)
         self.__c_sample_rate_callback = RHVoice_callback_types.set_sample_rate(self.__sample_rate_callback)

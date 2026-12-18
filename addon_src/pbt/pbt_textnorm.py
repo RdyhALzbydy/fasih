@@ -1050,14 +1050,5 @@ class ArNorm:
             return text
 
 
-def normalize(text, is_single_char_request=False):
-    if not text or not text.strip():
-        return text
-    t = text.replace('ـ', '')
-    t = normalize_presentation_forms(t)
-    t = LatinTransliterator.transliterate(t)
-    if is_single_char_request:
-        single = get_single_char_name(t)
-        if single:
-            return single
-    return ArNorm.normalize(fold_digits(t))
+# 2.23: normalize(), the whole-text pass, was never called by Fasih and read many things wrongly: removed, so it
+# cannot be wired back in. The helpers above are what arabic_pipeline.py uses.

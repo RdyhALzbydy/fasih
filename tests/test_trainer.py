@@ -140,4 +140,5 @@ check("status shows the stage and time left", ("5 of 11" in d.status.GetValue(),
 json.dump({"state": "running", "heartbeat": time.time() - 600}, open(os.path.join(jd, "status.json"), "w"))
 check("a silent job is interrupted", ft.Job(jd).status()["state"], "interrupted")
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

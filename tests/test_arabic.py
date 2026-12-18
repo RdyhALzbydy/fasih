@@ -599,7 +599,8 @@ for _src, _want in {"مدة الاجتماع من 10:00 إلى 11:30": "مدة �
     check("textnorm " + _src, _tn.normalize(_src), _want)
 
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)
 
 # 2.2: the Arabic reading switches (Speech settings): each one off reads the text as written
 sys.path.insert(0, os.path.join(REPO, "third_party", "claritysynth"))

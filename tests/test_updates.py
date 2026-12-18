@@ -67,4 +67,5 @@ INSTALL = open(os.path.join(REPO, "addon_src", "install.py"), encoding="utf-8").
 check("uninstall removes language packs too", '"RHVoice-language-fasih-"' in INSTALL[INSTALL.index("def onUninstall"):])
 
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

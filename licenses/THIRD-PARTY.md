@@ -8,6 +8,7 @@ Fasih itself is under the GNU General Public License, version 3 or later (LICENS
 - **hts_engine API** (HTS Working Group, Nagoya Institute of Technology and Tokyo Institute of Technology), in the modified form RHVoice uses: modified BSD licence, hts_engine-BSD.txt.
 - **WORLD** (Masanori Morise): the vocoder added to the engine for Fasih's voices, modified BSD licence, WORLD-BSD.txt.
 - **Bdl**, the English voice, and its recordings (the CMU ARCTIC "bdl" speaker, Carnegie Mellon University): the CMU licence published with CMU ARCTIC and Festvox (festvox.org).
+- **Elise**, the French voice, trained on the SIWIS French Speech Synthesis Database (Pierre-Edouard Honnet, Alexandros Lazaridis, Philip N. Garner and Junichi Yamagishi, Idiap Research Institute and the University of Edinburgh): Creative Commons Attribution 4.0 (CC BY 4.0).
 
 ## Diacritizers and Arabic text
 

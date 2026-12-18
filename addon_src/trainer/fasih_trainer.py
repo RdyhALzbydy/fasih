@@ -103,6 +103,12 @@ def _runtime_spec():
 		return json.load(f)
 
 
+
+def _read_text(path):
+	"""2.23: a whole text file, closed at once."""
+	with open(path, encoding="utf-8") as f:
+		return f.read()
+
 class Runtime:
 	"""The trainer's own Python, in PYDIR: python.org's embeddable Python with the training libraries unpacked into it."""
 
@@ -844,7 +850,7 @@ class TrainerDialog(wx.Dialog):
 		self._f0Touched = True
 		# 2.2: German, Norwegian and Turkish read with their language pack, which must be installed before training
 		if self.langKey() in PACK_LANGS and not any(os.path.isfile(os.path.join(d, "language.info")) and
-		                                            ("name=" + self.langKey()) in open(os.path.join(d, "language.info"), encoding="utf-8").read()
+		                                            ("name=" + self.langKey()) in _read_text(os.path.join(d, "language.info"))
 		                                            for d in language_pack_dirs()):
 			messageBox(_("Training a {l} voice needs the {l} language. Install it from the Fasih menu, Download voices, then restart NVDA.").format(l=dict(LANGS)[self.langKey()]),
 			           _("Train a voice"), wx.OK | wx.ICON_WARNING, self)

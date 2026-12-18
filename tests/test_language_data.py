@@ -91,4 +91,5 @@ if os.path.isdir(fr):
     check("French spell: 0 is zéro", spell.apply(["0"]) == {("zéro",)})
 
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

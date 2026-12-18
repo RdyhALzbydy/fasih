@@ -26,4 +26,5 @@ for text, want in (("les amis", "les ‿zamis"), ("les haras", "les haras"), ("l
     got = fr_prep.prepare(text)
     check("%s -> %s (%s)" % (text, want, got), got == want)
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

@@ -5,6 +5,11 @@
 set -euo pipefail
 VER=${1:?version}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
+# 2.23: a release number must be the changelog's newest heading, or the build stops (CI's "ci" builds are not checked)
+if [[ "$VER" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+  TOP=$(grep -m1 '^## ' "$REPO/CHANGELOG.md" | sed 's/^## *//; s/ .*//')
+  if [ "$TOP" != "$VER" ]; then echo "version $VER is not the changelog's newest heading ($TOP)" >&2; exit 1; fi
+fi
 OUT=$(realpath -m "${2:-$REPO/Fasih-$VER.nvda-addon}")
 mkdir -p "$(dirname "$OUT")"
 HERE=$REPO/addon_src; T=$REPO/third_party

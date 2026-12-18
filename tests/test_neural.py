@@ -186,4 +186,5 @@ check("Engine.params uses volume_gain", neural.Engine.params(50, 50, 10)[3] == n
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

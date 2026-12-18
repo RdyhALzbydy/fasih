@@ -120,4 +120,5 @@ check("a setup script changed after the check is not run", r.returncode == 3 and
 check("the elevated command line uses the bootstrap", "-c \\\"%s\\\"" not in setup_src and '-c "%s"' in setup_src)
 shutil.rmtree(tmp)
 print("\n%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

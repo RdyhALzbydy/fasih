@@ -118,4 +118,5 @@ if os.path.exists(LABELS):
 else:
     print("skip engine readings: the Linux engine is not built")
 print("%d failure(s)" % fails)
-sys.exit(1 if fails else 0)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)
