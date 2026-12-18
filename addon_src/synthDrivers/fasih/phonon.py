@@ -161,7 +161,10 @@ def runtime_library(base, m=None):
     rt = m.get("runtime") or {}
     if not _present(base, rt.get("files")):
         return None
-    return os.path.join(base, rt.get("library", "bin/ptts_ffi.dll" if os.name == "nt" else "bin/libptts_ffi.so"))
+    # a path with backslashes only: Windows loads a DLL by its full path that way (with a forward slash in it, the
+    # runtime was not found and no Phonon voice could start)
+    lib = rt.get("library", "bin/ptts_ffi.dll" if os.name == "nt" else "bin/libptts_ffi.so")
+    return os.path.normpath(os.path.join(base, *lib.split("/")))
 
 
 MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors")
@@ -399,20 +402,37 @@ class Host:
         self.temperature = None
         self.on_gpu = False
 
+    def _errors(self):
+        """What phonon_host last wrote about a failure (it writes to phonon_host.log in the Phonon folder), for NVDA's log."""
+        try:
+            with open(self.err_path, encoding="utf-8", errors="replace") as f:
+                return f.read()[-600:].strip()
+        except (OSError, AttributeError):
+            return ""
+
     def _start(self):
         flags = 0x08000000 if os.name == "nt" else 0          # CREATE_NO_WINDOW
-        p = subprocess.Popen([self.exe, self.lib, self.model_dir, self.lang, "1" if self.gpu else "0"],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                             creationflags=flags, bufsize=0)
+        self.err_path = os.path.join(os.path.dirname(os.path.dirname(self.model_dir)), "phonon_host.log")
+        try:
+            err = open(self.err_path, "w", encoding="utf-8")
+        except OSError:
+            err = subprocess.DEVNULL
+        try:
+            p = subprocess.Popen([os.path.normpath(self.exe), os.path.normpath(self.lib), os.path.normpath(self.model_dir),
+                                  self.lang, "1" if self.gpu else "0"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, creationflags=flags, bufsize=0)
+        finally:
+            if err is not subprocess.DEVNULL:
+                err.close()
         try:
             with _deadline(p, 60):                              # the model loads (an antivirus may scan it first)
                 status = struct.unpack("<I", _read(p.stdout, 4))[0]
         except (OSError, EOFError, struct.error):
             _stop(p)
-            raise RuntimeError("the Phonon voice could not be loaded")
+            raise RuntimeError("the Phonon voice could not be loaded: %s" % (self._errors() or "phonon_host gave no answer"))
         if status not in (1, 2):
             _stop(p)
-            raise RuntimeError("the Phonon voice could not be loaded")
+            raise RuntimeError("the Phonon voice could not be loaded: %s" % (self._errors() or "no reason given"))
         self.proc, self.on_gpu = p, status == 2
         self.voice = self.language = self.temperature = None
 

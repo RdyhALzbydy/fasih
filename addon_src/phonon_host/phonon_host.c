@@ -454,7 +454,11 @@ int main(int argc, char **argv) {
         *(void **)&p_last_error = SYM(lib, "ptts_last_error");
     }
     if (!lib || !p_new || !p_speak || !p_set_voice || !p_set_language || !p_last_error) {
-        fprintf(stderr, "phonon_host: the Phonon runtime could not be loaded\n");
+#ifdef _WIN32
+        fprintf(stderr, "phonon_host: the Phonon runtime could not be loaded (Windows error %lu)\n", (unsigned long)GetLastError());
+#else
+        fprintf(stderr, "phonon_host: the Phonon runtime could not be loaded: %s\n", lib ? "a function is missing" : dlerror());
+#endif
         wr_u32(0xFFFFFFFFu); fflush(out_f); return 1;
     }
     uint32_t mode = 1;
