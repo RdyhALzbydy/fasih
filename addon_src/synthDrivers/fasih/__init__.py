@@ -2070,7 +2070,7 @@ class SynthDriver(SynthDriver):
         player.raw = getattr(engine, "RAW", True)     # Cadence Pulse's sound goes through Fasih's output stage
         player.on_new_message()
         player.set_sample_rate(player_rate[0])
-        _busy[:] = ["neural", voice, b"", _busy[3] or time.time()]
+        _busy[:] = ["neural", voice, 0, _busy[3] or time.time()]
         text = []
 
         def flush():
@@ -2340,7 +2340,7 @@ class SynthDriver(SynthDriver):
 
         def job():
             # 2.2: whatever goes wrong while preparing, say all gets its one "done" and is not left waiting
-            _busy[:] = ["preparing", primary, b"", time.time()]
+            _busy[:] = ["preparing", primary, 0, time.time()]
             try:
                 run()
             except Exception:

@@ -374,6 +374,8 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         if (rq.frames_in - rq.first_frames >= 3) per = (t - rq.t_first) / (double)(rq.frames_in - rq.first_frames);
         if (learned_per > 0) per = rq.frames_in - rq.first_frames >= 8 ? 0.7 * per + 0.3 * learned_per : 0.5 * (per + learned_per);
         double out_per = 0.080 / rq.tempo;                 /* seconds of sound one frame gives, after the speed */
+        /* a short text whose sound has stopped for a tenth of a second is said: nothing is left to wait for */
+        int word_done = rq.frames_est * out_per < 0.35 && rq.voiced_raw > 0 && rq.quiet_raw >= (int64_t)(0.10 * RATE);
         /* 2.23: less where pauses are shortened: what the frames so far gave (once the speech has started) */
         if (rq.frames_in - rq.first_frames >= 3) {
             double got = (double)held_n / RATE / (double)rq.frames_in;
@@ -383,10 +385,15 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         double need = per > 0.85 * out_per ? (per - 0.85 * out_per) * left * 1.3 + 0.15 : 0.0;
         /* a word or two (under about a third of a second of sound) is held back whole when the computer is slower than
          * the speech: waiting for its last syllable costs less than a break inside it */
-        if (per > out_per && rq.frames_est * out_per < 0.35) need = rq.frames_est * out_per;   /* 2.23: only when it truly cannot keep up */
+        if (per > out_per && rq.frames_est * out_per < 0.35) {   /* 2.23: only when it truly cannot keep up */
+            need = rq.frames_est * out_per;
+            /* the word is over once its sound has stopped after enough of it: then it goes at once, not after the
+             * model's closing silence (which took a short word another quarter of a second or more) */
+            if (word_done) need = 0;
+        }
         /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
          * ones say too little, and a guess too low there breaks the speech a few seconds in */
-        int sure = rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
+        int sure = word_done || rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
         if (sure && (double)held_n / RATE >= need) {
             if (prof_f) fprintf(prof_f, "phonon: sound starts %.0f ms into the sentence, %lld of about %lld frames made, %.1f ms a frame (%.1f ms of sound each), %.0f ms held back\n",
                                 1000 * (now_s() - rq.t0), (long long)rq.frames_in, (long long)rq.frames_est, 1000 * per, 1000 * out_per, 1000.0 * held_n / RATE);

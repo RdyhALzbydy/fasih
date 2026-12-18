@@ -390,6 +390,15 @@ def bands(x, rate=RATE):
 
 
 # --- phonon_host -----------------------------------------------------------------------------------------------
+SHORT_LETTERS = 12        # a text this short (letters, not marks or spaces) is a letter, a word or two
+SHORT_VARIATION = 0.3
+
+
+def _letters(text):
+    """Letters and digits of a text, its marks, spaces and punctuation not counted (as phonon_host counts them)."""
+    return sum(1 for c in text if c.isalnum() and not ("\u064b" <= c <= "\u065f" or c == "\u0670"))
+
+
 class Host:
     """One phonon_host process for a model; restarted when it dies."""
 
@@ -713,10 +722,33 @@ class Engine:
         cal = self.calibration(voice)
         tempo, pm, gain, maxp = self.params(rate, pitch, volume, boost, cal)
         temp = None if s["variation"] < 0 else s["variation"] / 100.0
+        if temp is None:
+            # 2.23: a letter or a short word, with the variation left as the model's: less of it. At the model's own
+            # variation, how long it stays silent before the first sound is a matter of chance (0 to 5 frames, 80 ms of
+            # speech each, made before anything can be heard); with less, it nearly always starts on the first frame
+            # (measured: 4.0 frames on average before the first sound, 1.6 with this). A long sentence keeps the
+            # model's own variation, which gives it its life.
+            temp = SHORT_VARIATION if _letters(t) <= SHORT_LETTERS else self._model_temp(h)
         with h.lock:
             h.prepare(parse(voice)[1], lang, temp, WARM.get(lang))
             for block in h.speak(t, tempo, pm, gain, tuple(cal.get("eq", (0.0, 0.0, 0.0))), maxp, cancel):
                 yield block
+
+    def _model_temp(self, h):
+        """The model's own variation (its config.json), sent back after a short text used less."""
+        t = getattr(h, "model_temp", None)
+        if t is None:
+            t = 0.8
+            try:
+                with open(os.path.join(h.model_dir, "config.json"), encoding="utf-8") as f:
+                    c = json.load(f)
+                v = c.get("temp", c.get("temperature", 0.8))
+                if isinstance(v, (int, float)) and 0 <= v <= 2:
+                    t = float(v)
+            except (OSError, ValueError, AttributeError):
+                pass
+            h.model_temp = t
+        return t
 
     def _log_input(self, voice, text):
         try:
