@@ -58,6 +58,16 @@ check("the update says it is downloaded before NVDA's install question", upd.ind
 inst = body("	def onInstall(self, evt):\n		todo = [(i, b) for i, b in self.targets() if self._installable(b)]", "	def _download(")
 check("Install asks first, naming the voices", "Install voices" in inst and inst.index("messageBox(ask") < inst.index("self._installOne("))
 
+# 2.23: said only while its window is in front
+front = [True]; now = [0.0]
+sp = ns["_SpokenProgress"](clock=lambda: now[0], focused=lambda: front[0])
+front[0] = False
+check("nothing is said while another window is in front", not any(sp.due(p) for p in (10, 20, 30)))
+front[0] = True
+check("back in front, the next line says where it is", sp.due(35) and not sp.due(36))
+check("every progress window passes itself, so only it in front is spoken to",
+      SRC.count("_SpokenProgress(window=self)") == 3 and "_SpokenProgress(window=self.dlg)" in SRC)
+
 print("\n%d failure(s)" % fails)
 if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
     sys.exit(1 if fails else 0)

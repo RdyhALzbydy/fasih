@@ -454,12 +454,35 @@ class _SpokenProgress(object):
 	STEP = 10
 	EVERY = 15.0
 
-	def __init__(self, clock=time.monotonic):
+	def __init__(self, clock=time.monotonic, window=None, focused=None):
 		self._clock = clock
 		self._step = 0
 		self._said = clock()
+		# 2.23: progress is said only while its window is the one in front: working in another window, you are not
+		# interrupted; coming back, the next line says where it is
+		self._hwnd = None
+		try:
+			if window is not None:
+				self._hwnd = int(window.GetHandle())
+		except Exception:
+			self._hwnd = None
+		self._focused = focused or self._in_front
+
+	def _in_front(self):
+		if not self._hwnd:
+			return True
+		try:
+			import ctypes
+			u = ctypes.windll.user32
+			fg = u.GetForegroundWindow()
+			# the window itself, or a window of its own (a message box it opened) is in front
+			return bool(fg) and (fg == self._hwnd or u.GetAncestor(fg, 3) == self._hwnd or u.GetParent(fg) == self._hwnd)
+		except Exception:
+			return True
 
 	def due(self, pct=None):
+		if not self._focused():
+			return False
 		now = self._clock()
 		step = None if pct is None else int(pct) // self.STEP
 		if (step is not None and step > self._step and pct < 100) or now - self._said >= self.EVERY:
@@ -492,7 +515,7 @@ class DownloadDialog(wx.Dialog):
 		self.timer = wx.Timer(self)
 		self.Bind(wx.EVT_TIMER, self.onTimer, self.timer)
 		self._lastText = ""
-		self._spoken = _SpokenProgress()
+		self._spoken = _SpokenProgress(window=self)
 		self.CentreOnScreen()
 		# 2.23: focus on Cancel; the status box is rewritten every half second and was read again and again
 		self.cancelButton.SetFocus()
@@ -2386,7 +2409,7 @@ class ConvertDialog(wx.Dialog):
 		self.gauge.SetValue(0)
 		self.status.SetLabel(_("Converting..."))
 		ui.message(_("Converting"))
-		self._spoken = _SpokenProgress()
+		self._spoken = _SpokenProgress(window=self)
 		title = os.path.splitext(os.path.basename(self._source or path))[0]
 		threading.Thread(target=self._run, args=(text, fmt, path, kbps, voice, sec, vals, title), daemon=True).start()
 
@@ -2618,7 +2641,7 @@ class DiacritizeDialog(wx.Dialog):
 		self.gauge.SetValue(0)
 		self.status.SetLabel(_("Diacritizing..."))
 		ui.message(_("Diacritizing"))           # 2.22: the start and the progress are said, not only shown
-		self._spoken = _SpokenProgress()
+		self._spoken = _SpokenProgress(window=self)
 		total = sum(len(x) for x in pieces) or 1
 
 		def work():
@@ -2844,8 +2867,8 @@ class _UpdateDownloader(threading.Thread):
 		super().__init__(daemon=True)
 		self.rel = rel
 		self.cancelled = False
-		self._spoken = _SpokenProgress()
 		self.dlg = wx.ProgressDialog(_("Updating Fasih"), _("Downloading Fasih {v}...").format(v=rel["version"]), maximum=100, parent=gui.mainFrame, style=wx.PD_APP_MODAL | wx.PD_AUTO_HIDE | wx.PD_CAN_ABORT | wx.PD_ELAPSED_TIME | wx.PD_REMAINING_TIME)
+		self._spoken = _SpokenProgress(window=self.dlg)
 
 	def _tick(self, pct, got, total):
 		try:
