@@ -383,7 +383,7 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         double need = per > 0.85 * out_per ? (per - 0.85 * out_per) * left * 1.3 + 0.15 : 0.0;
         /* a word or two (under about a third of a second of sound) is held back whole when the computer is slower than
          * the speech: waiting for its last syllable costs less than a break inside it */
-        if (per > 0.9 * out_per && rq.frames_est * out_per < 0.35) need = rq.frames_est * out_per;
+        if (per > out_per && rq.frames_est * out_per < 0.35) need = rq.frames_est * out_per;   /* 2.23: only when it truly cannot keep up */
         /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
          * ones say too little, and a guess too low there breaks the speech a few seconds in */
         int sure = rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;

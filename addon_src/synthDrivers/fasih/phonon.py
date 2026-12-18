@@ -609,20 +609,35 @@ class Engine:
         self.hosts = {}
         self._calibrating = set()
         self._cal_lock = threading.Lock()
+        self._snap_key = None
+        self._snap = None
+
+    def _state(self):
+        """What is installed (runtime, models, each voice's language, calibrations), read again only when the manifest
+        changes (every download and calibration rewrites it). 2.23: it was read and its folders listed several times
+        for every sentence, about 10 ms each time before a Phonon voice could start."""
+        try:
+            st = os.stat(os.path.join(self.base, MANIFEST))
+            key = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            key = None
+        if key is None or key != self._snap_key or self._snap is None:
+            m = read_manifest(self.base)
+            self._snap = {"m": m, "lib": runtime_library(self.base, m), "models": models(self.base, m),
+                          "langs": {v: lang for v, _l, lang in voices(self.base)}}
+            self._snap_key = key
+        return self._snap
 
     def _lang_of(self, voice):
-        for v, _l, lang in voices(self.base):
-            if v == voice:
-                return lang
-        return None
+        return self._state()["langs"].get(voice)
 
     def host(self, voice):
-        m = read_manifest(self.base)
-        lib = runtime_library(self.base, m)
+        snap = self._state()
+        lib = snap["lib"]
         if not lib:
             raise RuntimeError("the Phonon runtime is not installed")
         key, _name = parse(voice)
-        ms = models(self.base, m)
+        ms = snap["models"]
         if key not in ms:
             raise RuntimeError("this Phonon voice is not installed")
         lang = self._lang_of(voice) or (ms[key].get("languages") or ["en"])[0]
@@ -647,7 +662,7 @@ class Engine:
     def calibration(self, voice):
         """{"gain_db", "pace", "eq"} of a voice, measured once; until then (it is measured in the background the first
         time the voice speaks), values that are near for most voices."""
-        c = read_manifest(self.base)["cal"].get(voice)
+        c = self._state()["m"]["cal"].get(voice)
         if isinstance(c, dict) and c.get("v") == CAL_VERSION:
             return c
         self._calibrate_later(voice)
@@ -688,7 +703,7 @@ class Engine:
 
     def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None):
         h = self.host(voice)
-        lang = h.lang if self._lang_of(voice) is None else self._lang_of(voice)
+        lang = self._lang_of(voice) or h.lang
         s = settings(self.base)
         t = self.text_for(voice, text, lang)
         if not t:
