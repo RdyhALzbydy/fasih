@@ -139,7 +139,10 @@ public:
 
 	CRITICAL_SECTION lock_;   // one request at a time
 
-	bool ensure() {
+	// 2.23: the start (up to START_MS while the voices and the diacritizer load) can be stopped by the program, so a
+	// Stop is never kept waiting by it; a half-started host is closed and the next request starts it again
+	bool ensure(bool (*stop_now)(void*) = nullptr, void* ctx = nullptr) {
+		interrupted_ = false;
 		if (proc_ && WaitForSingleObject(proc_, 0) == WAIT_TIMEOUT) return true;
 		stop();
 		std::wstring python = reg_value(L"Python", true), host = reg_value(L"Host", true), config = reg_value(L"Config");
@@ -195,7 +198,8 @@ public:
 		CloseHandle(pi.hThread);
 		proc_ = pi.hProcess; in_ = in_w; out_ = out_r;
 		char kind; std::string payload;
-		if (!read(kind, payload, START_MS) || kind != 'J') {
+		if (!read(kind, payload, START_MS, stop_now, ctx) || kind != 'J') {
+			if (interrupted_) { stop(); interrupted_ = true; return false; }
 			log_line(("the host did not start: " + payload).c_str());
 			stop();
 			return false;
@@ -238,7 +242,9 @@ public:
 					// the host exited: whatever it wrote before is still in the pipe
 					if (!PeekNamedPipe(out_, nullptr, 0, nullptr, &avail, nullptr) || !avail) { exited_ = true; return false; }
 				} else {
-					if (stop_now && stop_now(ctx)) { interrupted_ = true; return false; }
+					// 2.23: a stop is taken only before the first byte of a frame: once one has started it is read whole,
+					// or the next read would begin in the middle of it
+					if (stop_now && p == (char*)buf && stop_now(ctx)) { interrupted_ = true; return false; }
 					if (GetTickCount64() - last > quiet) { timed_out_ = true; return false; }
 					Sleep(5);
 					continue;
@@ -364,6 +370,7 @@ private:
 	ISpObjectToken* token_ = nullptr;
 	std::string voice_;
 	ULONGLONG offset_ = 0;     // bytes of sound the program accepted in this Speak
+	char odd_ = 0; bool have_odd_ = false;
 	static LONG next_id_;
 	enum class Said { Done, Stopped, Failed };
 
@@ -491,8 +498,9 @@ private:
 	}
 
 	Said say(const Piece& p, ISpTTSEngineSite* site) {
+		have_odd_ = false;
 		for (int attempt = 0; attempt < 2; attempt++) {
-			if (!g_host.ensure()) return Said::Failed;
+			if (!g_host.ensure(should_stop, site)) return g_host.interrupted_ ? Said::Stopped : Said::Failed;
 			LONG id = InterlockedIncrement(&next_id_);
 			if (!g_host.write(request(p, site, id))) { g_host.stop(); continue; }   // the host had left (idle): start it again
 			bool aborted = false, any = false;
@@ -511,7 +519,7 @@ private:
 					break;
 				}
 				if (kind == 'D') {
-					LONG done = data.size() >= 4 ? *(const LONG*)data.data() : 0;
+					LONG done = 0; if (data.size() >= 4) memcpy(&done, data.data(), 4);     // 2.23: no unaligned read
 					if (done != id) continue;           // the end of an earlier request
 					unsigned char status = data.size() >= 5 ? (unsigned char)data[4] : 0;
 					if (aborted || status == 1) return Said::Stopped;
@@ -525,12 +533,15 @@ private:
 				if (aborted) continue;
 				if (kind == 'A' && !data.empty()) {
 					any = true;
-					if (!write_audio(site, data.data(), (ULONG)data.size())) {
+					// 2.23: 16-bit samples: an odd byte is held back for the next frame, or every later sample was shifted
+					if (have_odd_) { data.insert(data.begin(), odd_); have_odd_ = false; }
+					if (data.size() & 1) { odd_ = data.back(); data.pop_back(); have_odd_ = true; }
+					if (!data.empty() && !write_audio(site, data.data(), (ULONG)data.size())) {
 						g_host.write("{\"op\":\"cancel\"}\n");
 						aborted = true;
 					}
 				} else if (kind == 'M' && data.size() >= 4) {
-					event_mark(p, *(const int*)data.data(), site);
+					int mk; memcpy(&mk, data.data(), 4); event_mark(p, mk, site);
 				} else if (kind == 'E') {
 					log_line(("host: " + data).c_str());
 				}
@@ -575,7 +586,11 @@ public:
 		if (fetched) *fetched = k;
 		return k == n ? S_OK : S_FALSE;
 	}
-	STDMETHODIMP Skip(ULONG n) override { pos_ += n; if (pos_ > tokens_.size()) { pos_ = (ULONG)tokens_.size(); return S_FALSE; } return S_OK; }
+	STDMETHODIMP Skip(ULONG n) override {      // 2.23: no wrap-around for a huge n
+		ULONG left = (ULONG)tokens_.size() - pos_;
+		if (n > left) { pos_ = (ULONG)tokens_.size(); return S_FALSE; }
+		pos_ += n; return S_OK;
+	}
 	STDMETHODIMP Reset() override { pos_ = 0; return S_OK; }
 	STDMETHODIMP Clone(IEnumSpObjectTokens** out) override {
 		if (!out) return E_POINTER;
