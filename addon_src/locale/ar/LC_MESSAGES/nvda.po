@@ -18,9 +18,6 @@ msgstr ""
 msgid "&Secondary voice (for non-Arabic text)"
 msgstr "الصوت ال&ثانوي (للنصوص غير العربية)"
 
-msgid "Clarity (postfilter)"
-msgstr "الوضوح (المرشح اللاحق)"
-
 msgid "Breathiness"
 msgstr "النَّفَس"
 
@@ -159,9 +156,6 @@ msgstr "م.ب"
 msgid "GB"
 msgstr "غ.ب"
 
-msgid "The downloaded file is damaged (checksum mismatch)."
-msgstr "الملف المنزَّل تالف (لا يطابق المجموع الاختباري)."
-
 msgid "&Progress:"
 msgstr "ال&تقدّم:"
 
@@ -187,12 +181,6 @@ msgstr "الوقت المتبقي: {t}"
 #, python-brace-format, python-format
 msgid "{pct}% complete"
 msgstr "اكتمل {pct}%"
-
-msgid "Cancelling..."
-msgstr "جارٍ الإلغاء..."
-
-msgid "Fasih: download RHVoice voices"
-msgstr "فصيح: تنزيل أصوات RHVoice"
 
 msgid "&Language:"
 msgstr "ال&لغة:"
@@ -234,39 +222,14 @@ msgstr "غير مثبَّت"
 msgid "Downloading {voice}"
 msgstr "تنزيل {voice}"
 
-#, python-brace-format
-msgid ""
-"The voice could not be downloaded: {error}\n"
-"Check your internet connection and try again."
-msgstr ""
-"تعذّر تنزيل الصوت: {error}\n"
-"تحقق من اتصالك بالإنترنت وحاول مجددًا."
-
 msgid "Error"
 msgstr "خطأ"
 
 msgid "The voice could not be installed."
 msgstr "تعذّر تثبيت الصوت."
 
-#, python-brace-format
-msgid "{voice} is installed. It will be available after NVDA restarts, as a secondary voice in Fasih."
-msgstr "ثُبِّت {voice}، وسيكون متاحًا صوتًا ثانويًا في فصيح بعد إعادة تشغيل NVDA."
-
-msgid "Voice installed"
-msgstr "ثُبِّت الصوت"
-
-#, python-brace-format
-msgid "Remove {voice}? It will be removed when NVDA restarts."
-msgstr "أتريد إزالة {voice}؟ سيُزال عند إعادة تشغيل NVDA."
-
-msgid "Remove voice"
-msgstr "إزالة صوت"
-
 msgid "&Download voices..."
 msgstr "&تنزيل أصوات..."
-
-msgid "Download more RHVoice voices for Fasih's secondary voice"
-msgstr "تنزيل مزيد من أصوات RHVoice للصوت الثانوي في فصيح"
 
 msgid "&Fasih"
 msgstr "&فصيح"
@@ -280,9 +243,6 @@ msgstr "جارٍ جلب قائمة الأصوات..."
 msgid "The list of voices could not be retrieved. Check your internet connection."
 msgstr "تعذّر جلب قائمة الأصوات. تحقق من اتصالك بالإنترنت."
 
-msgid "Modulation postfilter (livelier, less muffled)"
-msgstr "مرشّح التعديل (صوت أكثر حيوية وأقل كتمانًا)"
-
 msgid "Arabic: Fasih voices"
 msgstr "العربية: أصوات فصيح"
 
@@ -291,10 +251,6 @@ msgstr "نسائي"
 
 msgid "male"
 msgstr "رجالي"
-
-#, python-brace-format
-msgid "{voice} is installed. It will be available after NVDA restarts, among Fasih's voices."
-msgstr "ثُبِّت {voice}، وسيكون متاحًا بين أصوات فصيح بعد إعادة تشغيل NVDA."
 
 msgid "&Pronunciation dictionary..."
 msgstr "&قاموس النطق..."
@@ -349,10 +305,6 @@ msgstr "الإعراب الكامل (قراءة فصحى تامة)"
 
 msgid "Download more Fasih voices and voices in other languages"
 msgstr "تنزيل مزيد من أصوات فصيح وأصوات بلغات أخرى"
-
-#, python-brace-format
-msgid "{voice} is no longer part of the Fasih add-on, so Fasih is speaking with Aseel for now. {voice} and the other Arabic voices can be downloaded from Tools > Fasih > Download voices. Open it now?"
-msgstr "لم يعد الصوت {voice} جزءًا من إضافة فصيح، لذلك يتكلم فصيح الآن بصوت أصيل. يمكنك تنزيل {voice} والأصوات العربية الأخرى من «أدوات» ثم «فصيح» ثم «تنزيل أصوات». هل تريد فتحها الآن؟"
 
 msgid "Diacritizer"
 msgstr "المشكِّل"
@@ -613,18 +565,6 @@ msgstr "ضغط الصوت (Opus)"
 msgid "removing the units the voice never uses"
 msgstr "حذف الوحدات التي لا يستخدمها الصوت"
 
-msgid "system packages (compiler, Python, git)"
-msgstr "حزم النظام (المترجم، بايثون، git)"
-
-msgid "Python libraries (numpy, scipy, numba, pyworld...)"
-msgstr "مكتبات بايثون (numpy وscipy وnumba وpyworld...)"
-
-msgid "Fasih's training tools"
-msgstr "أدوات التدريب من فصيح"
-
-msgid "the speech engine and its training tools (this takes a while)"
-msgstr "محرّك الكلام وأدوات تدريبه (يستغرق ذلك وقتًا)"
-
 msgid "ready"
 msgstr "جاهز"
 
@@ -645,15 +585,6 @@ msgstr "مُدمَج (صوت إحصائي، بضعة ميغابايتات؛ سا
 
 msgid "Premium (made of the real recordings, about 20 MB per hour; five hours or more, ten is better)"
 msgstr "مُمتاز (مصنوع من التسجيلات الحقيقية، نحو 20 ميغابايت لكل ساعة؛ خمس ساعات أو أكثر، والعشر أفضل)"
-
-msgid "Looking for Ubuntu's base system..."
-msgstr "جارٍ البحث عن نظام أوبونتو الأساسي..."
-
-msgid "Unpacking..."
-msgstr "جارٍ فك الضغط..."
-
-msgid "Installing the trainer's Linux system..."
-msgstr "جارٍ تثبيت نظام لينكس الخاص بالمدرِّب..."
 
 msgid "The training could not be started."
 msgstr "تعذّر بدء التدريب."
@@ -679,40 +610,11 @@ msgstr "التدريب"
 msgid "&Next >"
 msgstr "ال&تالي >"
 
-msgid ""
-"The trainer makes a new Fasih voice from recordings of one speaker, on this computer, exactly the way Fasih's own voices are made. You choose the language, the quality and the recordings, give the voice a name, and the trainer does the rest: it prepares the recordings, trains the voice, packs it and records a sample of it saying its name. Then you can install it in Fasih, keep it for yourself, or submit it to become an official Fasih voice.\n"
-"\n"
-"What it needs:\n"
-"- Windows 10 or 11 with the Windows Subsystem for Linux (WSL). The trainer installs it if needed (once, with administrator rights and a restart).\n"
-"- An internet connection for the first setup (about 1.5 GB to download), and about 10 GB of free disk space plus three times the size of the recordings.\n"
-"- Time: a compact voice takes many hours (often a night or more), a premium voice one to a few hours. The computer must stay on; the trainer keeps it awake while NVDA runs. You can close this window and even NVDA: the training goes on, and you can come back here to follow it.\n"
-"- Recordings of one speaker: at least two hours for a compact voice, five or more for a premium one. Each recording needs its text."
-msgstr ""
-"يصنع المدرِّب صوتًا جديدًا لفصيح من تسجيلات متحدّث واحد، على هذا الحاسوب، بالطريقة نفسها التي صُنعت بها أصوات فصيح. تختار اللغة والجودة والتسجيلات، وتسمّي الصوت، ويتولّى المدرِّب الباقي: يجهّز التسجيلات، ويدرّب الصوت، ويحزمه، ويسجّل عيّنة منه يقول فيها اسمه. بعدها يمكنك تثبيته في فصيح، أو الاحتفاظ به لنفسك، أو إرساله ليصبح صوتًا رسميًا من أصوات فصيح.\n"
-"\n"
-"ما يحتاج إليه:\n"
-"- ويندوز 10 أو 11 مع نظام ويندوز الفرعي للينكس (WSL). يثبّته المدرِّب عند الحاجة (مرة واحدة، بصلاحيات المسؤول ثم إعادة تشغيل الحاسوب).\n"
-"- اتصال بالإنترنت للإعداد الأول (نحو 1.5 غيغابايت للتنزيل)، ونحو 10 غيغابايت من المساحة الفارغة على القرص، إضافة إلى ثلاثة أضعاف حجم التسجيلات.\n"
-"- الوقت: يستغرق الصوت المدمج ساعات كثيرة (ليلة أو أكثر غالبًا)، والصوت الممتاز من ساعة إلى بضع ساعات. يجب أن يبقى الحاسوب يعمل، ويُبقيه المدرِّب مستيقظًا ما دام NVDA يعمل. يمكنك إغلاق هذه النافذة بل وإغلاق NVDA: يستمرّ التدريب، ويمكنك العودة إلى هنا لمتابعته.\n"
-"- تسجيلات متحدّث واحد: ساعتان على الأقل للصوت المدمج، وخمس أو أكثر للممتاز. ويحتاج كل تسجيل إلى نصّه."
-
 msgid "The trainer on this computer:"
 msgstr "المدرِّب على هذا الحاسوب:"
 
 msgid "&Voices trained or in training:"
 msgstr "الأ&صوات المدرَّبة أو قيد التدريب:"
-
-msgid "Checking..."
-msgstr "جارٍ الفحص..."
-
-msgid "The Windows Subsystem for Linux (WSL) is not installed. Set up the trainer to install it: Windows asks for administrator rights, then the computer must restart. Then come back here and set up the trainer again."
-msgstr "نظام ويندوز الفرعي للينكس (WSL) غير مثبّت. اختر إعداد المدرِّب لتثبيته: سيطلب ويندوز صلاحيات المسؤول، ثم يجب إعادة تشغيل الحاسوب. بعدها عُد إلى هنا واختر إعداد المدرِّب مرة أخرى."
-
-msgid "WSL is installed. The trainer's own Linux system is not set up yet: set up the trainer (about 1.5 GB to download, 20 to 40 minutes)."
-msgstr "نظام WSL مثبّت. لم يُعَدّ نظام لينكس الخاص بالمدرِّب بعد: اختر إعداد المدرِّب (نحو 1.5 غيغابايت للتنزيل، من 20 إلى 40 دقيقة)."
-
-msgid "The trainer's setup has not finished. Set up the trainer again: it continues where it stopped."
-msgstr "لم يكتمل إعداد المدرِّب. اختر إعداد المدرِّب مرة أخرى: سيكمل من حيث توقّف."
 
 msgid "Setting up the trainer..."
 msgstr "جارٍ إعداد المدرِّب..."
@@ -841,12 +743,6 @@ msgstr "{h} س {m:02d} د"
 msgid "{m} min"
 msgstr "{m} د"
 
-msgid "Ubuntu's base system was not found."
-msgstr "لم يُعثر على نظام أوبونتو الأساسي."
-
-msgid "The download is damaged (checksum mismatch). Try again."
-msgstr "الملف المنزَّل تالف (المجموع الاختباري غير مطابق). حاول مرة أخرى."
-
 msgid "Fasih voice trainer"
 msgstr "مدرِّب أصوات فصيح"
 
@@ -873,15 +769,6 @@ msgstr "&فتح الصوت المحدَّد"
 
 msgid "&Delete the selected voice"
 msgstr "&حذف الصوت المحدَّد"
-
-msgid "&Update the trainer"
-msgstr "&تحديث المدرِّب"
-
-msgid "Installing WSL... Answer Windows' question about administrator rights."
-msgstr "جارٍ تثبيت WSL... أجِب عن سؤال ويندوز بشأن صلاحيات المسؤول."
-
-msgid "WSL was not installed (administrator rights were refused)."
-msgstr "لم يُثبَّت WSL (رُفضت صلاحيات المسؤول)."
 
 msgid "Stop the training first."
 msgstr "أوقف التدريب أولًا."
@@ -961,13 +848,6 @@ msgstr "جارٍ الإيقاف..."
 msgid "The trainer is not ready: set it up first."
 msgstr "المدرِّب غير جاهز: أعِدّه أولًا."
 
-#, python-brace-format
-msgid "{path} is not on a drive of this computer."
-msgstr "{path} ليس على قرص في هذا الحاسوب."
-
-msgid "WSL could not install the trainer's system."
-msgstr "لم يتمكّن WSL من تثبيت نظام المدرِّب."
-
 msgid "not started"
 msgstr "لم يبدأ"
 
@@ -992,36 +872,6 @@ msgstr "مدرِّب أصوات فصيح: الخطوة {n} من {t}، {name}"
 
 msgid "(none yet)"
 msgstr "(لا شيء بعد)"
-
-#, python-brace-format
-msgid "The trainer is ready (Fasih's training tools {v})."
-msgstr "المدرِّب جاهز (أدوات التدريب من فصيح {v})."
-
-#, python-brace-format
-msgid "WSL could not be checked: {e}"
-msgstr "تعذّر فحص WSL: {e}"
-
-msgid "Windows will ask for administrator rights to install the Windows Subsystem for Linux. When it has finished, restart the computer, then open the trainer again and choose Set up the trainer. Install WSL now?"
-msgstr "سيطلب ويندوز صلاحيات المسؤول لتثبيت نظام ويندوز الفرعي للينكس. عند انتهائه أعِد تشغيل الحاسوب، ثم افتح المدرِّب مرة أخرى واختر إعداد المدرِّب. أتثبّت WSL الآن؟"
-
-msgid "WSL is installed. Restart the computer, then open the trainer again and choose Set up the trainer."
-msgstr "ثُبِّت WSL. أعِد تشغيل الحاسوب، ثم افتح المدرِّب مرة أخرى واختر إعداد المدرِّب."
-
-msgid "WSL is installed. Restart the computer, then open Tools > Fasih > Train a voice again and choose Set up the trainer."
-msgstr "ثُبِّت WSL. أعِد تشغيل الحاسوب، ثم افتح أدوات > فصيح > تدريب صوت مرة أخرى واختر إعداد المدرِّب."
-
-msgid "The setup was stopped. Set up the trainer again to continue."
-msgstr "أُوقف الإعداد. اختر إعداد المدرِّب مرة أخرى للمتابعة."
-
-#, python-brace-format
-msgid ""
-"Setting up the trainer: step {n} of {t}, {what}\n"
-"Time so far: {spent}\n"
-"{detail}"
-msgstr ""
-"إعداد المدرِّب: الخطوة {n} من {t}، {what}\n"
-"الوقت المنقضي: {spent}\n"
-"{detail}"
 
 msgid "Male"
 msgstr "ذكر"
@@ -1104,13 +954,6 @@ msgstr "فصيح: فشل تدريب {name}. افتح المدرِّب (أدوا�
 #, python-brace-format
 msgid "A voice named {name} is already being trained. Continue it from the first step, or choose another name."
 msgstr "يجري تدريب صوت باسم {name} من قبل. تابِعه من الخطوة الأولى، أو اختر اسمًا آخر."
-
-#, python-brace-format
-msgid "Set up the trainer again to update its tools to Fasih {v}."
-msgstr "أعِد إعداد المدرِّب لتحديث أدواته إلى فصيح {v}."
-
-msgid "The setup was stopped."
-msgstr "أُوقف الإعداد."
 
 msgid "The trainer is ready."
 msgstr "المدرِّب جاهز."
@@ -1205,13 +1048,6 @@ msgstr "التسجيلات المستخدَمة: {n}، {h:.2f} ساعة{sk}"
 msgid "To submit the voice as an official Fasih voice, also fill in: {list}."
 msgstr "لإرسال الصوت صوتًا رسميًا لفصيح، املأ أيضًا: {list}."
 
-msgid "Virtualization may be turned off in the computer's firmware (BIOS/UEFI) settings."
-msgstr "قد تكون المحاكاة الافتراضية (Virtualization) معطّلة في إعدادات البرنامج الثابت للحاسوب (BIOS/UEFI)."
-
-#, python-brace-format
-msgid "The WSL installer ended with error {code}. Restart the computer and try again."
-msgstr "انتهى مثبّت WSL بالخطأ {code}. أعِد تشغيل الحاسوب وحاول مرة أخرى."
-
 #, python-brace-format
 msgid "Warning: a {q} voice needs at least {n} hours; with less, it can sound unclear."
 msgstr "تنبيه: يحتاج الصوت ال{q} إلى {n} ساعات على الأقل؛ وبأقلّ منها قد يبدو غير واضح."
@@ -1243,10 +1079,6 @@ msgid "The training failed: {e}"
 msgstr "فشل التدريب: {e}"
 
 #, python-brace-format
-msgid "Downloading Ubuntu's base system: {pct}%"
-msgstr "جارٍ تنزيل نظام أوبونتو الأساسي: {pct}%"
-
-#, python-brace-format
 msgid ""
 "Preparing the texts: {a} of {b}\n"
 "Time so far: {t}"
@@ -1265,10 +1097,6 @@ msgstr "التدريب متوقّف عند المرحلة {n} من {t} (أُنج
 #, python-brace-format
 msgid "; left out: {k} (see the log)"
 msgstr "؛ المستبعَدة: {k} (انظر السجلّ)"
-
-#, python-brace-format
-msgid "The setup failed (error {rc})."
-msgstr "فشل الإعداد (الخطأ {rc})."
 
 msgid "Install a voice"
 msgstr "تثبيت صوت"
@@ -1436,14 +1264,6 @@ msgid "Remove voices"
 msgstr "إزالة الأصوات"
 
 #, python-brace-format
-msgid ""
-"{voice} could not be downloaded: {error}\n"
-"Check your internet connection and try again."
-msgstr ""
-"تعذّر تنزيل {voice}: {error}\n"
-"تحقّق من اتصالك بالإنترنت وحاول مرة أخرى."
-
-#, python-brace-format
 msgid "{voice} could not be installed."
 msgstr "تعذّر تثبيت {voice}."
 
@@ -1523,9 +1343,6 @@ msgstr ""
 #, python-brace-format
 msgid "Fasih could not be made available to other programs: {error}"
 msgstr "تعذّر إتاحة فصيح للبرامج الأخرى: {error}"
-
-msgid "The file arrived damaged. Try again."
-msgstr "وصل الملف تالفًا. أعد المحاولة."
 
 msgid "There is not enough free space on the disk."
 msgstr "لا توجد مساحة فارغة كافية على القرص."
@@ -1699,9 +1516,6 @@ msgstr "لا يوجد صوت ممتاز مثبَّت. يمكن تنزيل الأ
 msgid "&Close"
 msgstr "إ&غلاق"
 
-msgid "learned"
-msgstr "تعلَّم"
-
 #, python-brace-format
 msgid "Network on for {voice}"
 msgstr "الشبكة مفعَّلة لـ{voice}"
@@ -1815,9 +1629,6 @@ msgstr "حفظ الملف الصوتي باسم"
 
 msgid "There is no text to convert. Type or paste it, or open a book or document."
 msgstr "لا يوجد نص لتحويله. اكتبه أو الصقه، أو افتح كتابًا أو مستندًا."
-
-msgid "Stopped; nothing was saved."
-msgstr "أُوقف التحويل، ولم يُحفظ شيء."
 
 msgid "Conversion stopped"
 msgstr "أُوقف التحويل"
@@ -2504,4 +2315,7 @@ msgstr "غير محدَّد: يبدأ صوت Phonon حالما يُصنع أول
 
 msgid "Checked: a long sentence is spoken clause by clause, and each clause is heard only once all of it is made, while the next one is being made, so speech can never stop in the middle of a word. Not checked: speech starts a little sooner, but a busy computer may stop it for a moment."
 msgstr "محدَّد: تُنطق الجملة الطويلة جزءًا جزءًا، ولا يُسمع كل جزء إلا بعد أن يُصنع كاملًا، بينما يُصنع الجزء التالي، فلا يتوقف الكلام أبدًا في وسط كلمة. غير محدَّد: يبدأ الكلام أسرع قليلًا، لكن الحاسوب المشغول قد يوقفه لحظة."
+
+msgid "Model: Khaled Neural (1 speaker, by Riad Assoum)"
+msgstr "النموذج: خالد العصبي (متحدث واحد، من صنع رياض أَسُّوم)"
 

@@ -568,6 +568,8 @@ def _sun_article(w):
     m = _SUN.match(w)
     if not m:
         return w
+    if "ْ" in w[:m.start(2)] and "ّ" not in m.group(3):
+        return w          # ٱلْتَقَى، ٱلْتِفَاتٌ: a lam with its sukun before a letter without shadda is no article
     marks = m.group(3).replace("ّ", "").replace("ْ", "")
     return m.group(1) + "ال" + m.group(2) + marks + "ّ" + w[m.end():]   # the vowel, then the shadda, as Unicode orders them
 

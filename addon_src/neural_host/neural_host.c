@@ -404,7 +404,7 @@ static int speak(void) {
     if (nd == 3) ort->GetDimensions(info, dims, 3);
     ort->ReleaseTensorTypeAndShapeInfo(info);
     int64_t T = dims[2];
-    tempo_now = (tempo > 1.01f && tempo < 4.0f) ? tempo : 1.0;
+    tempo_now = tempo > 1.01f ? (tempo < 8.0f ? tempo : 8.0) : 1.0;   /* 3.0: up to 8 (a low model speed at Rate boost); clamped, never dropped */
     double pitch_now = (pm > 0.25f && pm < 4.0f && fabs(pm - 1.0) > 0.005) ? pm : 1.0;
     use_sonic = tempo_now != 1.0 || pitch_now != 1.0 || out_rate_g > 0;
     lim_start((int)(out_rate_g > 0 ? out_rate_g : hop * 86.13 + 0.5));
@@ -560,7 +560,7 @@ int main(int argc, char **argv) {
                 "wb");
             if (out_f) {
                 started = 1;
-                lim_start((int)(out_rate_g > 0 ? out_rate_g : hop * 86.13 + 0.5));
+                lim_start((int)(hop * 86.13 + 0.5));     /* the warm-up runs without Sonic: the vocoder's own rate */
                 vocode(z, sizes[i], 0, sizes[i], 0, sizes[i], 0.025f, 1.0f, 0);
                 fclose(out_f);
             }
