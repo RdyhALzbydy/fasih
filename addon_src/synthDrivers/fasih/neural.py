@@ -552,6 +552,24 @@ def _wasl_said(w):
     return w
 
 
+_SUN = None
+
+
+def _sun_article(w):
+    """The article before a sun letter, written as Khaled was trained to read it: alif, a bare lam and the sun letter
+    with its shadda (وَسَائِلُ ٱلدِفَاعِ, without the shadda that the diacritizer may leave out, was read with its
+    lam said, as before a moon letter)."""
+    global _SUN
+    import re
+    if _SUN is None:
+        _SUN = re.compile("^((?:[وفبك][َِ]?)?)[ٱا]لْ?([تثدذرزسشصضطظلن])([ًٌٍَُِّْ]*)")
+    m = _SUN.match(w)
+    if not m:
+        return w
+    marks = m.group(3).replace("ّ", "").replace("ْ", "")
+    return m.group(1) + "ال" + m.group(2) + marks + "ّ" + w[m.end():]   # the vowel, then the shadda, as Unicode orders them
+
+
 def fix_chars(text):
     """3.0: what a model trained on the letters themselves (Khaled) needs: it reads the vowelled text as written and
     says most hidden long vowels (هَٰذَا، ٱللَّه، ٱلرَّحْمَٰن) on its own, but drops hamzat al-wasl at the start of
@@ -570,6 +588,7 @@ def fix_chars(text):
             first = True
         if _bare(w) in ("هؤلاء", "أولئك"):
             w = _said(w, bool(z))
+        w = _sun_article(w)
         if first:
             w = _wasl_said(w)
         out.append(a + w + z)
