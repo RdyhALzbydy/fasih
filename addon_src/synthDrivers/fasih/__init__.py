@@ -1309,24 +1309,14 @@ def _short_first(pieces, least=60):
 _CLAUSE_END = re.compile("(?<=[،,؛;:])\\s+")
 
 
-def _clauses(pieces, longest=120):
+def _clauses(pieces):
     """3.0: pieces for a voice that is heard only once a piece is all made ("Wait before speaking"): a sentence's
-    clauses, cut at a comma, a semicolon or a colon, and a clause longer than about `longest` letters cut at a space
-    near its middle, so each is made quickly while the one before it is heard. A cut falls between words, never
-    inside one."""
+    clauses, cut only at a comma, a semicolon or a colon, where the voices pause anyway; never between two words,
+    where the last word of a piece would be read as at a pause (its case ending dropped, ta marbuta as -ah). The text
+    is cut after Fasih has added its harakat to the whole message, so every word keeps the harakat it had."""
     out = []
     for p in pieces:
-        for c in _CLAUSE_END.split(p):
-            c = c.strip()
-            while _letter_count(c) > longest:
-                mid = len(c) // 2
-                cut = c.rfind(" ", 0, mid + len(c) // 4)
-                if cut < len(c) // 4:
-                    break
-                out.append(c[:cut].strip())
-                c = c[cut + 1:].strip()
-            if c:
-                out.append(c)
+        out += [c.strip() for c in _CLAUSE_END.split(p) if c.strip()]
     return out
 
 
