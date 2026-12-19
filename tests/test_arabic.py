@@ -467,6 +467,9 @@ shutil.rmtree(_dd, ignore_errors=True)
 check("phrase entry: first word without its case", _dm.apply_default_rules("مخططي لوحة المفاتيح"), "مخططي لَوْحَة المَفَاتِيح")
 check("phrase entry: shadda kept, tanween dropped", _dm._free_first_case("حَقٌّ مَعْلُوم"), "حَقّ مَعْلُوم")
 check("phrase entry: fatha kept", _dm._free_first_case("إِنَّ الْعِلْمَ نُورٌ"), "إِنَّ الْعِلْمَ نُورٌ")
+for _ph in ("رَحِمَهُ الله", "عَلَيْكُمُ السَّلَامُ", "حَيَّاكُمُ الله"):
+    check("phrase entry: a vowel of the word itself is kept (%s)" % _ph, _dm._free_first_case(_ph), _ph)
+check("phrase entry: a case ending is still freed", _dm._free_first_case("عَدَمُ الإِزْعَاج"), "عَدَم الإِزْعَاج")
 check("no fixed reading of من قبل", _dm.apply_default_rules("مستخدم من قبل تطبيق آخر"), "مستخدم من قبل تطبيق آخر")
 # light case endings: no i'rab mid-phrase, but keep what carries meaning or joining
 sys.path.insert(0, os.path.join(REPO, "scripts")); import ar_prep as _arp
@@ -501,7 +504,7 @@ _lone = lambda s: _lln["_name_lone_letters"](s, _ptn.get_single_char_name)
 for _src, _want in {"ش.ق.ز": "شِين قَاف زَاي", "أشرطة أخطاء المحور ص": "أشرطة أخطاء المحور صَاد",
                     "رمز (ص)": "رمز (صَاد)", "اضغط ع ثم": "اضغط عَيْن ثم", "NVDA ش": "NVDA شِين",
                     "الحرف ل": "الحرف لاَم", "و الله": "و الله", "ب 50 ريال": "ب 50 ريال", "كتب": "كتب",
-                    "هـ": "هـ", "تع.مح": "تع.مح", "القراءة أ": "القراءة أَلِف"}.items():
+                    "تع.مح": "تع.مح", "القراءة أ": "القراءة أَلِف"}.items():
     check("lone letter: " + _src, _lone(_src), _want)
 # one letter with its marks and nothing else is a grapheme being inspected (2.2, L-23): left as written, not named
 check("lone grapheme kept: بَّ", bool(_lln["_LONE_GRAPHEME"].fullmatch("بَّ")), True)

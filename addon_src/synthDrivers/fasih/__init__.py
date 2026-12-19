@@ -2429,8 +2429,11 @@ class SynthDriver(SynthDriver):
 
     def _sync_symbol_names(self):
         """Give the text pipeline the words NVDA speaks for punctuation in the current speech language
-        ("b:" arrives as "b colon"). Recomputed when the language or NVDA's symbol data changes (NVDA
-        builds a new processor then); any failure leaves the previous names in place."""
+        ("b:" arrives as "b colon"). Only the names spoken at the user's symbol level are given: the others
+        never reach the driver as symbol names, and some of them are ordinary words (in Arabic, a detached و
+        before such a word would otherwise be named). Recomputed when the language, NVDA's symbol data
+        (NVDA builds a new processor then) or the symbol level changes; any failure leaves the previous
+        names in place."""
         try:
             import characterProcessing
             import speech
@@ -2439,11 +2442,15 @@ class SynthDriver(SynthDriver):
                 proc = processors.fetchLocaleData(speech.getCurrentLanguage())
             except LookupError:
                 proc = processors.fetchLocaleData("en")  # as processSpeechSymbols falls back
-            if proc is self._symbol_source:
+            import config
+            level = config.conf["speech"]["symbolLevel"]
+            if self._symbol_source == (proc, level):
                 return
+            # NVDA speaks a symbol's replacement when the user's level is at least the symbol's level
             arabic_pipeline.set_symbol_names(s.replacement for s in proc.computedSymbols.values()
-                                             if s.replacement and any(c.isalpha() for c in s.replacement))
-            self._symbol_source = proc
+                                             if s.replacement and any(c.isalpha() for c in s.replacement)
+                                             and s.level is not None and level >= s.level)
+            self._symbol_source = (proc, level)
         except Exception:
             log.debugWarning("Fasih: could not read NVDA's symbol names", exc_info=True)
 

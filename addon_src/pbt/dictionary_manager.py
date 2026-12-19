@@ -216,6 +216,9 @@ _MARKS_RE = re.compile(r"[\u064B-\u0652\u0670]")
 
 
 _FREE_CASE = re.compile(r"[\u064C\u064D\u064F\u0650]")   # dammatan, kasratan, damma, kasra
+# a first word ending in the pronoun ه or in the mim of كم، هم، تم: its last vowel belongs to the word, not to the
+# sentence (رَحِمَهُ الله، عَلَيْكُمُ السَّلَام، حَيَّاكُمُ الله), so it is kept
+_OWN_FINAL = re.compile(r"(?:\u0647|[\u0643\u0647\u062A]\u0645)$")
 
 
 def _free_first_case(tts):
@@ -227,6 +230,8 @@ def _free_first_case(tts):
     first = m.group(0)
     tail = re.search(r"[\u064B-\u0652]*$", first).group(0)
     if not tail or not re.search(r"[\u0621-\u064A]", first):
+        return tts
+    if _OWN_FINAL.search(re.sub(r"[\u064B-\u0652\u0670]", "", first)):
         return tts
     return first[:len(first) - len(tail)] + _FREE_CASE.sub("", tail) + tts[m.end():]
 
