@@ -511,6 +511,15 @@ for _src, _want in {"ش.ق.ز": "شِين قَاف زَاي", "أشرطة أخط
                     "الحرف ل": "الحرف لاَم", "و الله": "و الله", "ب 50 ريال": "ب 50 ريال", "كتب": "كتب",
                     "تع.مح": "تع.مح", "القراءة أ": "القراءة أَلِف"}.items():
     check("lone letter: " + _src, _lone(_src), _want)
+# a prefix joined to a Latin word (a placeholder by now), a quotation mark or a bracket is no letter standing alone
+for _src, _want in {"و\uE000": "و\uE000", "أرسلها ب\uE000": "أرسلها ب\uE000", "«نعم» و«لا»": "«نعم» و«لا»",
+                    '"نعم" و"لا"': '"نعم" و"لا"', "(أ) و(ب)": "(أَلِف) و(بَاء)", "نعم و/أو لا": "نعم و/أو لا",
+                    'حرف "ب" هنا': 'حرف "بَاء" هنا', "الخيار «ب»": "الخيار «بَاء»", "أ/ب/ج": "أَلِف/بَاء/جِيم"}.items():
+    check("joined prefix: " + _src, _lone(_src), _want)
+# ...and keeps its vowel: only a whole word before a Latin island is pausal
+for _src, _want in {"وَ\uE000": "وَ\uE000", "وَبِ\uE000": "وَبِ\uE000", "بِ \uE000": "بِ \uE000", "\uE000 وَ \uE001": "\uE000 وَ \uE001",
+                    "القِرَاءَةُ \uE000": "القِرَاءَة \uE000", "كِتَابِ \uE000": "كِتَاب \uE000"}.items():
+    check("prefix before a Latin island: " + _src, ar_prep.pausal_ending(_src), _want)
 # one letter with its marks and nothing else is a grapheme being inspected (2.2, L-23): left as written, not named
 check("lone grapheme kept: بَّ", bool(_lln["_LONE_GRAPHEME"].fullmatch("بَّ")), True)
 check("letter in text still named: الحرف بَ", bool(_lln["_LONE_GRAPHEME"].fullmatch("الحرف بَ")), False)
