@@ -542,6 +542,41 @@ def _said(w, pause):
     return out
 
 
+def _wasl_said(w):
+    """A word starting with hamzat al-wasl at the start of speech or after a pause: the hamza is said."""
+    if w[:1] in ("ٱ", "ا") and len(w) > 2:
+        if w[1] == "ل":
+            return "أَ" + w[1:]            # ٱلْ at the start of speech: أَلْ
+        if w[2] in ("ْ", "ّ"):
+            return "إِ" + w[1:]            # ٱذْهَبُوا، ٱتَّصَلْتُ at the start of speech: إِذْهَبُوا، إِتَّصَلْتُ
+    return w
+
+
+def fix_chars(text):
+    """3.0: what a model trained on the letters themselves (Khaled) needs: it reads the vowelled text as written and
+    says most hidden long vowels (هَٰذَا، ٱللَّه، ٱلرَّحْمَٰن) on its own, but drops hamzat al-wasl at the start of
+    speech and after a pause (ٱلْإِنْسَانُ heard لإنسان, ٱذْهَبُوا heard ذهبوا), and misreads هؤلاء and أولئك; those
+    get the same treatment as for the other neural voices. Alif wasla inside a sentence stays as written."""
+    import re
+    toks = re.split("(\\s+)", text)
+    out, first = [], True
+    for tok in toks:
+        if not tok.strip():
+            out.append(tok)
+            continue
+        m = re.match("^(" + _P + "*)(.*?)(" + _P + "*)$", tok)
+        a, w, z = m.group(1), m.group(2), m.group(3)
+        if a:
+            first = True
+        if _bare(w) in ("هؤلاء", "أولئك"):
+            w = _said(w, bool(z))
+        if first:
+            w = _wasl_said(w)
+        out.append(a + w + z)
+        first = bool(z)
+    return "".join(out)
+
+
 def fix_text(text):
     """Fasih's diacritized text -> what the neural front end reads correctly (2.2); only neural voices use this:
     - the name of God with a prefix (bi-, wa-, fa-, ta-, li-) keeps its prefix and its long a;
@@ -574,11 +609,8 @@ def fix_text(text):
         pause = bool(z) or k == words[-1]
         w = _allah(w, first)
         w = _said(w, pause)
-        if first and w[:1] in ("ٱ", "ا") and len(w) > 2:
-            if w[1] == "ل":
-                w = "أَ" + w[1:]            # ٱلْ at the start of speech: أَلْ
-            elif w[2] in ("ْ", "ّ"):
-                w = "إِ" + w[1:]            # ٱذْهَبُوا، ٱتَّصَلْتُ at the start of speech: إِذْهَبُوا، إِتَّصَلْتُ
+        if first:
+            w = _wasl_said(w)
         if pause and len(w) > 2 and w.endswith("ة"):
             w = w[:-1] + "ه"                     # ta marbuta at a pause: -ah (البيئة was heard البيئ)
         elif not pause and len(w) > 2 and w[-1] == "ه" and _bare(w)[-2:] != "له":
@@ -883,7 +915,7 @@ class Engine:
         if idmap is None:
             with open(path, encoding="utf-8") as f:
                 idmap = self._maps[path] = json.load(f)
-        s = "".join(self._AR_PUNCT.get(c, c) for c in text).strip()
+        s = "".join(self._AR_PUNCT.get(c, c) for c in fix_chars(text)).strip()
         if s and s[-1] not in ".!?":
             s += "."                              # a clean ending, as for the other models
         return [idmap[c] for c in s if c in idmap]

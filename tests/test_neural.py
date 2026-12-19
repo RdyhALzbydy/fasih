@@ -184,6 +184,16 @@ check("volume_gain clamps outside 0..100", neural.volume_gain(-5) == neural.volu
       and neural.volume_gain(150) == neural.volume_gain(100))
 check("Engine.params uses volume_gain", neural.Engine.params(50, 50, 10)[3] == neural.volume_gain(10))
 
+# 3.0: Khaled Neural (a model of the letters themselves) gets only the fixes it needs
+for src, want in [
+    ("ٱلْإِنْسَانُ كَائِنٌ ٱجْتِمَاعِيٌّ.", "أَلْإِنْسَانُ كَائِنٌ ٱجْتِمَاعِيٌّ."),
+    ("ٱذْهَبُوا، ٱشْتَرَيْتُ ٱلْكِتَابَ.", "إِذْهَبُوا، إِشْتَرَيْتُ ٱلْكِتَابَ."),
+    ("هَٰذَا ٱلْكِتَابُ.", "هَٰذَا ٱلْكِتَابُ."),
+    ("هَؤُلَاءِ أُولَٰئِكَ ٱلنَّاسُ.", "هَاؤُلَاءِ أُلَائِكَ ٱلنَّاسُ."),
+]:
+    got = neural.fix_chars(src)
+    check("fix_chars %s" % src, got == want, got)
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d failure(s)" % fails)
 if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
