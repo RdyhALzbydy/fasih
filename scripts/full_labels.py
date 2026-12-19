@@ -3,7 +3,7 @@ Uses every utterance that has a mono label in work/mono/."""
 import os, sys, subprocess
 from xml.sax.saxutils import escape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ar_prep import mark_wasl
+from ar_prep import script_wasl as mark_wasl
 import re
 FR = os.environ.get("RHV_LANG") == "French"
 EN = os.environ.get("RHV_LANG") in ("English", "EnglishGB")

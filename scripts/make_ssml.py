@@ -2,7 +2,7 @@
 import sys, os, re
 from xml.sax.saxutils import escape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ar_prep import mark_wasl
+from ar_prep import mark_wasl, script_wasl
 FR = os.environ.get("RHV_LANG") == "French"
 EN = os.environ.get("RHV_LANG") in ("English", "EnglishGB")
 BI = os.environ.get("RHV_LANG") == "ArabicEnglish"   # bilingual: Arabic and English in one voice
@@ -33,7 +33,7 @@ for line in open(tsv, encoding="utf-8"):
         sents.append(ends_to_commas(prepare(t)))
     else:
         t = ends_to_commas(t, "\u060C")
-        sents.append(mark_wasl(t))
+        sents.append(script_wasl(t))
 with open(out_ssml, "w", encoding="utf-8") as f:
     f.write('<speak xml:lang="%s">\n' % ("en" if EN else "fr" if FR else OTHER[0] if OTHER else "ar"))   # the bilingual language answers to ar
     for s in sents:

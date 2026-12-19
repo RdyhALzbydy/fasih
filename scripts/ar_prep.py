@@ -169,6 +169,16 @@ def _hamza_alif(w: str):
     return None
 
 
+_WRITTEN_ALIF_VOWEL = re.compile("(?:(?<=^)|(?<=[\\s\"'(«]))((?:[وفبكل][\u064e\u0650]?)?)\u0627[\u064e\u064f\u0650]")
+
+
+def script_wasl(text: str) -> str:
+    """3.0 (#31): mark_wasl for a recording script: a vowel the writer put on a bare alif at a word's start (اُكْتُبْ،
+    اِسْتَمِعْ) shows hamzat al-wasl, not a hamza, so it is taken off first, as the reading path does; mark_wasl would
+    otherwise take it for the diacritizer's and give the word a glottal stop the speaker did not say."""
+    return mark_wasl(_WRITTEN_ALIF_VOWEL.sub("\\1\u0627", text))
+
+
 def mark_wasl(text: str, shorten: bool = True) -> str:
     """Hamzat al-wasl in connected speech. shorten=False (2.23, for Phonon voices, which were trained on ordinary spelling)
     keeps a long vowel before it as written (فِي ٱلْبَيْتِ, not فِ ٱلْبَيْتِ); the helping vowels are given either way."""

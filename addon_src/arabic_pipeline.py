@@ -227,12 +227,15 @@ _AMOUNT_CODE = re.compile(r"(?<=[\u0621-\u064A\u064B-\u0652]\s)(\d[\d,]*(?:\.\d+
 # Latin letters (12°C): both were cut off as English (the C taken before the unit rule could see it)
 _TIME_AMPM_AFTER_AR = re.compile(r"(?<=[\u0621-\u064A\u064B-\u0652]\s)(\d{1,2}:\d{2})\s*([AaPp])\.?\s?[Mm]\.?(?![A-Za-z])")
 _TEMP_LATIN = re.compile(r"(\d)\s*\u00b0\s*([CF])(?![A-Za-z])")
+# 3.0 (#30): an ISO time stamp, with its seconds and time zone, is taken whole before Latin islands are protected
+_ISO_STAMP = re.compile(r"(?<![\d./-])(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?(?![\dA-Za-z])")
 
 
 def _arabic_attached(text):
     ampm = lambda m: m.group(1) + (" \u0635\u0628\u0627\u062d\u064b\u0627" if m.group(2) in "Aa" else " \u0645\u0633\u0627\u0621\u064b")
     text = _CLOCK_AMPM_AR.sub(ampm, _CLOCK_AMPM.sub(ampm, text))
     text = _TIME_AMPM_AFTER_AR.sub(ampm, text)
+    text = _ISO_STAMP.sub(r"\3/\2/\1 الساعة \4", text)
     text = _TEMP_LATIN.sub(lambda m: m.group(1) + (" درجة مئوية" if m.group(2) == "C" else " درجة فهرنهايت"), text)
     return _AMOUNT_CODE.sub(lambda m: m.group(1) + " " + _CODES[m.group(2)], text)
 

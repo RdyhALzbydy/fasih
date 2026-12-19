@@ -687,3 +687,12 @@ for src, opts, want in [("وصلت 2 رسالة", {}, "وصلت رسالتان")
                         ("قال (رض)", {"honorifics": False}, "قال (رض)"), ("ص 45", {"abbrev": False}, "ص خمسة وأربعون"),
                         ("الرمز 4829", {"phone": False}, "الرمز أربعة آلاف وثمانمئة وتسعة وعشرون")]:
     check("switch %s %s" % (opts, src), _tn.normalize(src, opts), want)
+
+# 3.0 (#30): an ISO time stamp is taken whole, seconds and time zone with it, before Latin islands are protected
+for _src in ("نشر في 2026-12-19T10:30", "آخر تحديث 2026-12-19T10:30:00Z من الخادم", "في 2026-12-19T10:30:00+03:00"):
+    _got = _isl["_arabic_attached"](_src)
+    check("ISO stamp whole: " + _src, "T" not in _got and "19/12/2026 الساعة 10:30" in _got, True)
+# 3.0 (#29): د. after a line starting with ج. is a list's fourth item; a name keeps its title
+_lst = _atn.normalize("أ. تفاح\nب. موز\nج. عنب\nد. رمان")
+check("list: fourth item is دال", "دَالْ" in _lst and "دكتور" not in _lst and "دُكْتُور" not in _lst, True)
+check("a name keeps دكتور", "دال" not in _atn.normalize("د. علي حسن").replace("دَالْ", "دال"), True)

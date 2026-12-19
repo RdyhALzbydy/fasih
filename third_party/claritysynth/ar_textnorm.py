@@ -925,6 +925,8 @@ def normalize(text, opts=None):
         # list letters: "أ) صواب" -> "ألف، صواب"
         # (3.0: not د. and م. at a line's start: those are the titles دكتور and مهندس, «د. علي حسن», far more often than
         # a list's fourth or thirteenth item)
+        # 3.0 (#29): but a د. right after a line that starts with ج. is the list's fourth item
+        t = re.sub(r"((?:^|\n)[ \t]*ج[.)-][^\n]*\n[ \t]*)د\.(?=\s)", r"\1د)", t)
         t = re.sub(r"(?:(?<=^)|(?<=\n))\s*(?:([أبجدهوزحطي])[)-]|([أبجهوزحطي])\.)\s+",
                    lambda m: {"أ": "أَلِفْ", "ب": "بَاءْ", "ج": "جِيمْ", "د": "دَالْ", "ه": "هَاءْ", "و": "وَاوْ", "ز": "زَايْ",
                               "ح": "حَاءْ", "ط": "طَاءْ", "ي": "يَاءْ"}[m.group(1) or m.group(2)] + "، ", t)
