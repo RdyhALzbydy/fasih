@@ -564,7 +564,7 @@ class Host:
             self.duration, self.duration_ok = d, True
         return True
 
-    def speak(self, text, tempo=1.0, pitch=1.0, gain=1.0, eq=(0.0, 0.0, 0.0), max_pause=0.3, cancel=None):
+    def speak(self, text, tempo=1.0, pitch=1.0, gain=1.0, eq=(0.0, 0.0, 0.0), max_pause=0.3, cancel=None, ahead=0.0):
         """Yields 16-bit mono PCM blocks at 24 kHz (with the lock held by the caller's generator use); a set cancel event
         ends it at the host's next frame.
 
@@ -578,6 +578,9 @@ class Host:
             return
         p = self.proc
         req = b"S" + struct.pack("<I", len(data)) + data + struct.pack("<7f", tempo, pitch, gain, eq[0], eq[1], eq[2], max_pause)
+        if ahead > 0.05:
+            # 3.0: the sound before this piece that is still to be heard: the start hold keeps back only the rest
+            req = b"A" + struct.pack("<f", min(ahead, 30.0)) + req
         lock = threading.Lock()
         state = {"ended": False, "stopped": False}
         finished = threading.Event()
@@ -730,7 +733,10 @@ class Engine:
     DURATION_FROM = 1.3
     CACHE_LETTERS = 20             # 3.0: texts this short are kept once made ("زر", "رابط", a letter, a menu item)
     CACHE_BYTES = 16 * 1024 * 1024
-    SHORT_FIRST = True             # 3.0: the driver sends the first clause of a long piece on its own
+    def short_first(self):
+        """3.0: whether the driver sends the first clause of a long piece on its own (it starts sooner). Not with "Wait
+        before speaking": the clause then could end before the rest was ready, a break that setting promises never comes."""
+        return not settings(self.base)["smooth_start"]
 
     def __init__(self, module_dir, base=None):
         self.module_dir = module_dir
@@ -870,21 +876,22 @@ class Engine:
             return prep_arabic(text, s["final_vowels"], ends)
         return re.sub("\\s+", " ", text).strip()
 
-    def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None, ends=True):
+    def speak(self, voice, text, rate=50, pitch=50, volume=50, boost=False, cancel=None, ends=True, ahead=None):
         h = self.host(voice)
         job = self._job(h, voice, text, rate, pitch, volume, boost, ends)
         if job is not None:
-            for block in self._run(h, job, cancel):
+            for block in self._run(h, job, cancel, ahead):
                 yield block
 
-    def speak_pieces(self, voice, pieces, rate=50, pitch=50, volume=50, boost=False, cancel=None, ends=True):
+    def speak_pieces(self, voice, pieces, rate=50, pitch=50, volume=50, boost=False, cancel=None, ends=True, ahead=None):
         """3.0: the pieces of a text, as (k, block): while piece k is spoken, piece k+1 is made by a second copy of the
         model, so the next sentence of a long text no longer waits for the model's start-up. Two pieces at most are
-        made at once; with one piece, or the setting off, it is speak() piece after piece."""
+        made at once; with one piece, or the setting off, it is speak() piece after piece. ahead(): the seconds of sound
+        already given to the player and not yet heard, so the start hold of a piece keeps back only what is missing."""
         last = len(pieces) - 1
         if len(pieces) < 2 or not settings(self.base)["overlap"]:
             for k, piece in enumerate(pieces):
-                for block in self.speak(voice, piece, rate, pitch, volume, boost, cancel, ends and k == last):
+                for block in self.speak(voice, piece, rate, pitch, volume, boost, cancel, ends and k == last, ahead):
                     yield k, block
             return
         import queue
@@ -972,7 +979,7 @@ class Engine:
                 "tempo": tempo, "pitch": pm, "gain": gain, "eq": tuple(cal.get("eq", (0.0, 0.0, 0.0))), "pause": maxp,
                 "dur": dur}
 
-    def _run(self, h, job, cancel):
+    def _run(self, h, job, cancel, ahead=None):
         """One piece on one host: from the cache when this short text was made before with the same settings."""
         key = None
         if _letters(job["text"]) <= self.CACHE_LETTERS:
@@ -994,7 +1001,8 @@ class Engine:
             tempo = job["tempo"]
             if h.set_duration(job["dur"]) and job["dur"]:
                 tempo = max(0.4, tempo / self.DURATION_GAIN)
-            for block in h.speak(job["text"], tempo, job["pitch"], job["gain"], job["eq"], job["pause"], cancel):
+            left = ahead() if (ahead is not None and job["hold"]) else 0.0
+            for block in h.speak(job["text"], tempo, job["pitch"], job["gain"], job["eq"], job["pause"], cancel, left):
                 if key is not None:
                     kept.append(block)
                 yield block

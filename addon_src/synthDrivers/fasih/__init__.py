@@ -2091,7 +2091,7 @@ class SynthDriver(SynthDriver):
         _busy[:] = ["neural", voice, 0, _busy[3] or time.time()]
         text = []
 
-        def pause_before(pieces, k):
+        def pause_ms(pieces, k):
             # the model's own pause is trimmed with its trailing silence: between sentences, a pause as long as
             # the other voices make (shorter after a piece cut at a comma)
             end = pieces[k - 1].rstrip()[-1:]
@@ -2100,7 +2100,10 @@ class SynthDriver(SynthDriver):
             if getattr(engine, "PAUSE_FOLLOWS_RATE", False):
                 # 2.23: a Phonon voice's pause between sentences shortens with the rate, as Fasih's own voices' does
                 ms = int(ms / (2.0 ** ((rate - 50) / 50.0) * (2.3 if boost else 1.0)))
-            player.play(bytes(2 * (player_rate[0] * ms // 1000)))
+            return ms
+
+        def pause_before(pieces, k):
+            player.play(bytes(2 * (player_rate[0] * pause_ms(pieces, k) // 1000)))
 
         def flush(last=False):
             t = "".join(text).strip()
@@ -2108,22 +2111,34 @@ class SynthDriver(SynthDriver):
             if not t:
                 return
             pieces = _neural_pieces(t, int(arabic_pipeline.options.get("piece_limit", 400)))
-            if getattr(engine, "SHORT_FIRST", False):
+            if getattr(engine, "short_first", lambda: False)():
                 pieces = _short_first(pieces)
             if hasattr(engine, "speak_pieces"):
                 # 3.0 (Phonon): the next piece is made while this one is spoken, and only the last piece of what is
                 # said ends a sentence where it has no full stop (its final haraka said; a piece cut before an index
                 # mark, at a comma or at a space goes on)
                 shown = -1
+                # when what was given to the player so far will have been heard: kept from one piece, line and message
+                # to the next (say-all gives a line at a time), forgotten at a stop
+                heard = self.__dict__.setdefault("_phonon_heard", [0.0])
+
+                def ahead():
+                    return max(0.0, heard[0] - time.time())
+
+                def give(data):
+                    now = time.time()
+                    heard[0] = max(heard[0], now) + len(data) / 2.0 / (player_rate[0] or 24000)
+                    player.play(data)
                 try:
-                    for k, block in engine.speak_pieces(voice, pieces, rate, pitch, volume, boost, cancel, last):
+                    for k, block in engine.speak_pieces(voice, pieces, rate, pitch, volume, boost, cancel, last, ahead):
                         if cancel.is_set():
                             break
                         if k != shown:
                             if k:
-                                pause_before(pieces, k)
+                                ms = pause_ms(pieces, k)
+                                give(bytes(2 * (player_rate[0] * ms // 1000)))
                             shown = k
-                        player.play(block)
+                        give(block)
                 except Exception:
                     log.error("Fasih: the Phonon voice failed on a text of %d characters" % len(t), exc_info=True)
                 return
@@ -2622,6 +2637,7 @@ class SynthDriver(SynthDriver):
         self.__player.pause(switch)
 
     def cancel(self):
+        self.__dict__.get("_phonon_heard", [0.0])[0] = 0.0   # 3.0: what was waiting to be heard is dropped
         try:
             while True:
                 self.__tts_queue.get_nowait()

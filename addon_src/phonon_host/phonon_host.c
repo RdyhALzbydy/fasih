@@ -26,6 +26,8 @@
  *   'W' uint32 n, text[n]          warm-up: says the text and throws the sound away, so the first sentence of a voice
  *                                  does not pay for the model's first run (a quarter of a second)  -> uint32 1, or 0
  *   'H' uint32 hold (1: a sentence waits until the computer can keep up with it; 0: it starts at once) -> uint32 1
+ *   'A' float seconds              sound still to be heard before the next request: that request holds back less
+ *                                  (no reply)
  *   'D' float d                    the model's own speed (duration_delta, below 0 faster; Fasih's runtime build only)
  *                                  -> uint32 1, or 0 when the runtime or the model has no such control
  *   'S' uint32 n, text[n] (UTF-8), float tempo, float pitch, float gain, float eq_low_db, float eq_mid_db,
@@ -294,7 +296,7 @@ static void release_held(void) { started = 1; send_now(held, held_n); held_n = 0
 
 /* ---- one request ---- */
 static struct {
-    float gain; double tempo, t0, spent, worst, last_t, t_first, start_wait; int64_t first_frames, frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
+    float gain; double ahead, tempo, t0, spent, worst, last_t, t_first, start_wait; int64_t first_frames, frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
     int ended, calls; Buf a, b, c;
 } rq;
 /* learned from the sentences already spoken: frames of speech for each letter (this voice's pace), and how long this
@@ -311,6 +313,7 @@ static double learned_fpl = 0.0, learned_per = 0.0, learned_wait = 0.0;
 #define START_CALLS 6
 /* 2.23: Fasih's timing log (Fasih-config\\timing.log, when the user turned it on), inherited from NVDA's environment */
 static FILE *prof_f;
+static double next_ahead = 0;  /* 'A': sound still waiting to be heard before the next sentence (seconds) */
 static int hold_mode = 1;     /* 'H': whether a sentence waits until it can no longer break (1) or starts at once (0) */
 
 static void chain(const float *x, int64_t n, int final) {
@@ -417,6 +420,13 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
          * sentences before (with a margin); a word that is over (word_done), or shorter than that, is sent whole */
         double least = START_FLOOR_S > 1.25 * learned_wait ? START_FLOOR_S : 1.25 * learned_wait;
         if (need < least && !word_done) need = least;
+        /* 3.0: the sound of the sentence before that is still to be heard plays first, so this one has that much of a
+         * head start: only the rest is held back. A text cut into pieces (an index mark, a long sentence, its first
+         * clause) waited its whole hold after each piece was heard, which is the wait people heard between pieces */
+        if (rq.ahead > 0) {
+            need -= rq.ahead;
+            if (need <= 0) { need = 0; if (rq.ahead >= least) sure = 1; }
+        }
         if (!hold_mode) { need = 0; sure = 1; }      /* at once: the first sound goes as soon as it is made */
         if (sure && (double)held_n / RATE >= need) {
             if (prof_f) fprintf(prof_f, "phonon: sound starts %.0f ms into the sentence, %lld of about %lld frames made, %.1f ms a frame (%.1f ms of sound each), %.0f ms held back\n",
@@ -472,6 +482,7 @@ static int speak(void) {
     bq_set(&eq[1], 1, 2500.0, CLAMP(em, -9.0f, 9.0f), 0.9);
     bq_set(&eq[2], 2, 6000.0, CLAMP(eh, -9.0f, 9.0f), 0.7);
     lim_start();
+    rq.ahead = next_ahead; next_ahead = 0;
     rq.gain = gain; rq.tempo = tempo; out_wait = 0; rq.t0 = now_s(); rq.spent = 0; rq.frames_in = 0;
     /* the frames still to come that hold speech: about 0.6 a letter (measured), so 0.7 a letter and 2 more; harakat,
      * spaces and punctuation are not counted (the model's closing silence is made too, but nothing waits for it) */
@@ -621,6 +632,12 @@ int main(int argc, char **argv) {
             if (!rd(&h, 4)) break;
             hold_mode = h ? 1 : 0;
             wr_u32(1); fflush(out_f); continue;
+        }
+        if (c == 'A') {                               /* 3.0: for the next request only, no reply */
+            float a;
+            if (!rd(&a, 4)) break;
+            next_ahead = isfinite(a) && a > 0 && a < 60 ? a : 0;
+            continue;
         }
         if (c == 'D') {                               /* 3.0: the model's own speed (duration_delta; below 0 is faster) */
             float d;
