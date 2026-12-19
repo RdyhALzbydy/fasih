@@ -15,7 +15,7 @@
  *
  * Protocol (stdin/stdout, little endian):
  *   start: the host writes uint32 1 when both models are loaded, or 0xFFFFFFFF and exits.
- *   'S' uint32 n, float pace, int32 speaker, float pitch_mul, float pitch_add, float denoise, float gain, float tempo,
+ *   'S' uint32 n, float pace, int32 speaker, float pitch_mul (NVDA's pitch, done by Sonic), float pitch_add, float denoise, float gain, float tempo,
  *       int64 ids[n]   (tempo > 1: WSOLA speeds the sound up further, pitch kept)
  *        -> blocks of uint32 count + int16 samples[count], ending with uint32 0 (0xFFFFFFFF: the request failed).
  *           The first block is short (56 frames), so speech starts while the rest is still being made.
@@ -178,12 +178,13 @@ static int phonemes(void) {
 /* 2.23: the speed changed with Sonic (quality 1, as Fasih's own voices), smooth at a screen reader's faster rates where
  * the WSOLA it replaces was heard as choppy (reported by Abdulmajeed Almarzoqi) */
 static struct { double tempo; sonicStream so; } ws;
-static void ws_start(double tempo, int rate) {
+static void ws_start(double tempo, double pitch, int rate) {
     ws.tempo = tempo;
     if (ws.so) sonicDestroyStream(ws.so);
     ws.so = sonicCreateStream(rate, 1);
     if (!ws.so) exit(70);
     sonicSetSpeed(ws.so, (float)tempo);
+    sonicSetPitch(ws.so, (float)pitch);
     sonicSetQuality(ws.so, 1);
 }
 static void ws_push(const float *x, int64_t n) {
@@ -284,6 +285,7 @@ static void emit(const float *w, int64_t len, float gain, int flush) {
     free(pcm);
 }
 static double tempo_now = 1.0;
+static int use_sonic;          /* 3.0: Sonic also gives NVDA's pitch, the same way for every model (Khaled has no pitch input) */
 
 /* runs the vocoder on mel frames [s, e) of a [80, T] mel and writes samples [(a-s)*hop, (b-s)*hop) */
 static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, int64_t b, float denoise, float gain,
@@ -332,7 +334,7 @@ static int vocode(const float *mel, int64_t T, int64_t s, int64_t e, int64_t a, 
         while (z > from && fabsf(w[z - 1]) < 0.004f) z--;
         if (z + keep < to) to = z + keep;
     }
-    if (tempo_now == 1.0) {
+    if (!use_sonic) {
         emit(w + from, to - from, gain, last);
     } else {
         if (to > from) ws_push(w + from, to - from);
@@ -373,7 +375,7 @@ static int speak(void) {
             if (st) break;
         } else if (!strcmp(nm, "pace")) ins[k] = scalar(am.ty[i], pace, &bufs[k]);
         else if (!strcmp(nm, "speaker")) ins[k] = scalar(am.ty[i], spk, &bufs[k]);
-        else if (!strcmp(nm, "pitch_mul")) ins[k] = scalar(am.ty[i], pm, &bufs[k]);
+        else if (!strcmp(nm, "pitch_mul")) ins[k] = scalar(am.ty[i], 1.0, &bufs[k]);  /* 3.0: it scales only the tune (measured: 2 doubled its range, kept its level); the pitch is Sonic's */
         else if (!strcmp(nm, "pitch_add")) ins[k] = scalar(am.ty[i], pa, &bufs[k]);
         else ins[k] = scalar(am.ty[i], 0, &bufs[k]);     /* any other one-value input (emotion...): 0 */
         names[k++] = nm;
@@ -394,8 +396,10 @@ static int speak(void) {
     ort->ReleaseTensorTypeAndShapeInfo(info);
     int64_t T = dims[2];
     tempo_now = (tempo > 1.01f && tempo < 4.0f) ? tempo : 1.0;
+    double pitch_now = (pm > 0.25f && pm < 4.0f && fabs(pm - 1.0) > 0.005) ? pm : 1.0;
+    use_sonic = tempo_now != 1.0 || pitch_now != 1.0;
     lim_start((int)(hop * 86.13 + 0.5));
-    if (tempo_now != 1.0) ws_start(tempo_now, (int)(hop * 86.13 + 0.5));
+    if (use_sonic) ws_start(tempo_now, pitch_now, (int)(hop * 86.13 + 0.5));
     int ok = nd == 3 && dims[1] == 80;
     /* blocks of 32, 64, 128, then 256 frames, with 32 frames of context on each side so the seams sound as one pass */
     const int64_t CTX = 32;
