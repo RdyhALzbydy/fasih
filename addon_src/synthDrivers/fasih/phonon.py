@@ -457,6 +457,7 @@ class Host:
         self.fallback, self.on_fallback = fallback, on_fallback
         self.duration = 0.0
         self.duration_ok = None
+        self.background = False   # 3.0: converting: the helper runs below normal priority
         self.proc = None
         self.lock = threading.Lock()
         self.rate = RATE
@@ -482,7 +483,7 @@ class Host:
             err = subprocess.DEVNULL
         try:
             p = subprocess.Popen([os.path.normpath(self.exe), os.path.normpath(self.lib), os.path.normpath(self.model_dir),
-                                  self.lang, "1" if self.gpu else "0"],
+                                  self.lang, "1" if self.gpu else "0", "1" if self.background else "0"],
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, creationflags=flags, bufsize=0)
         finally:
             if err is not subprocess.DEVNULL:
@@ -787,6 +788,8 @@ class Engine:
         except Exception:
             pass
 
+    background = False   # 3.0: the Convert text to audio window's engine: its helpers run below normal priority
+
     def host(self, voice, second=False):
         """The voice's model's host; second: another copy of it, which makes the next piece of a long text."""
         if second:
@@ -800,6 +803,7 @@ class Engine:
                     if other not in self.hosts:
                         self.hosts2.pop(other).close()
                 h = self.hosts2[key] = Host(first.exe, first.lib, first.model_dir, first.lang, first.gpu)
+                h.background = self.background
             return h
         snap = self._state()
         lib = snap["lib"]
@@ -832,6 +836,7 @@ class Engine:
             plain = snap.get("plain")
             h = self.hosts[key] = Host(exe, lib, model_dir, lang, gpu, fallback=plain if plain != lib else None,
                                        on_fallback=self._runtime_failed)
+            h.background = self.background
         return h
 
     def calibration(self, voice):

@@ -549,11 +549,16 @@ int wmain(int argc, wchar_t **argv) {
      * was then made before the stop was read */
     setvbuf(stdin, NULL, _IONBF, 0);
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-    /* 3.0: speech comes before the browser and NVDA's other work, so a busy computer does not starve it */
-    SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    /* 3.0: speech comes before the browser and NVDA's other work, so a busy computer does not starve it; a voice
+     * converting text to audio (a 5th argument of 1) is the reverse: it takes what is free and gives way to the rest */
+    if (argc > 5 && argv[5][0] == L'1') {
+        SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    } else {
+        SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    }
     in_f = stdin; out_f = stdout;
-    if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu]\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu] [background]\n"); return 2; }
     /* the runtime's own folder is searched for libunwind.dll, which it needs */
     void *lib = LoadLibraryExW(argv[1], NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     char *dir = utf8(argv[2]), *lang = utf8(argv[3]);
@@ -563,7 +568,7 @@ int wmain(int argc, wchar_t **argv) {
 int main(int argc, char **argv) {
     setvbuf(stdin, NULL, _IONBF, 0);              /* 3.0: as on Windows, so poll() sees every stop */
     in_f = stdin; out_f = stdout;
-    if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu]\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: phonon_host <ptts library> <model folder> <language> [gpu] [background]\n"); return 2; }
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     char *dir = argv[2], *lang = argv[3];
     int gpu = argc > 4 && argv[4][0] == '1';
@@ -589,6 +594,9 @@ int main(int argc, char **argv) {
         if (pf && *pf) prof_f = fopen(pf, "a");
 #endif
         if (prof_f) setvbuf(prof_f, NULL, _IOLBF, 4096);
+        /* 3.0: which runtime this is: Fasih's build hands over each frame as it is made, OnjLouis's several at once */
+        if (prof_f) fprintf(prof_f, "phonon: runtime %s (%s)\n", lib && SYM(lib, "ptts_set_condition") ? "Fasih's build" : "OnjLouis's",
+                            lib ? "loaded" : "not loaded");
     }
     if (!lib || !p_new || !p_speak || !p_set_voice || !p_set_language || !p_last_error) {
 #ifdef _WIN32

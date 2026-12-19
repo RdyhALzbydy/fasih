@@ -41,7 +41,25 @@ def new_synth(target):
     if getattr(driver, "_post_filter", None) is not None:
         s._post_filter = driver._loud.Output(6.0)          # its own, not the one NVDA's speech goes through
     s._audio_sink = lambda r: audio_out.Sink(target, r)
+    # 3.0: a converting voice works below normal priority (its speech thread here, and a Phonon voice's helper), so it
+    # takes every core that is free but gives way at once to NVDA, the browser and whatever you are doing meanwhile
+    s._background = True
+    try:
+        s._SynthDriver__tts_queue.put(_lower_priority)
+    except Exception:
+        pass
     return s
+
+
+def _lower_priority():
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.SetThreadPriority(k.GetCurrentThread(), -1)            # THREAD_PRIORITY_BELOW_NORMAL
+    except Exception:
+        pass
 
 
 def configure(s, voice, secondary, rate, pitch, volume, boost=False):
@@ -90,12 +108,13 @@ PHONON_WORKER_MB = 450   # 3.0: a Phonon voice converting carries a driver and a
 
 
 def workers_wanted(voice=None):
-    """How many voices speak at once: every processor core but one (kept for NVDA), as many as half the free memory
-    allows, at most 32. 3.0: a Phonon voice's model already works on every core, so one copy for every four (two
-    physical cores each), and more memory each."""
+    """How many voices speak at once: as many as half the free memory allows, at most 32. 3.0: one for every processor
+    core: they work below normal priority, so NVDA and the rest of the computer are served first and no core needs
+    keeping free for them (one was kept before). A Phonon voice's model already works on every core, so one copy for
+    every four (two physical cores each), and more memory each."""
     cores = os.cpu_count() or 2
     phonon = bool(voice) and str(voice).startswith("phonon:")
-    n = max(1, min(MAX_WORKERS, cores // 4 if phonon else cores - 1))
+    n = max(1, min(MAX_WORKERS, cores // 4 if phonon else cores))
     free = _free_mb()
     if free is not None:
         n = max(1, min(n, free // 2 // (PHONON_WORKER_MB if phonon else PER_WORKER_MB)))
@@ -153,7 +172,8 @@ class Journal:
     def keep(self, i, chunks, pause, good_until=None):
         if self.f is None:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            self.f = open(self.path, "r+b" if os.path.exists(self.path) else "wb")
+            self.f = open(self.path, "r+b" if os.path.exists(self.path) else "wb", buffering=1024 * 1024)
+            self.flushed = time.time()
             self.f.seek(good_until if good_until is not None else 0)
             self.f.truncate()
         self.f.write(struct.pack("<II", i, len(chunks)))
@@ -161,7 +181,11 @@ class Journal:
             self.f.write(struct.pack("<II", rate, len(data)))
             self.f.write(data)
         self.f.write(struct.pack("<i", -1 if pause is None else int(pause)))
-        self.f.flush()
+        # 3.0: written in large pieces and handed to the disk every 10 s, not after every sentence: at most the last
+        # few seconds are made again after a crash
+        if time.time() - self.flushed > 10.0:
+            self.f.flush()
+            self.flushed = time.time()
 
     def size_kept(self):
         """Where the last whole piece ends in the file."""

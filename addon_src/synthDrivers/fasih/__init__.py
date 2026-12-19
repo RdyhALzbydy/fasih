@@ -2016,7 +2016,10 @@ class SynthDriver(SynthDriver):
     def _ext(self, voice):
         """The engine of a voice that runs outside RHVoice."""
         if voice.startswith("phonon:"):
-            return getattr(self, "_phonon", None)
+            ph = getattr(self, "_phonon", None)
+            if ph is not None and getattr(self, "_background", False):
+                ph.background = True          # 3.0: Convert text to audio: its helpers run below normal priority
+            return ph
         return getattr(self, "_cadence", None) if voice.startswith("cadence:") else self._neural
 
     @staticmethod
