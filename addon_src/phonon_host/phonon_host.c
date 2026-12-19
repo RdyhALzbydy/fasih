@@ -413,9 +413,16 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         /* 3.0: the sound of the sentence before that is still to be heard plays first, so this one has that much of a
          * head start: only the rest is held back. A text cut into pieces (an index mark, a long sentence, its first
          * clause) waited its whole hold after each piece was heard, which is the wait people heard between pieces */
+        /* 3.0: a long sentence keeps a cushion against the computer slowing down in its middle (NVDA, a browser): a
+         * tenth of the sound it will make, from the floor up to 0.6 s. The pace alone let a 14-second sentence start
+         * with 80 ms held back, and a moment's slowdown later in it broke the speech */
+        double cushion = 0.1 * rq.frames_est * out_per;
+        if (cushion > 0.6) cushion = 0.6;
+        if (need < cushion && !word_done) need = cushion;
         if (rq.ahead > 0) {
-            need -= rq.ahead;
-            if (need <= 0) { need = 0; if (rq.ahead >= least) sure = 1; }
+            double head = 0.7 * rq.ahead;           /* what is still to be heard is an estimate: not all of it is trusted */
+            need -= head;
+            if (need <= 0) { need = 0; if (head >= least) sure = 1; }
         }
         if (!hold_mode) { need = 0; sure = 1; }      /* at once: the first sound goes as soon as it is made */
         if (sure && (double)held_n / RATE >= need) {
