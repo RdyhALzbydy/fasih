@@ -36,6 +36,8 @@ for src, want in [("مِنْ الصَّبْرِ", "مِنَ ٱلصَّبْرِ")
 check("light case keeps -an after alif and hamza", ar_prep.light_case("فَبِنَاءً عَلَى طَلَبِكُمْ"), "فَبِنَاءً عَلَى طَلَبِكُمْ")
 check("light case keeps -an on a hamza over alif", ar_prep.light_case("ارْتَكَبَ خَطَأً كَبِيرًا هُنَا"), "ارْتَكَبَ خَطَأً كَبِيرًا هُنَا")
 check("light case drops mid-phrase tanween", ar_prep.light_case("كِتَابٌ جَدِيدٌ هُنَا"), "كِتَاب جَدِيد هُنَا")
+# a Latin island (a placeholder while the pipeline runs) is spoken apart: the word before it is pausal
+check("waqf before a Latin island", ar_prep.pausal_ending("الْقِرَاءَةُ بَاءٌ \uE000 وَسِيلَةُ"), "الْقِرَاءَةُ بَاء \uE000 وَسِيلَة")
 for src, want in [("الْسَّلَام", "السَّلَام"), ("لِلْتَّفَاعُل", "لِلتَّفَاعُل"), ("الْقَمَر", "الْقَمَر")]:
     check("sun lam " + src, ar_prep.normalize(src), want)
 
@@ -491,6 +493,29 @@ check("spell letter with fatha", _ptn.get_single_char_name("بَ"), "بَاء ف
 check("spell shadda before vowel", _ptn.get_single_char_name("بَّ"), "بَاء شَدَّة فَتْحَة")
 check("spell Persian pe", _ptn.get_single_char_name("\u067E"), "بَاءٌ فَارِسِيَّةٌ")
 check("spell lam-alef ligature", _ptn.get_single_char_name("\uFEFB"), "لَامْ أَلِف")
+# a letter standing alone inside text is named, not sounded
+_ll_src = open(os.path.join(REPO, "addon_src", "arabic_pipeline.py"), encoding="utf-8").read()
+_lln = {"re": re}
+exec(_ll_src[_ll_src.index("_AR_LETTER ="):_ll_src.index("# ---------------------------------------------------------------- fixed words")], _lln)
+_lone = lambda s: _lln["_name_lone_letters"](s, _ptn.get_single_char_name)
+for _src, _want in {"ش.ق.ز": "شِين قَاف زَاي", "أشرطة أخطاء المحور ص": "أشرطة أخطاء المحور صَاد",
+                    "رمز (ص)": "رمز (صَاد)", "اضغط ع ثم": "اضغط عَيْن ثم", "NVDA ش": "NVDA شِين",
+                    "الحرف ل": "الحرف لاَم", "و الله": "و الله", "ب 50 ريال": "ب 50 ريال", "كتب": "كتب",
+                    "هـ": "هـ", "تع.مح": "تع.مح", "القراءة أ": "القراءة أَلِف"}.items():
+    check("lone letter: " + _src, _lone(_src), _want)
+# one letter with its marks and nothing else is a grapheme being inspected (2.2, L-23): left as written, not named
+check("lone grapheme kept: بَّ", bool(_lln["_LONE_GRAPHEME"].fullmatch("بَّ")), True)
+check("letter in text still named: الحرف بَ", bool(_lln["_LONE_GRAPHEME"].fullmatch("الحرف بَ")), False)
+_core = _ll_src[_ll_src.index("def _arabic_core"):]
+check("lone grapheme guards the naming", _core.index("_LONE_GRAPHEME.fullmatch") < _core.index("_name_lone_letters"), True)
+# NVDA speaks punctuation as words before the synthesizer sees it ("b:" arrives as "b colon")
+_lln["set_symbol_names"](["colon", "quote", "right paren"])
+for _src, _want in {"القراءة ب colon ": "القراءة بَاء colon ",
+                    "ب quote": "بَاء quote", "و right paren": "وَاو right paren",
+                    "و Excel": "و Excel", "ب 50": "ب 50"}.items():
+    check("lone letter before a symbol name: " + _src,
+          _lone(_lln["_name_letters_before_symbols"](_src, _ptn.get_single_char_name)), _want)
+_lln["set_symbol_names"]([])
 # 2.1: English and French front ends
 import en_prep as _ep
 

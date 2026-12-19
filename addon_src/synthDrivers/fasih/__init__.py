@@ -2425,6 +2425,28 @@ class SynthDriver(SynthDriver):
             if not getattr(self, "_standalone", False):
                 super().terminate()
 
+    _symbol_source = None
+
+    def _sync_symbol_names(self):
+        """Give the text pipeline the words NVDA speaks for punctuation in the current speech language
+        ("b:" arrives as "b colon"). Recomputed when the language or NVDA's symbol data changes (NVDA
+        builds a new processor then); any failure leaves the previous names in place."""
+        try:
+            import characterProcessing
+            import speech
+            processors = characterProcessing._localeSpeechSymbolProcessors
+            try:
+                proc = processors.fetchLocaleData(speech.getCurrentLanguage())
+            except LookupError:
+                proc = processors.fetchLocaleData("en")  # as processSpeechSymbols falls back
+            if proc is self._symbol_source:
+                return
+            arabic_pipeline.set_symbol_names(s.replacement for s in proc.computedSymbols.values()
+                                             if s.replacement and any(c.isalpha() for c in s.replacement))
+            self._symbol_source = proc
+        except Exception:
+            log.debugWarning("Fasih: could not read NVDA's symbol names", exc_info=True)
+
     def speak(self, speechSequence):
         if _PROFILE:
             _prof_t0[0] = time.time()
@@ -2443,6 +2465,7 @@ class SynthDriver(SynthDriver):
         # writer put (or the user's dictionary gave) reach it, kept exactly as Fasih keeps them for its own voices
         arabic_pipeline.options["skip_diacritizer"] = primary.startswith("phonon:") and self._phonon_own_diacritics()
         arabic_pipeline.options["standard_spelling"] = primary.startswith("phonon:")
+        self._sync_symbol_names()
         rate, pitch, volume, boost = self.__rate, self.__pitch, self.__volume, self.__rate_boost
         langs = self.__voice_languages
 
