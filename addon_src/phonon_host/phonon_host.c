@@ -593,7 +593,9 @@ int main(int argc, char **argv) {
         const char *pf = getenv("FASIH_PROFILE_FILE");
         if (pf && *pf) prof_f = fopen(pf, "a");
 #endif
-        if (prof_f) setvbuf(prof_f, NULL, _IOLBF, 4096);
+        /* 3.0: unbuffered: Windows treats a line buffer as a full one, so the lines stayed in the helper, reached the
+         * log in lumps of 4 KB or only when it closed, and a log sent right away had none of them */
+        if (prof_f) setvbuf(prof_f, NULL, _IONBF, 0);
         /* 3.0: which runtime this is: Fasih's build hands over each frame as it is made, OnjLouis's several at once */
         if (prof_f) fprintf(prof_f, "phonon: runtime %s (%s)\n", lib && SYM(lib, "ptts_set_condition") ? "Fasih's build" : "OnjLouis's",
                             lib ? "loaded" : "not loaded");

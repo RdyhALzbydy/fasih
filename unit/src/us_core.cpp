@@ -48,7 +48,9 @@ namespace fasih_us
       std::strcpy(path,e);
 #endif
       std::FILE* o=std::fopen(path,"a");
-      if(o) std::setvbuf(o,nullptr,_IOLBF,4096);
+      // 3.0: unbuffered (each line is written whole): Windows treats a line buffer as a full one, so lines reached the
+      // log in 4 KB lumps cut in the middle, mixed with the driver's lines
+      if(o) std::setvbuf(o,nullptr,_IONBF,0);
       return o;
     }();
     return f;
