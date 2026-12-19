@@ -815,7 +815,16 @@ class Engine:
             raise RuntimeError("this Phonon voice is not installed")
         lang = self._lang_of(voice) or (ms[key].get("languages") or ["en"])[0]
         gpu = bool(settings(self.base)["gpu"])
+        if gpu and snap.get("plain"):
+            # 3.0: the graphics card is reached only through OnjLouis's runtime (Vulkan); Fasih's build is CPU-only, so
+            # with "use the graphics card" on, his is used, and Fasih's again when it is off
+            lib = snap["plain"]
         h = self.hosts.get(key)
+        if h is not None and h.lib != lib:
+            self.hosts.pop(key).close()
+            h = None
+            if key in self.hosts2:
+                self.hosts2.pop(key).close()
         if h is not None and h.gpu != gpu:
             self.hosts.pop(key).close()
             h = None
