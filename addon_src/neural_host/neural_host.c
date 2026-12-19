@@ -178,6 +178,10 @@ static int phonemes(void) {
 /* 2.23: the speed changed with Sonic (quality 1, as Fasih's own voices), smooth at a screen reader's faster rates where
  * the WSOLA it replaces was heard as choppy (reported by Abdulmajeed Almarzoqi) */
 static struct { double tempo; sonicStream so; } ws;
+/* 3.0: the rate the sound is sent at (FASIH_NEURAL_OUT_RATE; 0: the vocoder's own). At Fasih's own 24 kHz, a neural
+ * voice and the Fasih voice that reads its Latin text share one player: a change of rate made the player wait for
+ * everything before it to be heard, and the next part started only then, a stop between them */
+static double out_rate_g;
 static void ws_start(double tempo, double pitch, int rate) {
     ws.tempo = tempo;
     if (ws.so) sonicDestroyStream(ws.so);
@@ -185,6 +189,7 @@ static void ws_start(double tempo, double pitch, int rate) {
     if (!ws.so) exit(70);
     sonicSetSpeed(ws.so, (float)tempo);
     sonicSetPitch(ws.so, (float)pitch);
+    if (out_rate_g > 0) sonicSetRate(ws.so, (float)(rate / out_rate_g));   /* Sonic's windowed-sinc resampler */
     sonicSetQuality(ws.so, 1);
 }
 static void ws_push(const float *x, int64_t n) {
@@ -397,8 +402,8 @@ static int speak(void) {
     int64_t T = dims[2];
     tempo_now = (tempo > 1.01f && tempo < 4.0f) ? tempo : 1.0;
     double pitch_now = (pm > 0.25f && pm < 4.0f && fabs(pm - 1.0) > 0.005) ? pm : 1.0;
-    use_sonic = tempo_now != 1.0 || pitch_now != 1.0;
-    lim_start((int)(hop * 86.13 + 0.5));
+    use_sonic = tempo_now != 1.0 || pitch_now != 1.0 || out_rate_g > 0;
+    lim_start((int)(out_rate_g > 0 ? out_rate_g : hop * 86.13 + 0.5));
     if (use_sonic) ws_start(tempo_now, pitch_now, (int)(hop * 86.13 + 0.5));
     int ok = nd == 3 && dims[1] == 80;
     /* blocks of 32, 64, 128, then 256 frames, with 32 frames of context on each side so the seams sound as one pass */
@@ -442,7 +447,7 @@ static int speak(void) {
             double per = spent / (double)made;
             int64_t left = T - a, blocks = (left + 255) / 256;
             double need = per * (left + 2 * CTX * blocks) * 1.3 + 0.02;
-            double ready = held_n / rate;
+            double ready = held_n / (out_rate_g > 0 ? out_rate_g : rate);
             if (a >= T || ready >= need) release_held();
         }
     }
@@ -468,6 +473,11 @@ int main(int argc, char **argv) {
         return 2;
     }
     int threads = 2;
+    {
+        const char *r = getenv("FASIH_NEURAL_OUT_RATE");
+        out_rate_g = r ? atof(r) : 0;
+        if (out_rate_g < 8000 || out_rate_g > 96000) out_rate_g = 0;
+    }
 #ifdef _WIN32
     hop = _wtoi(argv[4]);
     if (argc > 5) threads = _wtoi(argv[5]);
@@ -546,7 +556,7 @@ int main(int argc, char **argv) {
                 "wb");
             if (out_f) {
                 started = 1;
-                lim_start((int)(hop * 86.13 + 0.5));
+                lim_start((int)(out_rate_g > 0 ? out_rate_g : hop * 86.13 + 0.5));
                 vocode(z, sizes[i], 0, sizes[i], 0, sizes[i], 0.025f, 1.0f, 0);
                 fclose(out_f);
             }

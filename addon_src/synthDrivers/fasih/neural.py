@@ -42,6 +42,7 @@ def folder(config_path=None):
     return os.path.join(config_path, "Fasih-config", "neural")
 
 
+OUT_RATE = 24000            # Fasih's own voices' rate (and Phonon's)
 SETTINGS = "settings.json"
 # 3.0: Neural voices > Settings. denoise: the vocoder's noise reduction, 0..100 (10 = 0.025, what 2.2 always used);
 # max_pace: in tenths, how much faster the model itself may speak before the rest is time-scaled by WSOLA.
@@ -647,7 +648,10 @@ class Host:
         self.exe, self.base, self.model, self.vocoder = exe, base, model, vocoder
         self.proc = None
         self.lock = threading.Lock()
-        self.rate = int(vocoder.get("rate", 22050))
+        # 3.0: sent at Fasih's own 24 kHz (the host resamples): the neural voice and the Fasih voice reading its Latin text
+        # then share NVDA's player, which no longer waits for one to be heard before the other starts
+        self.native = int(vocoder.get("rate", 22050))
+        self.rate = OUT_RATE
 
     def _start(self):
         flags = 0x08000000 if os.name == "nt" else 0          # CREATE_NO_WINDOW
@@ -656,7 +660,8 @@ class Host:
             [self.exe, runtime_library(self.base), os.path.join(self.base, self.model["files"][0]),
              os.path.join(self.base, self.vocoder["files"][0]), str(int(self.vocoder.get("hop", 256))), str(threads)]
             + self._espeak_args(),
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags, bufsize=0)
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags, bufsize=0,
+            env=dict(os.environ, FASIH_NEURAL_OUT_RATE=str(self.rate)) if self.rate != self.native else None)
         # 2.23: the start is given a minute (onnxruntime and the models load; an antivirus may scan them), then the
         # process is stopped instead of NVDA's speech waiting for ever; a process that fails to start is never left behind
         try:

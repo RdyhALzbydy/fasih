@@ -2151,16 +2151,37 @@ class SynthDriver(SynthDriver):
                 except Exception:
                     log.error("Fasih: the Phonon voice failed on a text of %d characters" % len(t), exc_info=True)
                 return
+            # 3.0: with the timing log on, each piece says how long its sound took to come and whether the sound
+            # before it had already run out (a break the listener hears), so a stutter can be traced to its cause
+            heard = self.__dict__.setdefault("_neural_heard", [0.0])
+            prof = bool(_PROFILE)
             for k, piece in enumerate(pieces):
                 if cancel.is_set():
                     return
                 if k:
+                    ms = pause_ms(pieces, k)
                     pause_before(pieces, k)
+                    heard[0] = max(heard[0], time.time()) + ms / 1000.0
+                t0 = time.time()
+                ahead0 = max(0.0, heard[0] - t0)
+                first, gaps, made = None, [], 0.0
                 try:
                     for block in engine.speak(voice, piece, rate, pitch, volume, boost, cancel):
                         if cancel.is_set():
                             break
+                        now = time.time()
+                        if first is None:
+                            first = now - t0
+                        if prof and heard[0] and (k or made) and now > heard[0] + 0.02:   # not the start of a new message
+                            gaps.append(int(1000 * (now - heard[0])))
+                        heard[0] = max(heard[0], now) + len(block) / 2.0 / (player_rate[0] or 22050)
+                        made += len(block) / 2.0 / (player_rate[0] or 22050)
                         player.play(block)
+                    if prof:
+                        _prof("neural: piece %d of %d, %d characters: first sound after %.0f ms with %.0f ms still to be "
+                              "heard, %.1f s of sound in %.1f s%s" % (k + 1, len(pieces), len(piece), 1000 * (first or 0),
+                              1000 * ahead0, made, time.time() - t0,
+                              ", ran dry %s ms" % "+".join(map(str, gaps)) if gaps else ""))
                 except Exception:
                     log.error("Fasih: the neural voice failed on a piece of %d characters" % len(piece), exc_info=True)
         try:
@@ -2647,6 +2668,7 @@ class SynthDriver(SynthDriver):
 
     def cancel(self):
         self.__dict__.get("_phonon_heard", [0.0])[0] = 0.0   # 3.0: what was waiting to be heard is dropped
+        self.__dict__.get("_neural_heard", [0.0])[0] = 0.0
         try:
             while True:
                 self.__tts_queue.get_nowait()
