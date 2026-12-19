@@ -460,6 +460,12 @@ check("dictionary after a prefix", _dm.apply_user_dictionary("قرأت لجبر�
 check("dictionary not inside a longer word", _dm.apply_user_dictionary("جبرانية"), "جبرانية")
 check("dictionary Latin, any case", _dm.apply_user_dictionary("nvda"), "إِنْ فِي دِي إِيه")
 shutil.rmtree(_dd, ignore_errors=True)
+# a built-in phrase leaves its first word's case to the sentence (مخططي لوحة المفاتيح is لَوْحَةِ, not لَوْحَةُ);
+# a fatha there is kept (mostly a built-in ending); من قبل is left to Rawi (مِنْ قِبَلِ before a noun, مِنْ قَبْلُ at the end)
+check("phrase entry: first word without its case", _dm.apply_default_rules("مخططي لوحة المفاتيح"), "مخططي لَوْحَة المَفَاتِيح")
+check("phrase entry: shadda kept, tanween dropped", _dm._free_first_case("حَقٌّ مَعْلُوم"), "حَقّ مَعْلُوم")
+check("phrase entry: fatha kept", _dm._free_first_case("إِنَّ الْعِلْمَ نُورٌ"), "إِنَّ الْعِلْمَ نُورٌ")
+check("no fixed reading of من قبل", _dm.apply_default_rules("مستخدم من قبل تطبيق آخر"), "مستخدم من قبل تطبيق آخر")
 # light case endings: no i'rab mid-phrase, but keep what carries meaning or joining
 sys.path.insert(0, os.path.join(REPO, "scripts")); import ar_prep as _arp
 check("light: tanween dropped mid-phrase", _arp.light_case("هَذَا كِتَابٌ جَدِيدٌ مُفِيدٌ جِدًّا."), "هَذَا كِتَاب جَدِيد مُفِيد جِدًّا.")
@@ -574,6 +580,9 @@ check("no pause in a short sentence", _pz["_phrase_breaks"]("أحب القراء
 for _t in ("لدي", "لبس", "كبس", "باكو", "بسامي"):
     check("no partial fixed word: " + _t, _u["_fixed_words"](_t), _t)
 check("exact entry with و", _u["_fixed_words"]("وسامي"), "وسَامِي")
+# إلى typed without its hamza or with it above: أَلَى was heard as أَلَّا, and الَى lost its alif to wasl
+for _t, _w in [("الِانْتِقَالُ أَلَى", "الِانْتِقَالُ إِلَى"), ("الَى الصَّفْحَةِ", "إِلَى الصَّفْحَةِ"), ("وَاِلَى", "وَإِلَى")]:
+    check("misspelled ila: " + _t, _u["_fixed_words"](_t), _w)
 _drv = open(os.path.join(REPO, "addon_src", "synthDrivers", "fasih", "__init__.py"), encoding="utf-8").read()
 check("delete_message argtypes spelled right", ".arg_types" in _drv, False)
 check("a refused message still reports done", "skip_message(self.__text" in _drv, True)
