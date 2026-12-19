@@ -2571,6 +2571,10 @@ class SynthDriver(SynthDriver):
                     # written; a spelled letter is given its English name
                     if char_mode and chunk.strip():
                         chunk = " ".join(_EN_LETTERS.get(c.lower(), c) for c in chunk if not c.isspace())
+                    else:
+                        # Latin text as a neural or Phonon English voice reads it: Arabic commas, dots inside names
+                        from . import neural as _neural_mod
+                        chunk = _neural_mod.latin_text(chunk)
                     emit(v, chunk)
                     return
                 if char_mode:

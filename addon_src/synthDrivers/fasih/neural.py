@@ -644,6 +644,23 @@ def fix_text(text):
     return "".join(out)
 
 
+# Arabic punctuation that rides along with a Latin run (the splitter leaves punctuation with the run before it, as in
+# "زر Save، مفعّل"): an English model reads it as an unknown sign. Phonon voiced the Arabic comma, doubling "Save,"
+# (265 ms to 550 ms of audio, measured 2026-12-15).
+_LATIN_PUNCT = str.maketrans({"\u060c": ",", "\u061b": ";", "\u061f": "?", "\u066b": ".", "\u066c": ","})
+# A dot between two runs of two or more letters is part of a name (package.json, www.example.com), not a sentence end:
+# Phonon paused there for more than a second. Single letters (U.S.) and numbers (2.2) keep their dots.
+_NAME_DOT = r"(?<=[A-Za-z]{2})\.(?=[A-Za-z]{2})"
+
+
+def latin_text(text):
+    """Latin text as an English neural, Phonon or Cadence Pulse voice is given it: Arabic punctuation in its Latin form,
+    and a dot inside a name read as "dot". Fasih's RHVoice English voices have their own preparation (_en in the
+    driver) and do not come here."""
+    import re
+    return re.sub(_NAME_DOT, " dot ", text.translate(_LATIN_PUNCT))
+
+
 class Host:
     """One neural_host process for an (acoustic model, vocoder) pair; restarted when it dies."""
 

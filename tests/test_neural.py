@@ -197,6 +197,18 @@ for src, want in [
     got = neural.fix_chars(src)
     check("fix_chars %s" % src, got == want, got)
 
+# Latin text for an English neural or Phonon voice: Arabic punctuation riding with a Latin run is given in its Latin
+# form, and a dot inside a name is read as "dot"; abbreviations of single letters and numbers keep their dots
+for src, want in [("Save\u060c", "Save,"), ("OK\u061f", "OK?"), ("a\u061b b", "a; b"), ("3\u066b5 and 1\u066c000", "3.5 and 1,000"),
+                  ("package.json", "package dot json"), ("www.example.com", "www dot example dot com"),
+                  ("Node.js", "Node dot js"), ("e.g. this", "e.g. this"), ("the U.S. team", "the U.S. team"),
+                  ("version 2.2", "version 2.2"), ("End. Next", "End. Next"), ("Hello world.", "Hello world.")]:
+    got = neural.latin_text(src)
+    check("latin_text %r" % src, got == want, got)
+drv_src = open(os.path.join(DRV, "__init__.py"), encoding="utf-8").read()
+check("the driver gives a neural or Phonon English voice its Latin text through latin_text",
+      "_neural_mod.latin_text(chunk)" in drv_src[drv_src.index("def emit_latin"):][:1500])
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d failure(s)" % fails)
 if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
