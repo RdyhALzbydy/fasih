@@ -918,6 +918,10 @@ class Engine:
         s = "".join(self._AR_PUNCT.get(c, c) for c in fix_chars(text)).strip()
         if s and s[-1] not in ".!?":
             s += "."                              # a clean ending, as for the other models
+        if s:
+            # the model was trained with a space before the first word: without it the first sound came cut short
+            # (يَاءٌ began at the a, فَاءٌ with half its f); the silence it makes before the word is trimmed by the player
+            s = " " + s
         return [idmap[c] for c in s if c in idmap]
 
     def ipa_ids(self, h, entry, text):
