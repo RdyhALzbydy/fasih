@@ -503,8 +503,16 @@ static int speak(void) {
     chain(NULL, 0, 1);
     if (!started) release_held();
     if (rq.letters >= 4 && rq.voiced_frames > 0) {
-        double fpl = (double)rq.voiced_frames / (double)rq.letters;
-        learned_fpl = learned_fpl > 0 ? 0.7 * learned_fpl + 0.3 * fpl : fpl;
+        /* 3.0: learned only from texts of 16 letters or more, and kept between 0.8 and 2.2. A word or two carries the
+         * model's opening frames, which are many for so few letters (22 frames for 4 letters): learned from NVDA's short
+         * messages, it reached about 2.6 frames a letter, a 230-letter sentence was thought to need 785 frames instead
+         * of the 325 it took, and Wait before speaking held it back 5.8 s */
+        if (rq.letters >= 16) {
+            double fpl = (double)rq.voiced_frames / (double)rq.letters;
+            if (fpl < 0.8) fpl = 0.8;
+            if (fpl > 2.2) fpl = 2.2;
+            learned_fpl = learned_fpl > 0 ? 0.7 * learned_fpl + 0.3 * fpl : fpl;
+        }
         /* the steady cost of a frame (start-up left out); it follows a slower computer faster than a quicker one */
         if (rq.frames_in - rq.first_frames >= 3) {
             double per = (rq.last_t - rq.t_first) / (double)(rq.frames_in - rq.first_frames);
