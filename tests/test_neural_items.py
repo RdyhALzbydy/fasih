@@ -81,6 +81,22 @@ class NoMult:
 NoMult.__name__ = "PitchCommand"
 check("newValue_raises_no_multiplier_keeps_pitch", ni.split_by_pitch(["a", NoMult(), "b"], 30) == [(30, ["a", "b"])])
 
+# in NVDA, multiplier reads the same config as newValue and raises the same KeyError, which getattr does not catch
+class BothRaise:
+    @property
+    def newValue(self):
+        raise KeyError("pitch")
+
+    @property
+    def multiplier(self):
+        raise KeyError("capPitchChange")
+BothRaise.__name__ = "PitchCommand"
+try:
+    r = ni.split_by_pitch(["a", BothRaise(), "b"], 30)
+except Exception as e:
+    r = repr(e)
+check("newValue_and_multiplier_raise_keeps_pitch", r == [(30, ["a", "b"])], r)
+
 print("\n%d failure(s)" % fails)
 if __name__ == "__main__":     # pytest can import the file without it exiting
     sys.exit(1 if fails else 0)

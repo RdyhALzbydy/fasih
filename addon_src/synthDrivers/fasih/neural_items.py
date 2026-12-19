@@ -11,15 +11,19 @@ def _pitch_after(command, current):
 
     NVDA works the new value out itself (`newValue`: the synth's own pitch times the command's multiplier plus its
     offset) and a reset command comes back as the synth's own pitch. A command without it falls back to scaling
-    the pitch in force by `multiplier`."""
+    the pitch in force by `multiplier`, and one whose values cannot be read leaves the pitch in force."""
+    # newValue and multiplier read NVDA's synth and its config from the speech thread; during teardown or with a
+    # missing config key they raise (a KeyError, which getattr does not catch), and an exception here would stall the
+    # speech queue
     try:
         value = command.newValue
     except Exception:
-        # newValue reads NVDA's synth and its config from the speech thread; during teardown or with a missing
-        # config key that raises, and an exception here would stall the speech queue
         value = None
     if value is None:
-        value = current * (getattr(command, "multiplier", None) or 1)
+        try:
+            value = current * (getattr(command, "multiplier", None) or 1)
+        except Exception:
+            value = current
     return max(PITCH_MIN, min(PITCH_MAX, int(value)))
 
 
