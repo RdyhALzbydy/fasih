@@ -19,6 +19,7 @@
  *       int64 ids[n]   (tempo > 1: WSOLA speeds the sound up further, pitch kept)
  *        -> blocks of uint32 count + int16 samples[count], ending with uint32 0 (0xFFFFFFFF: the request failed).
  *           The first block is short (56 frames), so speech starts while the rest is still being made.
+ *   'H' uint32 whole -> uint32 1: 1, every piece is sent only once all of it is made (3.0).
  *   'C'  stop: the reply in progress ends at the next block with its uint32 0. Ignored when idle.
  *   'Q'  quit.
  * Plain C99; built with zig cc for Windows and Linux (build.sh). Riad Assoum (رياض أَسُّوم), PlanetBlindTech. */
@@ -246,6 +247,9 @@ static int16_t lim_step(float in) {
  * is made, and it can no longer run dry. On a fast computer that is after the first block (a few hundredths of a
  * second); on a slow one speech starts later but then runs without a break. */
 static int16_t *held; static int64_t held_n, held_cap;
+/* 3.0: "Wait before speaking" (Neural voice settings): a piece is sent only once all of it is made, so nothing inside
+ * it can run dry whatever the computer does; the driver then gives clauses, the next made while this one is heard */
+static int whole_mode;
 static int started;
 static int64_t sent_samples;
 static void send_now(const int16_t *p, int64_t n) {
@@ -441,7 +445,7 @@ static int speak(void) {
         made += e - s;
         a = b;
         if (size < 256) size *= 2;
-        if (!started && ok) {
+        if (!started && ok && !whole_mode) {
             /* the rest will take about spent/made per frame (its context included); the sound held back must last
              * longer than that, with a margin */
             double per = spent / (double)made;
@@ -572,6 +576,13 @@ int main(int argc, char **argv) {
         if (c == EOF || c == 'Q') break;
         if (c == 'C') continue;                  /* a stop that came after the reply ended */
         if (c == 'P') { if (phonemes() < 0) break; continue; }
+        if (c == 'H') {                          /* 3.0: 'H' uint32 whole -> uint32 1 */
+            uint32_t v;
+            if (!rd(&v, 4)) break;
+            whole_mode = v != 0;
+            wr_u32(1); fflush(out_f);
+            continue;
+        }
         if (c != 'S') break;
         stop_seen = 0;
         if (speak() < 0) break;

@@ -46,7 +46,8 @@ OUT_RATE = 24000            # Fasih's own voices' rate (and Phonon's)
 SETTINGS = "settings.json"
 # 3.0: Neural voices > Settings. denoise: the vocoder's noise reduction, 0..100 (10 = 0.025, what 2.2 always used);
 # max_pace: in tenths, how much faster the model itself may speak before the rest is time-scaled by WSOLA.
-DEFAULT_SETTINGS = {"denoise": 10, "max_pace": 15}
+# wait: each piece is heard only once all of it is made (the driver then gives clauses): it can never stop inside one
+DEFAULT_SETTINGS = {"denoise": 10, "max_pace": 15, "wait": True}
 DENOISE_FULL = 0.25         # the vocoder's strength at 100: past it Vocos eats into the voice itself
 DENOISE_DB = 14.3           # measured on Khaled and Mixer: each 1.0 of strength takes about this much loudness away
 _settings_cache = {}
@@ -652,6 +653,7 @@ class Host:
         # then share NVDA's player, which no longer waits for one to be heard before the other starts
         self.native = int(vocoder.get("rate", 22050))
         self.rate = OUT_RATE
+        self.whole = False                    # what the running host was told ('H'); a new host starts with 0
 
     def _start(self):
         flags = 0x08000000 if os.name == "nt" else 0          # CREATE_NO_WINDOW
@@ -686,6 +688,7 @@ class Host:
                 _nvda_espeak["broken"] = True
             raise RuntimeError("the neural voice could not be loaded")
         self.proc = p
+        self.whole = False                    # a new host holds nothing back whole until told
 
     def _uses_nvda_espeak(self):
         a = self._espeak_args()
@@ -722,6 +725,25 @@ class Host:
                     if n == 0xFFFFFFFF:
                         return ""
                     return _read(p.stdout, n).decode("utf-8", "replace") if n else ""
+            except (OSError, EOFError, struct.error):
+                _stop(p)
+                self.proc = None
+                raise
+
+    def set_whole(self, whole):
+        """3.0: tells the host whether a piece is sent only once all of it is made."""
+        whole = bool(whole)
+        with self.lock:
+            self.ensure()
+            if self.whole == whole:
+                return
+            p = self.proc
+            try:
+                p.stdin.write(b"H" + struct.pack("<I", 1 if whole else 0))
+                p.stdin.flush()
+                with _deadline(p, 30):
+                    _read(p.stdout, 4)
+                self.whole = whole
             except (OSError, EOFError, struct.error):
                 _stop(p)
                 self.proc = None
@@ -922,6 +944,7 @@ class Engine:
         # 10 dB louder, by speaker, so each catalogue entry carries its speakers' measured gains
         gains = self.host_entry(voice).get("gain_db") or KNOWN_GAINS.get(parse(voice)[0], [])
         gain *= 10.0 ** ((gains[spk] if spk < len(gains) else DEFAULT_GAIN_DB) / 20.0)
+        h.set_whole(st["wait"])
         denoise, keep = denoise_strength(st["denoise"])
         gain *= keep
         for block in h.speak(ids, spk, pace, pm, 0.0, denoise, gain, cancel, tempo):
@@ -972,6 +995,13 @@ class Engine:
         if s and s[-1] not in ".!?":
             s += "."                              # a clean ending, as for Arabic
         return [idmap[c] for c in s if c in idmap]
+
+    def whole_pieces(self):
+        """3.0: "Wait before speaking": each piece is heard only once it is all made, so the driver gives clauses."""
+        return bool(settings(self.base)["wait"])
+
+    def short_first(self):
+        return self.whole_pieces()
 
     def host_entry(self, voice):
         r = ready(self.base)

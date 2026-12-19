@@ -490,6 +490,17 @@ class AudioPlayer:
                 self.__q_cond.notify_all()
             if not live:
                 continue
+            if globals().get("_PROFILE"):
+                # 3.0: what is truly heard: with the timing log on, a stretch where NVDA's player had nothing left to play
+                # while speech went on (a stop the listener hears, inside a message or between two of its parts)
+                now = time.time()
+                end = getattr(self, "_heard_end", 0.0)
+                if end and 0.03 < now - end < 3.0:
+                    _prof("player: the sound ran out for %.0f ms, %.1f s into what was being said"
+                          % (1000 * (now - end), end - getattr(self, "_heard_t0", end)))
+                if not end or now - end >= 3.0:
+                    self._heard_t0 = now
+                self._heard_end = max(end, now) + len(data) / 2.0 / (self.__sample_rate or 24000)
             try:
                 if done is None:
                     player.feed(data)
@@ -503,6 +514,7 @@ class AudioPlayer:
                     self.__q_cond.notify_all()
 
     def _drop_queue(self):
+        self._heard_end = 0.0           # speech was stopped: what follows is not a stop inside it
         with self.__q_cond:
             self.__q_gen += 1
             self.__q = []
@@ -1292,6 +1304,30 @@ def _short_first(pieces, least=60):
     if not m or _letter_count(pieces[0][:m.start()]) < 6 or _letter_count(pieces[0][m.end():]) < 12:
         return pieces
     return [pieces[0][:m.end()].strip(), pieces[0][m.end():].strip()] + list(pieces[1:])
+
+
+_CLAUSE_END = re.compile("(?<=[،,؛;:])\\s+")
+
+
+def _clauses(pieces, longest=120):
+    """3.0: pieces for a voice that is heard only once a piece is all made ("Wait before speaking"): a sentence's
+    clauses, cut at a comma, a semicolon or a colon, and a clause longer than about `longest` letters cut at a space
+    near its middle, so each is made quickly while the one before it is heard. A cut falls between words, never
+    inside one."""
+    out = []
+    for p in pieces:
+        for c in _CLAUSE_END.split(p):
+            c = c.strip()
+            while _letter_count(c) > longest:
+                mid = len(c) // 2
+                cut = c.rfind(" ", 0, mid + len(c) // 4)
+                if cut < len(c) // 4:
+                    break
+                out.append(c[:cut].strip())
+                c = c[cut + 1:].strip()
+            if c:
+                out.append(c)
+    return out
 
 
 def _letter_count(t):
@@ -2104,12 +2140,13 @@ class SynthDriver(SynthDriver):
             # the model's own pause is trimmed with its trailing silence: between sentences, a pause as long as
             # the other voices make (shorter after a piece cut at a comma)
             end = pieces[k - 1].rstrip()[-1:]
-            ms = 380 if end in ".!?؟۔" else 160
+            # 3.0: a piece cut between two words (a long clause) goes on with no pause
+            ms = 380 if end in ".!?؟۔" else 160 if end in "،,؛;:" else 0
             ms -= getattr(engine, "TAIL_MS", 0)       # Cadence Pulse keeps about 100 ms of its own silence
             if getattr(engine, "PAUSE_FOLLOWS_RATE", False):
                 # 2.23: a Phonon voice's pause between sentences shortens with the rate, as Fasih's own voices' does
                 ms = int(ms / (2.0 ** ((rate - 50) / 50.0) * (2.3 if boost else 1.0)))
-            return ms
+            return max(0, ms)
 
         def pause_before(pieces, k):
             player.play(bytes(2 * (player_rate[0] * pause_ms(pieces, k) // 1000)))
@@ -2120,6 +2157,8 @@ class SynthDriver(SynthDriver):
             if not t:
                 return
             pieces = _neural_pieces(t, int(arabic_pipeline.options.get("piece_limit", 400)))
+            if getattr(engine, "whole_pieces", lambda: False)():
+                pieces = _clauses(pieces)
             if getattr(engine, "short_first", lambda: False)():
                 pieces = _short_first(pieces)
             if hasattr(engine, "speak_pieces"):

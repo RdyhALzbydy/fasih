@@ -3701,6 +3701,14 @@ class NeuralSettingsDialog(wx.Dialog):
 			"model speaking faster on its own sounds more natural but slurs sooner; 1.5x is the default."))
 		note3.Wrap(520)
 		sizer.Add(note3, flag=wx.LEFT | wx.RIGHT, border=8)
+		self.wait = wx.CheckBox(self, label=_("&Wait before speaking so speech never breaks"))
+		self.wait.SetValue(s["wait"])
+		sizer.Add(self.wait, flag=wx.ALL, border=8)
+		note4 = wx.StaticText(self, label=_("Checked: a long sentence is spoken clause by clause, and each clause is heard only "
+			"once all of it is made, while the next one is being made, so speech can never stop in the middle of a word. "
+			"Not checked: speech starts a little sooner, but a busy computer may stop it for a moment."))
+		note4.Wrap(520)
+		sizer.Add(note4, flag=wx.LEFT | wx.RIGHT, border=8)
 		buttons = self.CreateButtonSizer(wx.OK | wx.CANCEL)
 		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
 		self.Bind(wx.EVT_BUTTON, self.onOk, id=wx.ID_OK)
@@ -3715,7 +3723,8 @@ class NeuralSettingsDialog(wx.Dialog):
 			if m.get("vocoder") != self.vocoders[i][1]:
 				m["vocoder"] = self.vocoders[i][1]
 				self.nm.write_manifest(self.base, m)
-		self.nm.save_settings(self.base, {"denoise": int(self.denoise.GetValue()), "max_pace": 10 + self.pace.GetSelection()})
+		self.nm.save_settings(self.base, {"denoise": int(self.denoise.GetValue()), "max_pace": 10 + self.pace.GetSelection(),
+			"wait": self.wait.GetValue()})
 		self.EndModal(wx.ID_OK)
 
 
@@ -3765,8 +3774,8 @@ class PhononSettingsDialog(wx.Dialog):
 		self.smooth.SetValue(s.get("smooth_start", False))
 		sizer.Add(self.smooth, flag=wx.ALL, border=8)
 		note4 = wx.StaticText(self, label=_("Not checked: a Phonon voice starts as soon as its first sound is made, the quickest way. "
-			"Checked: on a computer that is only just fast enough for your speech rate, it first makes enough of the sentence "
-			"that it cannot run dry, so it starts later but never breaks."))
+			"Checked: a long sentence is spoken clause by clause, and each clause is heard only once all of it is made, while "
+			"the next one is being made, so speech can never stop in the middle of a word, whatever the computer is doing."))
 		note4.Wrap(520)
 		sizer.Add(note4, flag=wx.LEFT | wx.RIGHT, border=8)
 		self.overlap = wx.CheckBox(self, label=_("Make the &next sentence while this one is spoken"))

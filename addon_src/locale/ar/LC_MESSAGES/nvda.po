@@ -2385,9 +2385,6 @@ msgstr "أتريد أن يُنسى ما تعلّمه {voice} وأن يتعلّم
 msgid "&Wait before speaking so speech never breaks"
 msgstr "ا&نتظر قبل النطق كي لا ينقطع الكلام"
 
-msgid "Not checked: a Phonon voice starts as soon as its first sound is made, the quickest way. Checked: on a computer that is only just fast enough for your speech rate, it first makes enough of the sentence that it cannot run dry, so it starts later but never breaks."
-msgstr "غير محدَّد: يبدأ صوت فونون حالما يُصنع أول صوت منه، وهي الطريقة الأسرع. محدَّد: على حاسوب لا يكاد يجاري سرعة كلامك، يصنع أولًا من الجملة ما يكفي كي لا ينفد، فيبدأ متأخرًا لكنه لا ينقطع أبدًا."
-
 msgid "&Add voice file..."
 msgstr "إضافة &ملف صوت..."
 
@@ -2501,4 +2498,10 @@ msgstr "أقصى سرعة ي&نطق بها النموذج نفسه:"
 
 msgid "Beyond this speed, the sound is sped up afterwards, keeping the voice's pitch. A model speaking faster on its own sounds more natural but slurs sooner; 1.5x is the default."
 msgstr "فوق هذه السرعة يُسرَّع الصوت بعد صنعه مع الحفاظ على طبقته. والنموذج الذي يُسرع بنفسه يبدو أكثر طبيعية لكنه يُدغم الكلام أسرع؛ والقيمة الافتراضية 1.5x."
+
+msgid "Not checked: a Phonon voice starts as soon as its first sound is made, the quickest way. Checked: a long sentence is spoken clause by clause, and each clause is heard only once all of it is made, while the next one is being made, so speech can never stop in the middle of a word, whatever the computer is doing."
+msgstr "غير محدَّد: يبدأ صوت Phonon حالما يُصنع أول صوت له، وهي الطريقة الأسرع. محدَّد: تُنطق الجملة الطويلة جزءًا جزءًا، ولا يُسمع كل جزء إلا بعد أن يُصنع كاملًا، بينما يُصنع الجزء التالي، فلا يتوقف الكلام أبدًا في وسط كلمة مهما كان الحاسوب مشغولًا."
+
+msgid "Checked: a long sentence is spoken clause by clause, and each clause is heard only once all of it is made, while the next one is being made, so speech can never stop in the middle of a word. Not checked: speech starts a little sooner, but a busy computer may stop it for a moment."
+msgstr "محدَّد: تُنطق الجملة الطويلة جزءًا جزءًا، ولا يُسمع كل جزء إلا بعد أن يُصنع كاملًا، بينما يُصنع الجزء التالي، فلا يتوقف الكلام أبدًا في وسط كلمة. غير محدَّد: يبدأ الكلام أسرع قليلًا، لكن الحاسوب المشغول قد يوقفه لحظة."
 

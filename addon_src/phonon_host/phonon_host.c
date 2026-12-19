@@ -424,6 +424,11 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
             if (need <= 0) { need = 0; if (head >= least) sure = 1; }
         }
         if (!hold_mode) { need = 0; sure = 1; }      /* at once: the first sound goes as soon as it is made */
+        /* 3.0: "Wait before speaking" is certain, not estimated: a piece is heard only once all of it is made (at the
+         * end of the request), so nothing inside it can ever run dry, whatever the computer does meanwhile. The driver
+         * gives such voices short pieces (a sentence's clauses, its first clause alone) and makes the next one while
+         * this one is heard */
+        if (hold_mode) sure = 0;
         if (sure && (double)held_n / RATE >= need) {
             if (prof_f) fprintf(prof_f, "phonon: sound starts %.0f ms into the sentence, %lld of about %lld frames made, %.1f ms a frame (%.1f ms of sound each), %.0f ms held back\n",
                                 1000 * (now_s() - rq.t0), (long long)rq.frames_in, (long long)rq.frames_est, 1000 * per, 1000 * out_per, 1000.0 * held_n / RATE);
@@ -500,7 +505,11 @@ static int speak(void) {
         wr_u32(0xFFFFFFFFu); fflush(out_f); return 1;
     }
     chain(NULL, 0, 1);
-    if (!started) release_held();
+    if (!started) {
+        if (prof_f && hold_mode) fprintf(prof_f, "phonon: the whole piece made before it is heard, %.0f ms into the sentence, %.0f ms of sound\n",
+                                         1000 * (now_s() - rq.t0), 1000.0 * held_n / RATE);
+        release_held();
+    }
     if (prof_f) fprintf(prof_f, "phonon: %lld letters, %lld frames made in %.0f ms (%.1fx as fast as spoken)\n", (long long)rq.letters,
                         (long long)rq.frames_in, 1000 * rq.spent, rq.spent > 0 ? rq.frames_in * 0.080 / rq.spent : 0.0);
     wr_u32(0);

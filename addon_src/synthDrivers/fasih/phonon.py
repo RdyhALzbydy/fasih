@@ -735,9 +735,13 @@ class Engine:
     CACHE_LETTERS = 20             # 3.0: texts this short are kept once made ("زر", "رابط", a letter, a menu item)
     CACHE_BYTES = 16 * 1024 * 1024
     def short_first(self):
-        """3.0: whether the driver sends the first clause of a long piece on its own (it starts sooner). Not with "Wait
-        before speaking": the clause then could end before the rest was ready, a break that setting promises never comes."""
-        return not settings(self.base)["smooth_start"]
+        """3.0: the driver sends the first clause of a long piece on its own, so it starts sooner (with "Wait before
+        speaking", the next clause is made while it is heard)."""
+        return True
+
+    def whole_pieces(self):
+        """3.0: "Wait before speaking": each piece is heard only once it is all made, so the driver gives clauses."""
+        return bool(settings(self.base)["smooth_start"])
 
     def __init__(self, module_dir, base=None):
         self.module_dir = module_dir
