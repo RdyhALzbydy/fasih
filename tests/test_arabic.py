@@ -26,6 +26,13 @@ for src, want in [("مَرْحَبًا.", "مَرْحَبَا."), ("مَدْرَ
 for src, want in [("ثُمَّ.", "ثُمّ."), ("حَقٌّ.", "حَقّ.")]:
     check("waqf shadda " + src, ar_prep.pausal_ending(src), want)
 # accusative -an on a hamza after alif is read, as on an alif; other mid-phrase tanween is dropped
+# 3.0: hamzat al-wasl (no test before): the article and the closed wasl list join, a sukun before them takes its
+# helping vowel; an alif written without its hamza gets the hamza back where the word is known or vowelled
+for src, want in [("مِنْ الصَّبْرِ", "مِنَ ٱلصَّبْرِ"), ("قال ابن خلدون", "قال ٱبن خلدون"), ("ثُمَّ اكْتُبْ", "ثُمَّ ٱكْتُبْ"),
+                  ("فِي البَيْتِ", "فِ ٱلبَيْتِ"), ("قَالَ انَا احْمَد", "قَالَ أنَا أحْمَد"), ("ذهبت الى البيت", "ذهبت إلى ٱلبيت"),
+                  ("قَالَ اِلَى", "قَالَ إِلَى"), ("قَالَ اَكْتُبُ", "قَالَ أَكْتُبُ"), ("انا هنا", "أنا هنا"),
+                  ("وَهُوَ ٱلرَّحِيمُ", "وَهُوَ ٱلرَّحِيمُ"), ("رأيت اخر يوم", "رأيت آخر يوم")]:
+    check("wasl " + src, ar_prep.mark_wasl(src), want)
 check("light case keeps -an after alif and hamza", ar_prep.light_case("فَبِنَاءً عَلَى طَلَبِكُمْ"), "فَبِنَاءً عَلَى طَلَبِكُمْ")
 check("light case keeps -an on a hamza over alif", ar_prep.light_case("ارْتَكَبَ خَطَأً كَبِيرًا هُنَا"), "ارْتَكَبَ خَطَأً كَبِيرًا هُنَا")
 check("light case drops mid-phrase tanween", ar_prep.light_case("كِتَابٌ جَدِيدٌ هُنَا"), "كِتَاب جَدِيد هُنَا")
@@ -488,9 +495,13 @@ check("en: a.m. inside a sentence", _ep.prepare("At 9:30 a.m. sharp."), "At nine
 # 2.23 (issue 15): the driver never cuts at a dot after a digit (an ordinal's, a number's)
 _src = open(os.path.join(REPO, "addon_src", "synthDrivers", "fasih", "__init__.py"), encoding="utf-8").read()
 _ns2 = {"re": re, "_sentence_groups": lambda p: [p]}
-exec(_src[_src.index("# 2.23: a dot right after a digit"):_src.index("\n", _src.index("_SENT_END_RUN = "))], _ns2)
+exec(_src[_src.index("# 2.23: a dot right after a digit"):_src.index("\n\n", _src.index("_SENT_END_RUN = "))], _ns2)
 exec(_src[_src.index("def _sentences"):_src.index("# 2.0.1: the engine drops")], _ns2)
 check("sentences: not cut at an ordinal", len(_ns2["_sentences"]("Bu bina Osmanlı döneminde yapıldı ve 21. yüzyılın başında onarıldı.")), 1)
+check("sentences: German ordinal before a month", len(_ns2["_sentences"]("Am 3. Oktober 1990 kam er nach einer langen Reise endlich heim.")), 1)
+# 3.0: a sentence that ends with a number ends there, in Arabic and English (it ran into the next one in 2.23)
+check("sentences: Arabic sentence ending in a number", len(_ns2["_sentences"]("بنى أهل القرية المدرسة القديمة عام 1990. ثم عاد إلى البيت بعد ذلك بسنين.")), 2)
+check("sentences: English sentence ending in a number", len(_ns2["_sentences"]("He waited beside the old school, at item 4. Then he went home quietly.")), 2)
 check("sentences: still cut at a sentence end", len(_ns2["_sentences"]("هذه جملة أولى طويلة بما يكفي. وهذه جملة ثانية طويلة أيضا.")), 2)
 for _t, _w in [("$12.50", "12 dollars and 50 cents"), ("€20", "20 euros"), ("1990s", "nineteen nineties"),
                ("2026-12-04", "the fourth of December twenty twenty-six"), ("Ctrl+Alt+Del", "Control Alt Delete"),
@@ -536,8 +547,12 @@ _u["__file__"] = os.path.join(REPO, "addon_src", "arabic_pipeline.py")
 exec("import os\n_FIXED=None", _u)
 _u["_fixed_table"].__globals__["__file__"] = _u["__file__"]
 for _t, _w in [("مَٰلِكِ يَوۡمِ ٱلدِّينِ", "مَالِكِ يَوْمِ ٱلدِّينِ"), ("ذَٰلِكَ ٱلۡكِتَٰبُ", "ذَالِكَ ٱلْكِتَابُ"), ("إِنَّهُۥ", "إِنَّهُو"),
-               ("ٱلصَّلَوٰةَ", "ٱلصَّلَاةَ"), ("عَلَىٰ هُدٗى", "عَلَى هُدًى"), ("أُو۟لَٰٓئِكَ", "أُلَآئِكَ"), ("رَبِّهِمۡۖ وَ", "رَبِّهِمْ وَ")]:
+               ("ٱلصَّلَوٰةَ", "ٱلصَّلَاةَ"), ("عَلَىٰ هُدٗى", "عَلَى هُدًى"), ("أُو۟لَٰٓئِكَ", "أُلَائِكَ"), ("رَبِّهِمۡۖ وَ", "رَبِّهِمْ وَ")]:
     check("Uthmani: " + _t, _u["_uthmani"](_t), _w)
+# 3.0: a madda on a long alif only lengthens it; at a word's start the alif with madda is آ
+for _t, _w in [("ٱلسَّمَا\u0653ءِ", "ٱلسَّمَاءِ"), ("ٱلضَّا\u0653لِّينَ", "ٱلضَّالِّينَ"), ("جَا\u0653ءَ", "جَاءَ"),
+               ("ا\u0653لْ", "آلْ")]:
+    check("Uthmani madda: " + _t, _u["_uthmani"](_t), _w)
 _u["options"]["proofing"] = True
 check("proofreading: a verse number is set apart", "، ٣،" in _u["_uthmani"]("ٱلدِّينِ ۝٣ إِيَّاكَ"), True)
 check("proofreading: صلى is a pause", "،" in _u["_uthmani"]("رَبِّهِمۡۖ وَ"), True)

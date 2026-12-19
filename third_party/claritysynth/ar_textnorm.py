@@ -395,7 +395,7 @@ _SYMBOLS = {
 # NOT listed, because they cannot be told apart from a normal word without a
 # terminating dot.
 _ABBREV = {
-    "أ.د": "أستاذ دكتور", "ص.ب": "صندوق بريد",
+    "أ.د.": "أستاذ دكتور", "أ.د": "أستاذ دكتور", "ص.ب": "صندوق بريد",
     "ق.م": "قبل الميلاد", "ب.م": "بعد الميلاد", "إلخ": "إلى آخره",
     "ا.هـ": "انتهى",
     "د.": "دكتور", "م.": "مهندس", "أ.": "أستاذ",
@@ -418,10 +418,17 @@ def _x_dates(t, opts):
     if not opts.get("dates"):
         return t
 
-    def repl(m):
-        d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
+    def repl(m, year_first=False):
+        if year_first:
+            y, mo, d = m.group(1), int(m.group(2)), int(m.group(3))
+        else:
+            d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
         if not (1 <= d <= 31 and 1 <= mo <= 12):
-            return m.group(0)
+            # 3.0: the American order (12/19/2026): a "month" over 12 with a day of 12 or less is the other way round
+            if not year_first and 1 <= d <= 12 and 13 <= mo <= 31:
+                d, mo = mo, d
+            else:
+                return m.group(0)
         y = int(y)
         if y < 100:                       # 25/7/26 -> 2026 heuristic
             y += 2000 if y < 50 else 1900
@@ -449,6 +456,8 @@ def _x_dates(t, opts):
                lambda m: "%s من %s%s" % (_ordinal_def(int(m.group(1))), m.group(2),
                                         (" " + _cardinal(m.group(3), gen=True)) if m.group(3) else "")
                if 1 <= int(m.group(1)) <= 31 else m.group(0), t)
+    # 3.0: year first with slashes (2026/12/19; with dashes it is turned round before this)
+    t = re.sub(r"\b(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})\b", lambda m: repl(m, True), t)
     # d/m/y or d-m-y with 1-2 digit day/month and 2-4 digit year
     t = re.sub(r"\b(\d{1,2})[/\-](\d{1,2})[/\-](\d{2,4})\b", repl, t)
     return t
@@ -457,7 +466,9 @@ def _x_dates(t, opts):
 def _x_times(t, opts):
     if not opts.get("times"):
         return t
-    period_words = r"(?:صباحا|صباحًا|صباحاً|مساء|مساءً|مساءا|ظهرا|ظهرًا|ليلا|ليلًا|فجرا|فجرًا|عصرا|عصرًا|ص|م)(?![\u0621-\u064A])"
+    # 3.0: AM and PM too (3:30 PM was read "صباحا PM", the English left as it was)
+    period_words = (r"(?:صباحا|صباحًا|صباحاً|مساء|مساءً|مساءا|ظهرا|ظهرًا|ليلا|ليلًا|فجرا|فجرًا|عصرا|عصرًا|ص|م)(?![\u0621-\u064A])"
+                    r"|(?:[AaPp]\.?[Mm]\.?)(?![A-Za-z])")
 
     def hour_name(hh):
         # 2.1: one o'clock is الساعة الواحدة, not الأولى (the ordinal is for the first hour of a period)
@@ -475,6 +486,12 @@ def _x_times(t, opts):
     def written(given, h, period):
         """The part of the day written after the time, unless the 24-hour value says otherwise (15:30 ص)."""
         g = given.strip()
+        if re.fullmatch(r"[AaPp]\.?[Mm]\.?", g):
+            g = "صباحا" if g[0] in "Aa" else "مساء"
+            if h >= 13 or h == 0:
+                return period
+            if h == 12:
+                return "ظهرا" if g == "مساء" else "ليلا"
         g = {"ص": "صباحا", "م": "مساء"}.get(g, g)
         if (h >= 13 or h == 0) and g.startswith(("ص", "فجر")):
             return period
@@ -861,7 +878,11 @@ def normalize(text, opts=None):
         # 2.1: 1.500.000 (dots between groups of three, as in Lebanon) is a thousands separator, not a version
         t = re.sub(r"(?<![\d.])\d{1,3}(?:\.\d{3}){2,}(?![\d.])", lambda m: m.group(0).replace(".", ""), t)
         t = re.sub(r"(?<![\d.])(\d{1,3})\.(\d{3})(?=\s*(?:ل\.ل|ليرة|ل\.س|دينار|ريال|درهم|جنيه|\$|€))", r"\1\2", t)
+        # 3.0: a decimal comma before a scale word (1,5 مليون, 2,75 مليار): one number, not two
+        t = re.sub(r"(?<![\d,.])(\d{1,3}),(\d{1,2})(?=\s*(?:مليون|ملايين|مليار|مليارات|ألف|آلاف|بالمئة|بالمائة|%))", r"\1.\2", t)
         # dates written year first (2026-12-05) or with dots (05.12.2026) are dates, not sums or versions
+        # 3.0: an ISO time stamp (2026-12-19T10:30): the date, then the time after الساعة (the T went to the English voice)
+        t = re.sub(r"(?<![\d./-])(\d{4})-(\d{1,2})-(\d{1,2})T(?=\d{1,2}:\d{2})", r"\3/\2/\1 الساعة ", t)
         t = re.sub(r"(?<![\d./-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d./-])", r"\3/\2/\1", t)
         t = re.sub(r"(?<![\d./])(\d{1,2})\.(\d{1,2})\.(\d{4})(?![\d.])", r"\1/\2/\3", t)
         # codes and phone numbers are read digit by digit: رمز التحقق 482913, 71-234567, 03 123 456
@@ -902,9 +923,11 @@ def normalize(text, opts=None):
         t = re.sub(r"((?:ال)?(?:إصدار|اصدار|نسخة|تحديث)\s+|[vV]\s?)(\d+)\.(\d+)(?![\d.])",
                    lambda m: m.group(1) + _cardinal(m.group(2)) + " نقطة " + _cardinal(m.group(3)), t)
         # list letters: "أ) صواب" -> "ألف، صواب"
-        t = re.sub(r"(?:(?<=^)|(?<=\n))\s*([أبجدهوزحطي])[).-]\s+",
+        # (3.0: not د. and م. at a line's start: those are the titles دكتور and مهندس, «د. علي حسن», far more often than
+        # a list's fourth or thirteenth item)
+        t = re.sub(r"(?:(?<=^)|(?<=\n))\s*(?:([أبجدهوزحطي])[)-]|([أبجهوزحطي])\.)\s+",
                    lambda m: {"أ": "أَلِفْ", "ب": "بَاءْ", "ج": "جِيمْ", "د": "دَالْ", "ه": "هَاءْ", "و": "وَاوْ", "ز": "زَايْ",
-                              "ح": "حَاءْ", "ط": "طَاءْ", "ي": "يَاءْ"}[m.group(1)] + "، ", t)
+                              "ح": "حَاءْ", "ط": "طَاءْ", "ي": "يَاءْ"}[m.group(1) or m.group(2)] + "، ", t)
         # units after a number
         for u, w in ((r"كم\s*/\s*س(?:اعة)?", "كيلومتر في الساعة"), (r"كم", "كيلومتر"), (r"سم", "سنتيمتر"), (r"مم", "مليمتر"),
                      (r"كغ|كجم", "كيلوغرام"), (r"غ|جم", "غرام"), (r"مل", "مليلتر"), (r"ل(?!\.)", "لتر"), (r"م²", "متر مربع"),

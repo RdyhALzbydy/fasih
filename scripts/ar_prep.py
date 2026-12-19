@@ -127,6 +127,46 @@ def _short_before_wasl(word: str) -> str:
     return word
 
 
+# 3.0: a word-initial alif written without its hamza is not always hamzat al-wasl. Most chat and web Arabic leaves the
+# hamza out (انا، الى، احمد), and every such alif after another word became a wasla, so انا احمد was read "na ḥmad".
+# Now: these common words get their hamza back; the article and the closed wasl list stay wasl; a vowel the diacritizer
+# put on the alif means a hamza (fatha or damma: أ, kasra: إ); with none, the alif stays wasl as before (imperatives
+# such as اكتب, and maṣdars such as اجتماع, are wasl, and cannot be told from a hamza by their letters alone).
+_QAT = {"انا": "أنا", "الى": "إلى", "ان": "أن", "او": "أو", "اي": "أي", "اذا": "إذا", "اذ": "إذ", "الا": "إلا",
+        "اما": "أما", "انت": "أنت", "انتم": "أنتم", "انتما": "أنتما", "انتن": "أنتن", "اين": "أين", "امس": "أمس",
+        "اول": "أول", "اولى": "أولى", "اخ": "أخ", "اخي": "أخي", "اخت": "أخت", "اختي": "أختي", "اب": "أب", "ابي": "أبي",
+        "ام": "أم", "امي": "أمي", "احمد": "أحمد", "ارض": "أرض", "اكثر": "أكثر", "اقل": "أقل", "احد": "أحد",
+        "احدى": "إحدى", "اخرى": "أخرى", "اخر": "آخر", "اهل": "أهل", "امام": "أمام", "اثناء": "أثناء", "انه": "أنه",
+        "انها": "أنها", "اننا": "أننا", "اني": "أني", "انني": "أنني", "ايضا": "أيضا", "اعرف": "أعرف", "اريد": "أريد",
+        "احب": "أحب", "اكون": "أكون", "امر": "أمر", "اسرة": "أسرة", "اسبوع": "أسبوع", "اسماء": "أسماء", "اطفال": "أطفال",
+        "اكبر": "أكبر", "اصغر": "أصغر", "افضل": "أفضل", "احسن": "أحسن", "اسئلة": "أسئلة", "اجل": "أجل", "امين": "أمين",
+        "ايام": "أيام", "ايها": "أيها", "اية": "أية", "انسان": "إنسان", "اسلام": "إسلام", "اذن": "إذن", "ابراهيم": "إبراهيم",
+        "اسماعيل": "إسماعيل", "اسحاق": "إسحاق", "ادريس": "إدريس", "الياس": "إلياس"}
+_WASL_WORDS = {"ابن", "ابنة", "ابنا", "ابنان", "ابنين", "اسم", "اسمه", "اسمها", "اسمي", "اسمك", "امرأة", "امرؤ",
+               "امرئ", "امرأ", "اثنان", "اثنين", "اثنتان", "اثنتين", "ايم", "ايمن", "است"}
+_MARK_AFTER_ALEF = re.compile("^" + ALEF + "\u0651?([\u064e\u064f\u0650])") if "ALEF" in dir() else None
+
+
+def _hamza_alif(w: str):
+    """A word starting with a bare alif, written without its hamza: the word with its hamza back, or None if the alif is
+    (or may be) hamzat al-wasl."""
+    bare = re.sub("[" + MARKS + "\u0640]", "", w)
+    if bare in _QAT:
+        # the hamza on the alif, the diacritizer's marks kept on the rest of the word
+        rest = w[1:]
+        h = _QAT[bare][0]
+        if h == "\u0622":                          # آ: the long vowel is in the letter, no mark on it
+            rest = re.sub("^[" + MARKS + "]+", "", rest)
+            return h + rest[1:] if rest[:1] == ALEF else h + rest
+        return h + rest
+    if bare.startswith("\u0627\u0644") or bare in _WASL_WORDS:
+        return None
+    m = re.match("^" + ALEF + "\u0651?([\u064e\u064f\u0650])", w)
+    if m:
+        return ("\u0625" if m.group(1) == "\u0650" else "\u0623") + w[1:]
+    return None
+
+
 def mark_wasl(text: str, shorten: bool = True) -> str:
     """Hamzat al-wasl in connected speech. shorten=False (2.23, for Phonon voices, which were trained on ordinary spelling)
     keeps a long vowel before it as written (فِي ٱلْبَيْتِ, not فِ ٱلْبَيْتِ); the helping vowels are given either way."""
@@ -146,7 +186,10 @@ def mark_wasl(text: str, shorten: bool = True) -> str:
             continue
         # 2.23: a word already written with the wasla (ٱللَّه, as the fixed-word table writes it) joins too: the
         # sukun before it takes its helping vowel (مِنَ ٱللَّه) and a long vowel before it is shortened (عَلَى ٱللَّه)
-        if prev_word and (w.startswith(ALEF) or w.startswith(WASLA)):
+        hw = _hamza_alif(w) if w.startswith(ALEF) else None
+        if hw is not None:
+            w = hw                                  # a hamza, not a wasla: the word stands on its own
+        elif prev_word and (w.startswith(ALEF) or w.startswith(WASLA)):
             if w.startswith(ALEF):
                 w = WASLA + re.sub("^[" + MARKS + "]+", "", w[1:])
             if last is not None:

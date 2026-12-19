@@ -344,16 +344,37 @@ class _Damaged(Exception):
 	pass
 
 
+class _Mismatch(_Damaged):
+	"""3.0: the whole file came, but it is not the one the voice list describes (the list is out of date)."""
+
+
+class _NoSpace(Exception):
+	def __init__(self, need):
+		super().__init__(need)
+		self.need = need
+
+
 def _plain_download_error(e):
 	"""2.2: a download failure in a sentence the user can act on; the technical detail stays in the log."""
 	import errno
+	# 3.0: each says what to do: retrying helps a cut-off download, never a list that describes another file
+	if isinstance(e, _Mismatch):
+		return _("The file on the server is not the one the voice list describes, so trying again will not help. "
+			"The list is probably out of date: please tell the developer (Tools > Fasih > Report a problem).")
+	if isinstance(e, _NoSpace):
+		return _("There is not enough free space on the disk: about {size} is needed. Free some space and try again.").format(
+			size=_size(e.need))
 	if isinstance(e, _Damaged):
-		return _("The file arrived damaged. Try again.")
+		return _("The download was cut off or damaged. Try again.")
 	if isinstance(e, OSError) and getattr(e, "errno", None) in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
 		return _("There is not enough free space on the disk.")
 	if isinstance(e, (requests.ConnectionError, requests.Timeout)):
 		return _("Fasih could not reach the internet. Check your connection and try again.")
 	if isinstance(e, requests.HTTPError):
+		code = getattr(getattr(e, "response", None), "status_code", None)
+		if code in (404, 410):
+			return _("The file is no longer on the server; it may have been moved or removed. Please tell the developer "
+				"(Tools > Fasih > Report a problem).")
 		return _("The server did not send the file. Try again later.")
 	if isinstance(e, OSError):
 		return _("Fasih could not write the file to its settings folder.")
@@ -389,7 +410,15 @@ class _Downloader(threading.Thread):
 				except Exception:
 					sizes.append(None)
 			self.total = sum(sizes) if all(sizes) else None
-			for key, url, md5, *rest in self.items:
+			# 3.0: room for the download and for unpacking it (about twice its size), checked before it starts
+			if self.total:
+				try:
+					need = int(self.total * 2.2) + 50 * 1024 * 1024
+					if shutil.disk_usage(self.folder).free < need:
+						raise _NoSpace(need)
+				except OSError:
+					pass
+			for (key, url, md5, *rest), expected in zip(self.items, sizes):
 				sha = rest[0] if rest else None
 				if self.cancel.is_set():
 					return
@@ -421,7 +450,8 @@ class _Downloader(threading.Thread):
 									self._progress(len(chunk))
 					# 2.2: Fasih's own voices carry a SHA-256 in voices.json; RHVoice's catalogue still gives an MD5
 					if (sha and digest256.hexdigest() != sha.lower()) or (md5 and digest.digest() != base64.b64decode(md5)):
-						raise _Damaged()
+						# all of it came (as long as the server said): the list describes another file
+						raise _Mismatch() if expected and got == expected else _Damaged()
 					os.replace(str(part), str(path))
 				finally:
 					try:

@@ -223,9 +223,17 @@ _CODES = {"USD": "دولار", "EUR": "يورو", "GBP": "جنيه إسترلي�
 _AMOUNT_CODE = re.compile(r"(?<=[\u0621-\u064A\u064B-\u0652]\s)(\d[\d,]*(?:\.\d+)?)\s*(" + "|".join(_CODES) + ")(?![A-Za-z])")
 
 
+# 3.0: a clock time with AM/PM right after an Arabic word, without «الساعة» (موعدنا 3:30 PM), and a temperature in
+# Latin letters (12°C): both were cut off as English (the C taken before the unit rule could see it)
+_TIME_AMPM_AFTER_AR = re.compile(r"(?<=[\u0621-\u064A\u064B-\u0652]\s)(\d{1,2}:\d{2})\s*([AaPp])\.?\s?[Mm]\.?(?![A-Za-z])")
+_TEMP_LATIN = re.compile(r"(\d)\s*\u00b0\s*([CF])(?![A-Za-z])")
+
+
 def _arabic_attached(text):
     ampm = lambda m: m.group(1) + (" \u0635\u0628\u0627\u062d\u064b\u0627" if m.group(2) in "Aa" else " \u0645\u0633\u0627\u0621\u064b")
     text = _CLOCK_AMPM_AR.sub(ampm, _CLOCK_AMPM.sub(ampm, text))
+    text = _TIME_AMPM_AFTER_AR.sub(ampm, text)
+    text = _TEMP_LATIN.sub(lambda m: m.group(1) + (" درجة مئوية" if m.group(2) == "C" else " درجة فهرنهايت"), text)
     return _AMOUNT_CODE.sub(lambda m: m.group(1) + " " + _CODES[m.group(2)], text)
 
 
@@ -301,6 +309,7 @@ def process(text, diacritize=True, is_cancelled=None):
         text = new
     # 2.2: the user's entries first, then the default rules, each on the text as written: what an entry produced is not
     # rewritten by another entry or by a default rule (it still goes through the diacritizer and the rest)
+    typed = text                              # 3.0: as the writer sent it, before any dictionary entry
     frozen = []
     _provenance.rec["user"] = frozen          # what the user's entries produced (filled by the call below)
     try:
@@ -353,7 +362,7 @@ def process(text, diacritize=True, is_cancelled=None):
     # Latin islands are put back, not on them: "iPhone 15 Pro" stays one English island instead of "iPhone", Arabic
     # digit names, "Pro"
     try:
-        return _unprotect(_engine_punct(_arabic_core(out, diacritize, pt, ar_prep, is_cancelled)), keep)
+        return _unprotect(_engine_punct(_arabic_core(out, diacritize, pt, ar_prep, is_cancelled, typed)), keep)
     except Exception:
         return _unprotect(_engine_punct(out), keep)
 
@@ -673,13 +682,17 @@ def _uthmani(text):
     t = re.sub("\u0640([\u064B-\u0652]*)\u0654", "\u0621\\1", t)
     t = re.sub("([\u0627\u0648\u064A\u0649])([\u064B-\u0652]*)\u0654", lambda m: {"\u0627": "\u0623", "\u0648": "\u0624",
                "\u064A": "\u0626", "\u0649": "\u0626"}[m.group(1)] + m.group(2), t)
-    t = re.sub("\u0627([\u064B-\u0652]*)\u0653", "\u0622\\1", t)      # ٱلسَّمَآءِ: alif with madda
+    # 3.0: a madda on an alif that is already a long vowel (after a fatha: ٱلسَّمَآءِ، ٱلضَّآلِّينَ، أُو۟لَٰٓئِكَ) only says to
+    # hold it longer: the alif stays a plain long a. It was made آ (a hamza and a long a): s s a m a Q aa Q, a glottal
+    # stop inside ٱلضَّآلِّينَ, a syllable more in أُو۟لَٰٓئِكَ. Elsewhere (a word's start) the alif with madda is آ.
+    t = re.sub("(?<=\u064E)\u0627\u0653|(?<=\u064E\u0651)\u0627\u0653", "\u0627", t)
+    t = re.sub("\u0627([\u064B-\u0652]*)\u0653", "\u0622\\1", t)
     t = t.replace("\u0653", "").replace("\u0654", "\u0621")
     t = re.sub("\u060c\\s*\u060c", "\u060c", t)
     return t
 
 
-def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None):
+def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None, typed=None):
     out = _step(_uthmani, out)
     out = _step(pt.normalize_presentation_forms, out)
     out = _ABD.sub("\\1 ", out)        # names written joined: عبدالله -> عبد الله
@@ -697,8 +710,12 @@ def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None):
     except AttributeError:
         pass
     # 2.1: a fully vowelled text (the Qur'an, poetry, hadith, school books) keeps the case endings its author wrote
-    letters = len(re.findall("[\u0621-\u064A]", out))
-    vowelled = letters > 3 and len(_MARKS_RE.findall(out)) >= 0.6 * letters
+    # 3.0: judged on the text as the writer sent it. A dictionary phrase is fully vowelled (السلام عليكم ورحمة الله
+    # وبركاته, بسم الله الرحمن الرحيم): judged after it, a sentence holding a greeting counted as vowelled, and lost the
+    # fixed words, the phrase breaks and the light case endings (يا خالد left unfixed, السلامُ kept its -u)
+    typed = out if typed is None else typed
+    letters = len(re.findall("[\u0621-\u064A]", typed))
+    vowelled = letters > 3 and len(_MARKS_RE.findall(typed)) >= 0.6 * letters
     # 2.23: a Phonon voice that reads with its own diacritics: no diacritizer, and none of the words it would vowel
     own = bool(options.get("skip_diacritizer"))
     if diacritize and not own and _boot():

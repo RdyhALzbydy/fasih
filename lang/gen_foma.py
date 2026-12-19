@@ -134,8 +134,9 @@ define Wasl
 # 2.23 (B5): two more left contexts for the article's lam before a sun letter: after a geminate lām
 # (لِّلنَّاسِ) and after the لِ prefix with a prefix in front of it (وَلِلرَّسُولِ). Both left the lam
 # unassimilated (l l i l n n aa s i, w a l i l r r ...).
+# 3.0: and after يَا written joined to the article (يَاللَّه): its lam was read too, three lams (y aa l l l aa h).
 define SunLam
-  [{q(LAM)} -> 0 || [.#. "Q" "a" | .#. "Q" ShortV | .#. | .#. PrefixC ShortV | .#. PrefixC ShortV PrefixC ShortV | .#. {q(LAM)} {K} | .#. {q(LAM)} {SH} {K} | .#. PrefixC ShortV {q(LAM)} {K}] _ Cons {SH} ] ;
+  [{q(LAM)} -> 0 || [.#. "Q" "a" | .#. "Q" ShortV | .#. | .#. PrefixC ShortV | .#. PrefixC ShortV PrefixC ShortV | .#. {q(LAM)} {K} | .#. {q(LAM)} {SH} {K} | .#. PrefixC ShortV {q(LAM)} {K} | .#. "ي" {F} "ا"] _ Cons {SH} ] ;
 
 # 3. the name of God: (al)lah / lillah -> l l aa h
 define Allah [{F} -> "aa" || {q(LAM)} {SH} _ {q(HEH)} Mark* .#. ] ;

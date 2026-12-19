@@ -2465,3 +2465,16 @@ msgstr "تعذّر نطق {n} جزء وتُركت. هي مذكورة في ملف
 msgid "Phonon voices are optional and are not part of Fasih: Gradium's Phonon model, with the runtime and language packs OnjLouis publishes for his Phonon add-on. The list below is what they publish today; nothing is downloaded until you check it and press Download. The engine comes with English, French, German, Spanish and Portuguese voices; Arabic and other languages are packs. Arabic Phonon voices are Fasih voices and read Fasih's diacritics and yours; the others are secondary voices, which read Latin text. They run in a separate program, never inside NVDA, and are not for commercial use (CC BY-NC 4.0). On a processor with AVX2 (most from 2013 on), Fasih adds its own faster build of the engine, and Arabic comes with Gradium's smaller 8-bit model. Add voice file adds a voice made for an installed language, such as one you cloned."
 msgstr "أصوات Phonon اختيارية وليست جزءًا من فصيح: نموذج Phonon من شركة Gradium، مع المحرك وحزم اللغات التي ينشرها OnjLouis لإضافته Phonon. القائمة أدناه هي ما ينشرونه اليوم؛ ولا يُنزَّل شيء حتى تحدِّده وتضغط «تنزيل المحدَّد». يأتي المحرك بأصوات إنجليزية وفرنسية وألمانية وإسبانية وبرتغالية، والعربية وغيرها من اللغات حِزَم. أصوات Phonon العربية أصواتٌ لفصيح، تقرأ تشكيل فصيح وتشكيلك أنت؛ والأخرى أصوات ثانوية تقرأ النص اللاتيني. تعمل في برنامج مستقل، لا داخل NVDA أبدًا، وهي للاستعمال غير التجاري فقط (CC BY-NC 4.0). على المعالج الذي يدعم AVX2 (معظم المعالجات منذ 2013) يضيف فصيح نسخته الأسرع من المحرّك، وتأتي العربية مع نموذج Gradium الأصغر بدقة 8 بت. يضيف زر «إضافة ملف صوت» صوتًا مصنوعًا للغة مثبّتة، مثل صوت استنسخته."
 
+msgid "The file on the server is not the one the voice list describes, so trying again will not help. The list is probably out of date: please tell the developer (Tools > Fasih > Report a problem)."
+msgstr "الملف الموجود على الخادم ليس الملف الذي تصفه قائمة الأصوات، لذلك لن تفيد إعادة المحاولة. القائمة على الأرجح قديمة: يُرجى إبلاغ المطوّر (أدوات > فصيح > الإبلاغ عن مشكلة)."
+
+#, python-brace-format
+msgid "There is not enough free space on the disk: about {size} is needed. Free some space and try again."
+msgstr "لا توجد مساحة كافية على القرص: يلزم نحو {size}. حرّر بعض المساحة ثم أعد المحاولة."
+
+msgid "The download was cut off or damaged. Try again."
+msgstr "انقطع التنزيل أو وصل الملف تالفًا. أعد المحاولة."
+
+msgid "The file is no longer on the server; it may have been moved or removed. Please tell the developer (Tools > Fasih > Report a problem)."
+msgstr "لم يعد الملف موجودًا على الخادم؛ ربما نُقل أو حُذف. يُرجى إبلاغ المطوّر (أدوات > فصيح > الإبلاغ عن مشكلة)."
+

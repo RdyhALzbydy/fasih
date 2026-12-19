@@ -1028,7 +1028,13 @@ _SENT_END = re.compile("[.!?\u061f\u06d4]+[\"'\u00bb\u201d)\\]]*(?:\\s+|$)|\n\\s
 _SOFT_CUT = re.compile("[,;:\u060c\u061b]\\s+|\\s+")
 # 2.23: a dot right after a digit is not a place to cut: it is often an ordinal's (21. yüzyıl, 3. Oktober) or a
 # number's, and each piece is prepared on its own, so the ordinal lost its ending and the sentence was broken in two
-_SENT_END_RUN = re.compile("(?:(?<![0-9])\\.|[!?\u061f\u06d4])(?:\\s*[.!?\u061f\u06d4])*[\"'\u00bb\u201d)\\]]*(?:\\s+|$)|\n\\s*")
+# 3.0: only when what follows is a small letter or a month (21. yüzyıl, 3. Oktober); a sentence that ends with a number
+# (عام 1990. ثم عاد، item 4. Then) ends there again, in every language, as it did before 2.23
+_ORD_NEXT = ("[a-z\u00df-\u00f6\u00f8-\u00ff\u0131\u011f\u015f]|(?:Januar|Februar|M\u00e4rz|April|Mai|Juni|Juli|August|"
+             "September|Oktober|November|Dezember|Ocak|\u015eubat|Mart|Nisan|May\u0131s|Haziran|Temmuz|A\u011fustos|"
+             "Eyl\u00fcl|Ekim|Kas\u0131m|Aral\u0131k)\\b")
+_SENT_END_RUN = re.compile("(?:(?<![0-9])\\.|(?<=[0-9])\\.(?!\\s*(?:" + _ORD_NEXT + "))|[!?\u061f\u06d4])"
+                           "(?:\\s*[.!?\u061f\u06d4])*[\"'\u00bb\u201d)\\]]*(?:\\s+|$)|\n\\s*")
 
 
 def _sentence_groups(text, size=200, most=400):

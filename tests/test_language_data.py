@@ -43,6 +43,9 @@ G2P_CASES = [
     ("وَالْكِتَابُ", "w a l k i t aa b u"),
     ("بِالشَّمْسِ", "b i sh sh a m s i"),
     ("بِالَّتِي", "b i l l a t ii"),
+    # 3.0: the name of God after its prefixes, as the text normalisation writes them; يَاللَّه had three lams
+    ("يَاللَّه", "y aa l l aa h"), ("وَٱللَّه", "w a l l aa h"), ("بِٱللَّه", "b i l l aa h"), ("لِلَّه", "l i l l aa h"),
+    ("اللَّهُمَّ", "Q a l l aa h u m m a"), ("يَالَيْتَ", "y aa l a y t a"),
 ]
 for lang in ("Arabic", "ArabicEnglish"):
     g2p = Fst(os.path.join(ROOT, "lang", lang, "g2p.fst"))
