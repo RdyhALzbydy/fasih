@@ -299,12 +299,11 @@ static struct {
     float gain; double ahead, tempo, t0, spent, worst, last_t, t_first, start_wait; int64_t first_frames, frames_in, frames_est, quiet_raw, voiced_raw, voiced_frames, letters;
     int ended, calls; Buf a, b, c;
 } rq;
-/* learned from the sentences already spoken: frames of speech for each letter (this voice's pace), and how long this
- * computer takes to make one frame; so the start of a sentence holds back what it needs, neither more nor less.
- * learned_wait: the longest wait between two hand-overs of frames near the start of a sentence. A runtime may hand
- * frames over in batches (OnjLouis's build of 2026-10: two single frames, then three or more at a time), so the sound
- * already sent must last through that wait, whatever the average pace. */
-static double learned_fpl = 0.0, learned_per = 0.0, learned_wait = 0.0;
+/* 3.0: nothing is learned from the sentences before. Each sentence is judged on its own frames, and its length on a
+ * fixed pace: about 1.45 frames of speech a letter, the most measured on long Arabic sentences (1.2 to 1.43). Learning
+ * the pace from earlier texts went wrong in both directions: NVDA's short messages taught far too many frames a letter
+ * (a sentence then waited seconds), and a quick sentence before taught a speed the next one did not keep (it broke). */
+#define FRAMES_PER_LETTER 1.45
 /* the least sound held back at the start of a sentence: two frames at Rate boost. One frame (as when the computer is
  * fast enough that nothing else is needed) left the first word with a break whenever the second frame came a little
  * late; this much is what neural_host's Phonon mode held, and it did not break (2026-12). */
@@ -382,9 +381,8 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         /* 2.23: before three frames past the start-up, the pace measured so far is mostly the start-up itself (about
          * as long as two frames): it made every sentence at Rate boost look too slow to start, and wait 8 frames
          * (150 to 400 ms) before any sound. The pace learned on the sentences before is the better guess there. */
-        if (learned_per > 0)
-            per = rq.frames_in - rq.first_frames >= 8 ? 0.7 * per + 0.3 * learned_per
-                : rq.frames_in - rq.first_frames >= 3 ? 0.5 * (per + learned_per) : learned_per;
+        /* 3.0: before three frames past the start-up, the pace is that of all frames so far, start-up included: slower
+         * than the steady pace, so it errs towards waiting, and the sound starts only once that is known (below) */
         double out_per = 0.080 / rq.tempo;                 /* seconds of sound one frame gives, after the speed */
         /* a short text whose sound has stopped for a tenth of a second is said: nothing is left to wait for */
         int word_done = rq.frames_est * out_per < 0.35 && rq.voiced_raw > 0 && rq.quiet_raw >= (int64_t)(0.10 * RATE);
@@ -405,10 +403,11 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         }
         /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
          * ones say too little, and a guess too low there breaks the speech a few seconds in */
-        int sure = word_done || rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
+        int sure = word_done || rq.frames_in - rq.first_frames >= 8 || rq.frames_in >= rq.frames_est ||
+                   (per < 0.7 * out_per && rq.frames_in - rq.first_frames >= 3);
         /* 2.23: never less than the floor, nor less than the longest wait for frames seen near the start of the
          * sentences before (with a margin); a word that is over (word_done), or shorter than that, is sent whole */
-        double least = START_FLOOR_S > 1.25 * learned_wait ? START_FLOOR_S : 1.25 * learned_wait;
+        double least = START_FLOOR_S;
         if (need < least && !word_done) need = least;
         /* 3.0: the sound of the sentence before that is still to be heard plays first, so this one has that much of a
          * head start: only the rest is held back. A text cut into pieces (an index mark, a long sentence, its first
@@ -484,7 +483,7 @@ static int speak(void) {
     /* the frames still to come that hold speech: about 0.6 a letter (measured), so 0.7 a letter and 2 more; harakat,
      * spaces and punctuation are not counted (the model's closing silence is made too, but nothing waits for it) */
     rq.letters = letters(text);
-    rq.frames_est = (int64_t)((learned_fpl > 0 ? learned_fpl * 1.15 : 0.9) * rq.letters + 3);
+    rq.frames_est = (int64_t)(FRAMES_PER_LETTER * rq.letters + 3);
     rq.voiced_frames = 0;
     rq.worst = 0; rq.last_t = rq.t0; rq.quiet_raw = rq.voiced_raw = 0; rq.ended = 0; rq.calls = 0; rq.start_wait = 0;
     started = 0; held_n = 0; stop_seen = 0; failed_write = 0;
@@ -502,30 +501,6 @@ static int speak(void) {
     }
     chain(NULL, 0, 1);
     if (!started) release_held();
-    if (rq.letters >= 4 && rq.voiced_frames > 0) {
-        /* 3.0: learned only from texts of 16 letters or more, and kept between 0.8 and 2.2. A word or two carries the
-         * model's opening frames, which are many for so few letters (22 frames for 4 letters): learned from NVDA's short
-         * messages, it reached about 2.6 frames a letter, a 230-letter sentence was thought to need 785 frames instead
-         * of the 325 it took, and Wait before speaking held it back 5.8 s */
-        if (rq.letters >= 16) {
-            double fpl = (double)rq.voiced_frames / (double)rq.letters;
-            if (fpl < 0.8) fpl = 0.8;
-            if (fpl > 2.2) fpl = 2.2;
-            learned_fpl = learned_fpl > 0 ? 0.7 * learned_fpl + 0.3 * fpl : fpl;
-        }
-        /* the steady cost of a frame (start-up left out); it follows a slower computer faster than a quicker one */
-        if (rq.frames_in - rq.first_frames >= 3) {
-            double per = (rq.last_t - rq.t_first) / (double)(rq.frames_in - rq.first_frames);
-            learned_per = learned_per <= 0 ? per : per > learned_per ? 0.5 * learned_per + 0.5 * per : 0.8 * learned_per + 0.2 * per;
-        }
-        /* the longest wait near the start, learned the same way: a runtime that hands frames over in batches does it
-         * in every sentence, so it is learned in two or three; one stall (another program busy) moves it only part of
-         * the way, and never past a quarter of a second */
-        if (rq.calls > START_CALLS) {
-            double w = rq.start_wait < 0.25 ? rq.start_wait : 0.25;
-            learned_wait = w > learned_wait ? 0.5 * learned_wait + 0.5 * w : 0.8 * learned_wait + 0.2 * w;
-        }
-    }
     if (prof_f) fprintf(prof_f, "phonon: %lld letters, %lld frames made in %.0f ms (%.1fx as fast as spoken)\n", (long long)rq.letters,
                         (long long)rq.frames_in, 1000 * rq.spent, rq.spent > 0 ? rq.frames_in * 0.080 / rq.spent : 0.0);
     wr_u32(0);
