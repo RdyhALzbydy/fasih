@@ -42,6 +42,55 @@ def folder(config_path=None):
     return os.path.join(config_path, "Fasih-config", "neural")
 
 
+SETTINGS = "settings.json"
+# 3.0: Neural voices > Settings. denoise: the vocoder's noise reduction, 0..100 (10 = 0.025, what 2.2 always used);
+# max_pace: in tenths, how much faster the model itself may speak before the rest is time-scaled by WSOLA.
+DEFAULT_SETTINGS = {"denoise": 10, "max_pace": 15}
+DENOISE_FULL = 0.25         # the vocoder's strength at 100: past it Vocos eats into the voice itself
+DENOISE_DB = 14.3           # measured on Khaled and Mixer: each 1.0 of strength takes about this much loudness away
+_settings_cache = {}
+
+
+def settings(base):
+    path = os.path.join(base, SETTINGS)
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        mt = None
+    c = _settings_cache.get(path)
+    if c and c[0] == mt:
+        return c[1]
+    s = dict(DEFAULT_SETTINGS)
+    if mt is not None:
+        try:
+            with open(path, encoding="utf-8") as f:
+                for k, v in json.load(f).items():
+                    if k in DEFAULT_SETTINGS and type(v) is type(DEFAULT_SETTINGS[k]):
+                        s[k] = v
+        except (OSError, ValueError, AttributeError):
+            pass
+    s["denoise"] = max(0, min(100, s["denoise"]))
+    s["max_pace"] = max(10, min(20, s["max_pace"]))
+    _settings_cache[path] = (mt, s)
+    return s
+
+
+def save_settings(base, s):
+    os.makedirs(base, exist_ok=True)
+    clean = {k: s.get(k, v) for k, v in DEFAULT_SETTINGS.items()}
+    tmp = os.path.join(base, SETTINGS + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(clean, f, indent=1)
+    os.replace(tmp, os.path.join(base, SETTINGS))
+    _settings_cache.pop(os.path.join(base, SETTINGS), None)
+
+
+def denoise_strength(level):
+    """The setting (0..100) -> (the vocoder's denoise strength, the gain that keeps the loudness where it was)."""
+    d = DENOISE_FULL * max(0.0, min(100.0, float(level))) / 100.0
+    return d, 10.0 ** (DENOISE_DB * (d - 0.025) / 20.0)
+
+
 def read_manifest(base):
     """What is installed: {"runtime": {...}, "models": {key: {...}}, "vocoders": {key: {...}}} (written by the
     downloader; each entry names its files inside base)."""
@@ -798,7 +847,9 @@ class Engine:
         h = self.host(voice, vocoder)
         _model, spk = parse(voice)
         entry = self.host_entry(voice)
-        if entry.get("lang", "ar") == "ar":
+        if entry.get("char_symbols"):
+            ids = self.char_ids(entry, text)
+        elif entry.get("lang", "ar") == "ar":
             ids = token_ids(self.base, text)
         else:
             ids = self.ipa_ids(h, entry, text)
@@ -806,17 +857,36 @@ class Engine:
         # a model's own speed at pace 1 against Fasih's voices of its language (measured: the English one is slower
         # than Fasih's English voice)
         pace *= float(entry.get("pace_scale", KNOWN_PACE.get(parse(voice)[0], 1.0)))
-        if pace > self.MAX_PACE:
-            tempo *= pace / self.MAX_PACE
-            pace = self.MAX_PACE
+        st = settings(self.base)
+        top = st["max_pace"] / 10.0
+        total = pace * tempo
+        pace = min(total, top)
+        tempo = total / pace
         # 2.2: as loud as Fasih's other voices (about -19.5 LUFS after the output filter): these models come out 6 to
         # 10 dB louder, by speaker, so each catalogue entry carries its speakers' measured gains
         gains = self.host_entry(voice).get("gain_db") or KNOWN_GAINS.get(parse(voice)[0], [])
         gain *= 10.0 ** ((gains[spk] if spk < len(gains) else DEFAULT_GAIN_DB) / 20.0)
-        for block in h.speak(ids, spk, pace, pm, 0.0, 0.025, gain, cancel, tempo):
+        denoise, keep = denoise_strength(st["denoise"])
+        gain *= keep
+        for block in h.speak(ids, spk, pace, pm, 0.0, denoise, gain, cancel, tempo):
             yield block
 
     _maps = {}
+
+    _AR_PUNCT = {"\u060c": ",", "\u061f": "?", "\u061b": ";"}
+
+    def char_ids(self, entry, text):
+        """3.0: a model trained on the vowelled letters themselves (Khaled) -> its symbol ids, one per character; Arabic
+        punctuation becomes the Latin marks it was trained with, and a character it doesn't know is left out."""
+        path = os.path.join(self.base, entry["char_symbols"])
+        idmap = self._maps.get(path)
+        if idmap is None:
+            with open(path, encoding="utf-8") as f:
+                idmap = self._maps[path] = json.load(f)
+        s = "".join(self._AR_PUNCT.get(c, c) for c in text).strip()
+        if s and s[-1] not in ".!?":
+            s += "."                              # a clean ending, as for the other models
+        return [idmap[c] for c in s if c in idmap]
 
     def ipa_ids(self, h, entry, text):
         """Non-Arabic text -> IPA from eSpeak NG, clause by clause so its punctuation (which eSpeak drops) is kept for the

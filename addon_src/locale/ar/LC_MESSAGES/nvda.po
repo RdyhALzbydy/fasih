@@ -1986,9 +1986,6 @@ msgstr "الأصوات العصبية"
 msgid "&Components:"
 msgstr "الم&كونات:"
 
-msgid "&Vocoder used by neural voices:"
-msgstr "المُرمِّز الصوتي الذي تستخدمه الأصوات العصبية:"
-
 msgid "&Download checked"
 msgstr "&تنزيل المحدَّد"
 
@@ -2477,4 +2474,31 @@ msgstr "انقطع التنزيل أو وصل الملف تالفًا. أعد ا
 
 msgid "The file is no longer on the server; it may have been moved or removed. Please tell the developer (Tools > Fasih > Report a problem)."
 msgstr "لم يعد الملف موجودًا على الخادم؛ ربما نُقل أو حُذف. يُرجى إبلاغ المطوّر (أدوات > فصيح > الإبلاغ عن مشكلة)."
+
+msgid "Neural voice settings"
+msgstr "إعدادات الأصوات العصبية"
+
+msgid "&Vocoder:"
+msgstr "المُ&رمِّز الصوتي:"
+
+msgid "The vocoder turns what the model makes into sound. Vocos 22 kHz is the quickest; Vocos 44 kHz is brighter and a little slower. You can choose here once more than one is downloaded."
+msgstr "يحوِّل المرمِّز الصوتي ما يصنعه النموذج إلى صوت. Vocos بتردد 22 كيلوهرتز هو الأسرع، وVocos بتردد 44 كيلوهرتز أنصع وأبطأ قليلًا. يمكنك الاختيار هنا متى نُزِّل أكثر من واحد."
+
+msgid "Download a second vocoder in Neural voices to choose between them here."
+msgstr "نزِّل مرمِّزًا صوتيًّا ثانيًا من نافذة الأصوات العصبية لتختار بينهما هنا."
+
+msgid "&Noise reduction:"
+msgstr "&خفض التشويش:"
+
+msgid "Noise reduction"
+msgstr "خفض التشويش"
+
+msgid "How much of the vocoder's faint hiss and buzz is taken out between and under the words. 0 keeps all of it, the most natural; high values give a cleaner but flatter, more muffled voice. The loudness stays the same. 10 is how Fasih has always set it."
+msgstr "مقدار ما يُزال من الهسهسة والطنين الخافتين اللذين يتركهما المرمِّز الصوتي بين الكلمات وتحتها. 0 يُبقيهما كاملين، وهو الأكثر طبيعية؛ والقيم العالية تعطي صوتًا أنقى لكنه أكثر تسطّحًا وكتمًا. ويبقى ارتفاع الصوت كما هو. 10 هي القيمة التي استعملها فصيح دائمًا."
+
+msgid "&Fastest the model itself speaks:"
+msgstr "أقصى سرعة ي&نطق بها النموذج نفسه:"
+
+msgid "Beyond this speed, the sound is sped up afterwards, keeping the voice's pitch. A model speaking faster on its own sounds more natural but slurs sooner; 1.5x is the default."
+msgstr "فوق هذه السرعة يُسرَّع الصوت بعد صنعه مع الحفاظ على طبقته. والنموذج الذي يُسرع بنفسه يبدو أكثر طبيعية لكنه يُدغم الكلام أسرع؛ والقيمة الافتراضية 1.5x."
 

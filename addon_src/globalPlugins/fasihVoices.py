@@ -1270,6 +1270,13 @@ NEURAL_CATALOGUE = [
 	("models", "mixer80", lambda: _("Model: MixerTTS Lite (4 speakers, smaller and faster)"), 9, [
 		(_HF + "mixer80.onnx", "70d5789997f390b337ac78cf9763e085bc222e7431133e56206456b91c05314a", "models/mixer80.onnx", None),
 	], {"short": "Mixer Lite", "speaker_count": 4, "order": 2, "gain_db": [-11.7, -6.9, -6.3, -8.0]}),
+	# 3.0: Khaled Neural by Riad Assoum, a MixerTTS trained on the vowelled letters themselves (one speaker); its level
+	# is matched to the Mixer speakers on the calibration sentence, and its own pace already matches theirs.
+	("models", "khaled", lambda: _("Model: Khaled Neural (1 speaker, by Riad Assoum)"), 11, [
+		("https://github.com/riadassoum/Fasih/releases/download/voices/khaled-neural.zip",
+		 "a5b89d6bcd60d38ca7829fe3420637c357c0ed44b503ba6b13c1e104504836f6", "",
+		 {"khaled.onnx": "models/khaled.onnx", "khaled.json": "models/khaled.json"}),
+	], {"short": "Khaled", "speakers": ["Neural"], "order": 4, "char_symbols": "models/khaled.json", "gain_db": [3.3]}),
 	("models", "fastpitch", lambda: _("Model: FastPitch (4 speakers, large)"), 187, [
 		(_HF + "fp_ms.onnx", "0b39f82763dfc4c99a468e8d51ecc73e6fc02a70ef8dc0d5ed25bf18b917a1ce", "models/fp_ms.onnx", None),
 	], {"short": "FastPitch", "speaker_count": 4, "order": 3, "gain_db": [-11.8, -7.1, -6.7, -7.7]}),
@@ -1367,22 +1374,18 @@ class NeuralVoicesDialog(wx.Dialog):
 		sizer.Add(wx.StaticText(self, label=_("&Components:")), flag=wx.LEFT | wx.RIGHT, border=8)
 		self.list = wx.CheckListBox(self, size=(520, 170))
 		sizer.Add(self.list, flag=wx.EXPAND | wx.ALL, border=8)
-		row = wx.BoxSizer(wx.HORIZONTAL)
-		row.Add(wx.StaticText(self, label=_("&Vocoder used by neural voices:")), flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
-		self.vocoder = wx.Choice(self)
-		row.Add(self.vocoder, proportion=1)
-		sizer.Add(row, flag=wx.EXPAND | wx.ALL, border=8)
 		buttons = wx.BoxSizer(wx.HORIZONTAL)
 		self.installButton = wx.Button(self, label=_("&Download checked"))
 		self.removeButton = wx.Button(self, label=_("&Remove checked"))
+		self.settingsButton = wx.Button(self, label=_("&Settings..."))
 		close = wx.Button(self, wx.ID_CLOSE, _("&Close"))
-		for b in (self.installButton, self.removeButton, close):
+		for b in (self.installButton, self.removeButton, self.settingsButton, close):
 			buttons.Add(b, flag=wx.RIGHT, border=6)
 		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
 		self.Bind(wx.EVT_BUTTON, self.onInstall, self.installButton)
 		self.Bind(wx.EVT_BUTTON, self.onRemove, self.removeButton)
 		self.Bind(wx.EVT_BUTTON, lambda e: self.Close(), close)
-		self.Bind(wx.EVT_CHOICE, self.onVocoder, self.vocoder)
+		self.Bind(wx.EVT_BUTTON, lambda e: NeuralSettingsDialog(self).ShowModal(), self.settingsButton)
 		self.Bind(wx.EVT_CHECKLISTBOX, self.onToggle, self.list)
 		self.Bind(wx.EVT_CLOSE, lambda e: self.Destroy())
 		self.SetEscapeId(wx.ID_CLOSE)
@@ -1414,26 +1417,11 @@ class NeuralVoicesDialog(wx.Dialog):
 			else:
 				state = _size(entry[3] * 1024 * 1024)
 			self.list.Append("%s (%s)" % (entry[2](), state))
-		self.vocoders = [e for e in NEURAL_CATALOGUE if e[0] == "vocoders" and self._installed(m, e)]
-		self.vocoder.Clear()
-		for e in self.vocoders:
-			self.vocoder.Append(e[2]().split(" (")[0])
-		want = m.get("vocoder")
-		keys = [e[1] for e in self.vocoders]
-		self.vocoder.SetSelection(keys.index(want) if want in keys else 0 if keys else wx.NOT_FOUND)
-		self.vocoder.Enable(len(keys) > 1)
 
 	def onToggle(self, evt):
 		# Space on an item: its new state is said (the list does not report it)
 		i = evt.GetInt()
 		ui.message(_("checked") if self.list.IsChecked(i) else _("not checked"))
-
-	def onVocoder(self, evt):
-		i = self.vocoder.GetSelection()
-		if 0 <= i < len(self.vocoders):
-			m = self.nm.read_manifest(self.base)
-			m["vocoder"] = self.vocoders[i][1]
-			self.nm.write_manifest(self.base, m)
 
 	def onInstall(self, evt):
 		m = self.nm.read_manifest(self.base)
@@ -3662,6 +3650,73 @@ class PhononVoicesDialog(wx.Dialog):
 			self.pm.update_manifest(self.base, apply)
 		self.refresh()
 		ui.message(_("Removed"))
+
+
+class NeuralSettingsDialog(wx.Dialog):
+	"""Neural voices > Settings (3.0): what the vocoder does with the sound, and which vocoder. Fasih's own settings
+	(rate, pitch, the dictionary) apply to neural voices as to every Fasih voice."""
+
+	def __init__(self, parent):
+		super().__init__(parent, title=_("Neural voice settings"))
+		self.nm = _neural_module()
+		self.base = self.nm.folder()
+		s = dict(self.nm.settings(self.base))
+		m = self.nm.read_manifest(self.base)
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		self.vocoders = [e for e in NEURAL_CATALOGUE if e[0] == "vocoders" and m["vocoders"].get(e[1])
+			and all(os.path.isfile(os.path.join(self.base, f)) for f in m["vocoders"][e[1]].get("files", []))]
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		row.Add(wx.StaticText(self, label=_("&Vocoder:")), flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+		self.vocoder = wx.Choice(self, choices=[e[2]().split(" (")[0] for e in self.vocoders])
+		keys = [e[1] for e in self.vocoders]
+		want = m.get("vocoder")
+		if keys:
+			self.vocoder.SetSelection(keys.index(want) if want in keys else 0)
+		self.vocoder.Enable(len(keys) > 1)
+		row.Add(self.vocoder, proportion=1)
+		sizer.Add(row, flag=wx.EXPAND | wx.ALL, border=8)
+		note = wx.StaticText(self, label=_("The vocoder turns what the model makes into sound. Vocos 22 kHz is the quickest; "
+			"Vocos 44 kHz is brighter and a little slower. You can choose here once more than one is downloaded.")
+			if len(keys) > 1 else _("Download a second vocoder in Neural voices to choose between them here."))
+		note.Wrap(520)
+		sizer.Add(note, flag=wx.LEFT | wx.RIGHT, border=8)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		row.Add(wx.StaticText(self, label=_("&Noise reduction:")), flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+		self.denoise = wx.Slider(self, value=s["denoise"], minValue=0, maxValue=100)
+		self.denoise.SetName(_("Noise reduction"))
+		row.Add(self.denoise, proportion=1)
+		sizer.Add(row, flag=wx.EXPAND | wx.ALL, border=8)
+		note2 = wx.StaticText(self, label=_("How much of the vocoder's faint hiss and buzz is taken out between and under the "
+			"words. 0 keeps all of it, the most natural; high values give a cleaner but flatter, more muffled voice. "
+			"The loudness stays the same. 10 is how Fasih has always set it."))
+		note2.Wrap(520)
+		sizer.Add(note2, flag=wx.LEFT | wx.RIGHT, border=8)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		row.Add(wx.StaticText(self, label=_("&Fastest the model itself speaks:")), flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+		self.pace = wx.Choice(self, choices=["%.1fx" % (v / 10.0) for v in range(10, 21)])
+		self.pace.SetSelection(s["max_pace"] - 10)
+		row.Add(self.pace, proportion=1)
+		sizer.Add(row, flag=wx.EXPAND | wx.ALL, border=8)
+		note3 = wx.StaticText(self, label=_("Beyond this speed, the sound is sped up afterwards, keeping the voice's pitch. A "
+			"model speaking faster on its own sounds more natural but slurs sooner; 1.5x is the default."))
+		note3.Wrap(520)
+		sizer.Add(note3, flag=wx.LEFT | wx.RIGHT, border=8)
+		buttons = self.CreateButtonSizer(wx.OK | wx.CANCEL)
+		sizer.Add(buttons, flag=wx.ALIGN_RIGHT | wx.ALL, border=8)
+		self.Bind(wx.EVT_BUTTON, self.onOk, id=wx.ID_OK)
+		self.SetSizerAndFit(sizer)
+		self.CentreOnScreen()
+		(self.vocoder if len(keys) > 1 else self.denoise).SetFocus()
+
+	def onOk(self, evt):
+		i = self.vocoder.GetSelection()
+		if 0 <= i < len(self.vocoders):
+			m = self.nm.read_manifest(self.base)
+			if m.get("vocoder") != self.vocoders[i][1]:
+				m["vocoder"] = self.vocoders[i][1]
+				self.nm.write_manifest(self.base, m)
+		self.nm.save_settings(self.base, {"denoise": int(self.denoise.GetValue()), "max_pace": 10 + self.pace.GetSelection()})
+		self.EndModal(wx.ID_OK)
 
 
 class PhononSettingsDialog(wx.Dialog):
