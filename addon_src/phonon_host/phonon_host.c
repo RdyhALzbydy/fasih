@@ -406,16 +406,6 @@ static bool on_frame(const float *pcm, size_t n, void *user) {
         /* a computer near the speech's own pace is measured on a few more frames before the sound starts: the first
          * ones say too little, and a guess too low there breaks the speech a few seconds in */
         int sure = word_done || rq.frames_in - rq.first_frames >= 8 || per < 0.7 * out_per || rq.frames_in >= rq.frames_est;
-        /* 3.0: a computer whose steady pace, learned on the sentences before, keeps well ahead of the speech starts after
-         * a fixed first part (two frames of sound, at least the floor) instead of being judged on the first frames, which
-         * carry the model's start-up and are slower than the rest: at Rate boost that judgement waited 0.4 s for a
-         * paragraph that was then made in three quarters of the time it took to say */
-        if (learned_per > 0 && learned_per < 0.8 * out_per && rq.frames_est * out_per >= 0.35) {
-            double fixed = 2 * out_per;
-            need = fixed > START_FLOOR_S ? fixed : START_FLOOR_S;
-            if (need < 1.25 * learned_wait) need = 1.25 * learned_wait;
-            sure = 1;
-        }
         /* 2.23: never less than the floor, nor less than the longest wait for frames seen near the start of the
          * sentences before (with a margin); a word that is over (word_done), or shorter than that, is sent whole */
         double least = START_FLOOR_S > 1.25 * learned_wait ? START_FLOOR_S : 1.25 * learned_wait;
