@@ -456,6 +456,18 @@ def _x_dates(t, opts):
                lambda m: "%s من %s%s" % (_ordinal_def(int(m.group(1))), m.group(2),
                                         (" " + _cardinal(m.group(3), gen=True)) if m.group(3) else "")
                if 1 <= int(m.group(1)) <= 31 else m.group(0), t)
+    # A Hijri date in numbers (15/9/1447هـ, 1447/09/15 هـ) names a Hijri month, read after
+    # من in the genitive (ذي الحجة). _x_abbrev has already read a هـ after the year as هجري.
+    def hijri(m, year_first=False):
+        a, mo, b = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        y, d = (a, b) if year_first else (b, a)
+        if not (1 <= d <= 31 and 1 <= mo <= 12):
+            return m.group(0)
+        month = _HIJRI_MONTHS[mo].replace("ذو ", "ذي ")
+        return "%s من %s %s هجري" % (_ordinal_def(d), month, _cardinal(y, gen=True))
+    t = re.sub(r"(?<![\d/\-])(\d{1,2})[/\-](\d{1,2})[/\-](\d{3,4})\s*هجري", hijri, t)
+    t = re.sub(r"(?<![\d/\-])(\d{3,4})[/\-](\d{1,2})[/\-](\d{1,2})\s*(?:هـ|هجري|ه(?![\u0621-\u064A]))",
+               lambda m: hijri(m, True), t)
     # 3.0: year first with slashes (2026/12/19; with dashes it is turned round before this)
     t = re.sub(r"\b(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})\b", lambda m: repl(m, True), t)
     # d/m/y or d-m-y with 1-2 digit day/month and 2-4 digit year
