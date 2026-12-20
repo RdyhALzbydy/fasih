@@ -6,6 +6,7 @@
 - **Intonation**: the compact voices give an exclamation its own tune, and the English voices rise on a question and fall on an exclamation (contributed by a2hsh).
 - **Neural and Phonon voices in English and spelling**: a capital letter is said higher, as with Fasih's own voices; in English text, Arabic punctuation is no longer voiced, and a dot inside a name such as package.json no longer makes a pause (contributed by a2hsh).
 - **Arabic dates and lists**: a time stamp such as 2026-12-19T10:30 inside Arabic text is read as a date and a time again when Mixed text is on automatic, and the fourth item of a lettered list (أ. ب. ج. د.) is read as دال instead of دكتور (reported by Abdulmajeed Almarzoqi).
+- **Hijri dates in numbers**: a date written with numbers and هـ (15/3/1446هـ، 1447/09/01 هـ) is read with its Hijri month (ربيع الأول، رمضان، ذي الحجة); it was read with the Gregorian month of the same number (مارس، سبتمبر), and a date written year first was read as a division.
 - **Voice trainer**: hamzat al-wasl written with its vowel in a recording script (اُكْتُبْ، اِسْتَمِعْ) no longer gets a glottal stop in the labels (reported by Abdulmajeed Almarzoqi).
 
 ## 3.0
