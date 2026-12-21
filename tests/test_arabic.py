@@ -685,9 +685,6 @@ for _src, _want in {"مدة الاجتماع من 10:00 إلى 11:30": "مدة �
                     "مدة المكالمة 2:30": "مدة المكالمة دقيقتان وثلاثون ثانية"}.items():
     check("textnorm " + _src, _tn.normalize(_src), _want)
 
-print("\n%d failure(s)" % fails)
-if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
-    sys.exit(1 if fails else 0)
 
 # 2.2: the Arabic reading switches (Speech settings): each one off reads the text as written
 sys.path.insert(0, os.path.join(REPO, "third_party", "claritysynth"))
@@ -707,3 +704,17 @@ for _src in ("نشر في 2026-12-19T10:30", "آخر تحديث 2026-12-19T10:30
 _lst = _atn.normalize("أ. تفاح\nب. موز\nج. عنب\nد. رمان")
 check("list: fourth item is دال", "دَالْ" in _lst and "دكتور" not in _lst and "دُكْتُور" not in _lst, True)
 check("a name keeps دكتور", "دال" not in _atn.normalize("د. علي حسن").replace("دَالْ", "دال"), True)
+
+# 3.1 (#34): tanween fath typed or added on the alif maqsura goes on the letter before it, or it was read "ma'nyan"
+import importlib.util as _ilu34
+_s34 = _ilu34.spec_from_file_location("ar_prep34", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "ar_prep.py"))
+_p34 = _ilu34.module_from_spec(_s34)
+_s34.loader.exec_module(_p34)
+for _w, _want in (("مَعْنىً", "مَعْنًى"), ("هُدَىً", "هُدًى"), ("مَعْنًى", "مَعْنًى"), ("مُسَمّىً", "مُسَمًّى"), ("رَأْيًا", "رَأْيًا"),
+                  ("هِىَ", "هِىَ"), ("حَىٌّ", "حَىٌّ"), ("وَلِىًّا", "وَلِىًّا")):
+    check("tanween on alif maqsura: " + _w, _p34.normalize(_w), _want)
+
+
+print("\n%d failure(s)" % fails)
+if __name__ == "__main__":     # 2.23: pytest can import the file without it exiting
+    sys.exit(1 if fails else 0)

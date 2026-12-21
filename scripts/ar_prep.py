@@ -27,6 +27,10 @@ def normalize(text: str) -> str:
     # other combining marks (Quranic signs, stray hamza/madda) are not readable by the voice
     text = re.sub("[\u0610-\u061A\u0653-\u065F\u06D6-\u06ED]", "", text)
     text = text.replace("\u0640", "")  # tatweel
+    # 3.1 (#34): tanween fath on an alif maqsura (معنىً، هُدىً) goes on the letter before it (مَعْنًى). The voice's rules take
+    # a maqsura with a mark of its own for the ya of the Uthmani script (هِىَ), so it was read "ma'nyan"; at a word's end
+    # that is never a ya, which would be written with an alif after it (رَأْيًا)
+    text = re.sub("\u064E?\u0649\u064E?\u064B(?![\u0621-\u064A\u0671\u064B-\u0652\u0670])", "\u064B\u0649", text)
     # sukun written on the lam of the article before a sun letter (الْسَّلَام, لِلْتَّفَاعُل): the
     # lam is not pronounced, so drop the sukun and make sure the sun letter has its shadda.
     def _sun(m):
