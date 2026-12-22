@@ -32,6 +32,7 @@ def _compose(t):
     t = re.sub("([\u06e2\u06ed])([\u0652\u06e1])", "\\2\\1", t).replace("\u0653\u0670", "\u0670\u0653")
     t = re.sub("ئ\u0652(?=[اى\u064b-\u0650])", "يْئ", t)
     t = re.sub("\u064a\u0652\u0654(?=[\u0627\u064b-\u0650])", "\u064a\u0652\u0626", t)              # شَئْاً, in Warsh texts
+    t = re.sub("(?<=\u0650)\u064a((?:[\u064e-\u0650]?\u0653|\u0653[\u064e-\u0650]?))\u0654", lambda x: "\u064aئ" + x.group(1).replace("\u0653", ""), t)     # خَطِيَٓٔتِے
     m = "([\u064b-\u0653\u0656\u0657\u065e\u0670\u06df\u06e1\u06e2\u06ea\u06ec\u06ed\u08f0-\u08f2]*)"
     t = re.sub("\u0640(?:\u064e\u0654|\u0654\u064e)\u0627", "\u0622", t)                       # ٱلْـَٔاخِرَة
     t = re.sub("\u0640" + m + "[\u0654\u0655]", "\u0626\\1", t)             # on the line, inside a word: سُـِٔلَ
@@ -71,7 +72,8 @@ def _asian(t):
     t = re.sub("(?<![%s%s])\u0627\u064e(?=\u0644(?:\u0651[\u064e\u0670]?[\u0630\u062a]|\u0644?\u0651\u064e?\u0647|\u0644\u0651|[%s]\u0651))" % (L, V, L), "\u0627", t)
     t = re.sub("(?<=[\u064e\u0650])\u0627(?=\u064a[\u0652\u06e1])", "", t)                             # وَجِايْٓءَ
     t = re.sub("\u0627(?=[\u064c\u064e\u064f\u0652])", "\u0623", t)
-    return re.sub("\u0627(?=[\u064d\u0650])", "\u0625", t)
+    t = re.sub("\u0627(?=[\u064d\u0650])", "\u0625", t)
+    return re.sub("(?<![%s%s])(\u0644\u064e)\u0627?\u0625\u0650?\u0627(?=\u0644\u064e)" % (L, V), "\\1\u0625\u0650", t)       # لَاۡاِلَي
 
 
 # --- the mushafs of the reading of Warsh (Morocco, Algeria, West Africa)
@@ -79,17 +81,17 @@ def _asian(t):
 # towards i (مُوس۪يٰ), and an alif after the article's lam whose hamza is dropped (الَارْضِ)
 _ART = "\u064e(?!ل(?:\u0652|[%s]))" % L                                    # اَ, but not the article vowelled in ordinary text (اَلْكِتَابُ)
 _WARSH = re.compile("ا[\u064e-\u0650]?[\u06ea\u06ec]|[اأ][\u064e-\u0650]\u06df|(?<![%s%s])ا\u06df(?=[%s])|ا\u064e\u06e2|"
-                    "[ب-ي]\u0651?\u06ea(?!\u0649)|[ب-ن]\u0651?[\u064e-\u0650]\u0651?\u0653|لذ[\u064e\u0650]|الي\u0652|ل\u0651?\u0650\u0651?لهِ|"
-                    "(?<![%s%s])(?:[وفبك][\u064e\u0650])?ال[\u064e\u064f]ا[%s]" % (L, V, L, L, V, L))
+                    "[ب-ي]\u0651?\u06ea(?!\u0649)|[ب-ن]\u0651?[\u064e-\u0650]\u0651?\u0653" % (L, V, L))
 # with another sign of a mushaf in the text: a bare alif with a haraka, first or after a vowel, for a dropped hamza
-_WARSH_ALIF = re.compile("^[^%s]*ا(?:[\u064f\u0650]|%s)|[\u064b-\u0650\u08f0-\u08f2][اى]?\u0652?\u06d6?\\s+ا(?:[\u064f\u0650\u0670]|%s)|[\u064e-\u0650]ا\u064e"
-                         % (L, _ART, _ART))
-_MUSHAF = re.compile("[\u06d6\u0670\u06e5\u06e6\u08f0-\u08f2]")
+_WARSH_ALIF = re.compile("^[^%s]*ا(?:[\u064f\u0650]|%s)|[\u064b-\u0650\u08f0-\u08f2][اى]?\u0652?\u06d6?\\s+ا(?:[\u064f\u0650\u0670]|%s)|[\u064e-\u0650]ا\u064e|"
+                         "لذ[\u064e\u0650]|الي\u0652|ل\u0651?\u0650\u0651?لهِ|(?<![%s%s])(?:[وفأ]\u064e)?(?:[وفبك][\u064e\u0650])?ال[\u064e\u064f]ا[%s]"
+                         % (L, _ART, _ART, L, V, L))
+_MUSHAF = re.compile("[\u06d6\u06e5\u06e6\u08f0-\u08f2]|\u064e\u064a\u0670|[\u0648\u064a\u0649\u0670]\u0653|\u064eا\u0653(?:[ءئؤأإ\\s])")
 # spellings where آ after a fatha is a long a (مَآ), and never a hamza with one (written ءَا there)
 _MUSHAF_SPELLING = re.compile("\u0671.*[\u0653\u0670\u06d6-\u06dc\u06e2\u06ed]|[\u0653\u0670\u06d6-\u06dc\u06e2\u06ed].*\u0671|[\u06d2\u06d3\u06df\u06e1\u06e4-\u06e6\u06ea-\u06ec\u08f0-\u08f2]", re.S)
 _NOT_WARSH = re.compile("[\u0610-\u0617\u0656-\u0658\u0671\u06d7-\u06da\u06e1\u08d3-\u08e2]")
 # after the article, آ and not أ: الآخرة، الآيات، الآن (the spelling is the same: اَ۬لَاخِرَةُ، اَ۬لَاحَادِيثُ)
-_LONG = "(?=خِر|زِف|ي\u0670|ي\u064e|مِن|فِل|ثِم|مِر|كِل|صَال|صَا|فَاق|ذَان|ن\u064e|\u0670|ل\u0670)"
+_LONG = "(?=خِر|خَر|زِف|ي\u0670|ي\u064e|مِن|فِل|ثِم|مِر|كِل|صَال|صَا|فَاق|ذَان|ن\u064e|\u0670|ل\u0670)"
 _START = {"\u06ec": "أَ", "\u06ea": "إِ", "\u06df": "أُ"}
 _WPAUSE = "\u06da"
 
@@ -119,10 +121,11 @@ def _warsh(t, assimilate):
     # the lam of the article with no mark: a doubled lam (اَ۬لذِينَ، اَ۬ليْلِ، لِلهِ)
     t = re.sub("(ا[\u064e-\u0650]?[\u06ec\u0671]?ل|(?<![%s])(?:[وف]\u064e)?ل\u0651?[\u064e\u0650]ل)(?=(?:ذ[\u064e\u0650]|تِ|هِ|يْ)|\u0670)" % L, "\\1\u0651\u064e", t)
     t = re.sub("(?<=\u06ecل)ش(?=\u064e)", "ش\u0651", t)                       # اَ۬لشَفَٰعَةَ, a shadda missing from the text
+    t = re.sub("(?<![%s%s])((?:أ\u064e)?[وفبك][\u064e\u0650](?:ب\u0650)?)ال(?=\u0651?[\u064e-\u0650]ا(?!لَ?ه))" % (L, V), "\\1\u0671ل", t)
+    t = re.sub("(?<![%s%s])([وفبك][\u064e\u0650])ا[\u064e-\u0650]?\u06ec(?=ل)" % (L, V), "\\1\u0671", t)              # وَاَ۬للَّهُ
     # the hamza dropped after the article: الَارْضُ is alarḍu, الِانسَٰنُ alinsān
-    t = re.sub("(ا[\u064e-\u0650]?\u06ec?ل|(?<![%s])(?:[وف]\u064e)?لِل|(?<![%s])وَلَل)(\u0651?[\u064f\u0650])ا" % (L, L), "\\1\\2", t)
-    t = re.sub("(ا[\u064e-\u0650]?\u06ec?ل\u064e|(?<![%s])(?:[وف]\u064e)?[لِ]*لِل\u064e|(?<![%s])وَلَل\u064e)ا(?!\u0653?(?:\\s|$|[\u06da]))(?!%s)" % (L, L, _LONG[3:-1]), "\\1", t)
-    t = re.sub("(?<![%s])((?:أ\u064e)?[وفبك][\u064e\u0650](?:ب\u0650)?)ال(?=\u0651?[\u064e-\u0650])" % L, "\\1\u0671ل", t)
+    t = re.sub("((?:(?<![ء-ي\u064e-\u0650])ا|ٱ|ا(?=[\u064e-\u0650]?\u06ec))[\u064e-\u0650]?\u06ec?ل|(?<![%s])(?:[وف]\u064e)?لِل|(?<![%s])وَلَل)(\u0651?[\u064f\u0650])ا" % (L, L), "\\1\\2", t)
+    t = re.sub("((?:(?<![ء-ي\u064e-\u0650])ا|ٱ|ا(?=[\u064e-\u0650]?\u06ec))[\u064e-\u0650]?\u06ec?ل\u064e|(?<![%s])(?:[وف]\u064e)?[لِ]*لِل\u064e|(?<![%s])وَلَل\u064e)ا(?!\u0653?(?:\\s|$|[\u06da]))(?!%s)" % (L, L, _LONG[3:-1]), "\\1", t)
     # two hamzas of which the second is softened: said as a hamza with its own vowel
     t = re.sub("ا\u064e\u06df(?=نزِلَ|لْقِيَ|شْهِدُوا)", "أَأُ", t)
     t = re.sub("اوْ\u06dfن|اَوْ\u06dfن", "اَؤُن", t)
@@ -131,15 +134,19 @@ def _warsh(t, assimilate):
     t = t.replace("أ\u064e\u06df", "أَؤُ")
     t = re.sub("(?<!\\S)ا[\u064e-\u0650]?\u06ea(?=ل\u064e(?:ي|ا)|ل\u0651|ن\u0651|ذَا|[نذ][\u064e\u0650\u0652]?(?:\\s|$)|خْوَ|بْرَ\u0670)", "إِ", t)
     t = re.sub("(?<!\\S)ا[\u064e-\u0650]?\u06ec(?=ل\u064e(?:آ|ا)(?![%s])|نْ\\s|[%s](?<!ل))" % (L, L), "أَ", t)
+    t = re.sub("(?<!\\S)ا[\u064e\u064f]?[\u06df\u06ec]?لَ(?=\\s+(?:لُوط|فِرْعَوْن))", "آلَ", t)                 # جَآءَ ا۟لَ لُوطٍ
     out, prev = [], ""
     for w in re.split("(\\s+)", t):
         if not w or w.isspace():
             out.append(w)
             continue
         m = re.match("ا([\u064e-\u0650]?)([\u06ea\u06ec\u06df]?)(\u0670?)(.*)", w, re.S)
-        start = not prev or prev[-1] in _WPAUSE + "\u060c.؛؟:"
+        start = not prev or "\n" in out[-1] or prev[-1] in _WPAUSE + "\u060c.؛؟:"
         if m:
             har, dot, dag, rest = m.groups()
+            rest = re.sub("^([وفب][\u064e\u0650])ا(?=لل)", "\\1\u0671", rest)             # قُلَ اَبِاللَّهِ
+            if dag:
+                rest = re.sub("^\u0653?لل\u0651\u064e(?=ه)", "لل\u0651\u064eا", rest)            # قُلَ آٰللَّهُ
             wasl = dot and (har or dot != "\u06df")
             tan = re.search("([\u064b-\u064d\u08f0-\u08f2])[اى]?$", prev)
             if dot == "\u06df" and not har:
@@ -194,6 +201,11 @@ def _stops(t):
     return re.sub("(?:\\s*" + _PAUSE + ")+", _PAUSE, t)
 
 
+# A mushaf's own signs. The dagger alif alone is not one: هٰذَا، ذٰلِكَ، علىٰ are ordinary modern spelling
+_QURANIC = re.compile("[\u0610-\u0617\u0656-\u0658\u065c\u065e\u06d6-\u06ed\u08d3-\u08e2\u08f0-\u08f2]|\u0671.*\u0670|\u0670.*\u0671", re.S)
+_GAP = "[ \u00a0]{1,2}"              # between two words said together; a line's end or a wide gap is a pause
+
+
 def vowelled(t):
     letters = len(re.findall("[\u0621-\u064a\u0671]", t))
     return letters > 1 and len(re.findall("[\u064b-\u0652\u0656\u0657\u065e\u0670\u06e1\u08f0-\u08f2]", t)) >= 0.5 * letters
@@ -210,8 +222,8 @@ def _open(t):
     return re.sub("(?<![%s%s])[\u0621-\u064a\u0651\u0670]{1,8}(?![%s%s])" % (L, V, L, V), name, t)
 
 
-# these are no words in any text, and طه is said by its letters as a man's name too
-_NOT_WORDS = re.compile("(?<![%s%s\u0670])(?:كهيعص|عسق|طسم|المص|طه)(?![%s%s\u0670])" % (L, V, L, V))
+# these are no words in any text (المص and طسم can be), and طه is said by its letters as a man's name too
+_NOT_WORDS = re.compile("(?<![%s%s\u0670])(?:كهيعص|عسق|طه)(?![%s%s\u0670])" % (L, V, L, V))
 
 
 def _start(t):
@@ -229,12 +241,20 @@ def to_plain(text, waqf=True, assimilate=True):
     """The text in ordinary spelling. waqf: words before a pause sign take their pausal form, as at a sentence's end.
     assimilate: مِن رَّبِّهِمْ is spelled as said, مِرْ رَبِّهِمْ (else only its shadda goes: مِنْ رَبِّهِمْ)."""
     text = _NOT_WORDS.sub(lambda m: _open(m.group(0)), text)
+    if text.strip(" \t\r\n.:،") in ("المص", "طسم"):              # alone, a sura's first verse; in a sentence, words
+        text = _open(text)
     signs = SIGNS.search(text) is not None
     full = vowelled(text)
     if not signs and not full:
         return text
+    # the Name written without its shadda (اللهِ، لِلهِ), before anything takes its bare lam for one with a sukun
+    text = re.sub("((?:[\u0627\u0671]\u064e?|(?<![%s%s])(?:[\u0648\u0641]\u064e)?\u0644\u0650)[\u06ec\u06ea]?\u0644)\u0644(?=\u0647[%s]*(?:[^%s%s]|$|\u0645))" % (L, V, V, L, V),
+                  "\\1\u0644\u0651\u064e", text)
+    text = re.sub("(?<![%s%s])((?:[\u0648\u0641]\u064e)?\u0644\u0650\u0644)(?=\u0647\u0650(?:[^%s%s]|$))" % (L, V, L, V), "\\1\u0651\u064e", text)
     # letters and signs joined in one character (what NVDA's Unicode normalization gives) are taken apart
     mushaf = _MUSHAF_SPELLING.search(text) is not None
+    quranic = _QURANIC.search(text) is not None
+    kfc = re.search("[\u0671\u06e1\u08f0-\u08f2]", text) is not None
     text = text.replace("\u0622", "\u0627\u0653").replace("\u06d3", "\u06d2\u0654")
     # a tanween before hamzat al-wasl, in the mushafs of India and Pakistan: its vowel, and a small n (شَيْئَا ۨاتَّخَذَهَا)
     t = re.sub("([\u064e-\u0650])(\u0654?\u0627?\\s+\u0627?)\u0650?\u06e8", lambda m: _UNTAN[m.group(1)] + m.group(2), text)
@@ -249,6 +269,7 @@ def to_plain(text, waqf=True, assimilate=True):
     t = re.sub("(?<=\u0644\u0653\u0645)[\u064e\u0651]+(?=\u0653)", "", t)
     t = re.sub("(?<![%s%s])[\u0627-\u064a\u0651\u0670]{1,5}\u0653[\u0627-\u064a\u0651\u0653\u0670]*(?![%s%s])" % (L, V, L, V),
                lambda m: _open(m.group(0).replace("\u0653", "")) if re.sub("[\u0651\u0653\u0670]", "", m.group(0)) in _OPENING else m.group(0), t)
+    t = re.sub("(?<![%s%s])\u0627\u0650(?=\u0644\u064e?\u0670\u0647)" % (L, V), "\u0625\u0650", t)              # اِلٰهِ
     asian = not warsh and "\u0671" not in t and _ASIAN.search(t) is not None
     if asian:
         t = _asian(t)
@@ -258,7 +279,9 @@ def to_plain(text, waqf=True, assimilate=True):
     t = re.sub("\u0648\u0653(?=\u0627)", "\u0648", t)                          # قَالُوٓا۟
     # --- letters written and not said: marked with a small circle (Tanzil), or an ordinary sukun (King Fahd Complex)
     t = re.sub("(\u064f\u0648|\u0648[\u0652\u06e1])\u0627[\u06df\u0652](?![%s])" % L, "\\1\u0627", t)     # قَالُوا: as usual
-    t = re.sub("[%s]\u06df|\u0627\u0652|(?<=\u064f)\u0648\u0652(?=[%s])|(?<=\u0625\u0650)\u064a\u0652|(?<=\u064a[\u06e1\u0652])\u064a\u0652" % (L, L), "", t)
+    t = re.sub("[%s]\u06df|\u0627\u0652" % L, "", t)
+    if kfc:                                                         # elsewhere يُوْسُفُ and إِيْمَان are a long vowel spelled with its sukun
+        t = re.sub("(?<=\u064f)\u0648\u0652(?=[%s])|(?<=\u0625\u0650)\u064a\u0652|(?<=\u064a[\u06e1\u0652])\u064a\u0652" % L, "", t)
     t = t.replace("\u06df", "")
     # --- the special signs of single words
     t = re.sub("\u0635([%s]*)\u06dc(?=[%s]*[%s])" % (V + "\u06e1", V + "\u06e1", L), "\u0633\\1", t)       # وَيَبْصُۜطُ: s
@@ -273,7 +296,7 @@ def to_plain(text, waqf=True, assimilate=True):
                      0x0656: "\u064d", 0x06d6: None, 0x06d9: None, 0x06db: None, 0x06dc: None, 0x06e4: None,
                      0x06dd: " ", 0x06de: " ", 0x06e9: " "})
     # --- madda: it only lengthens, except on an alif that has no vowel before it, where it is آ
-    t = re.sub("(?<=\u064e)(?:\u0627\u0653|\u0622(?=\u0653))" + ("" if mushaf or warsh or asian else "(?<!بُرَا\u0653)(?<!وَنَا\u0653)(?=[ءئؤ%s]|[%s]\u0651|(?<!و\u0651\u064eا\u0653)(?<!ر\u064eا\u0653)(?:[^%s%s]|$))" % (_PAUSE, L, L, V)), "\u0627", t)
+    t = re.sub("(?<=\u064e)(?:\u0627\u0653|\u0622(?=\u0653))" + ("" if mushaf or warsh or asian else "(?<!بُرَا\u0653)(?<!وَنَا\u0653)(?=[ءئؤ%s]|[%s]\u0651|(?<!و\u0651\u064eا\u0653)(?<!ر\u064eا\u0653)%s(?:[^%s%s]|$))" % (_PAUSE, L, "" if signs else "(?:(?<=[منهذي]\u064eا\u0653)|(?<=\u0651\u064eا\u0653)|(?<=ل\u064eا\u0653)(?<!مَلَا\u0653))", L, V)), "\u0627", t)
     t = re.sub("\u0627\u0653", "\u0622", t).replace("\u0653", "")
     # --- small letters
     t = re.sub("(?<=\u0652)(?:\u06e7\u0650|\u0650\u06e7)", "\u064a\u0650", t)        # يُحْـِۧىَ: yuḥyiya
@@ -282,16 +305,16 @@ def to_plain(text, waqf=True, assimilate=True):
         t = re.sub("(\u0647[\u064f\u0650])[\u06e5-\u06e7]" + stop, "\\1", t)       # رَبَّهُۥ before a pause: rabbah
         if warsh:
             t = re.sub("(?<=[ب-ن]\u0650)\u06e6" + stop, "", t)            # اِتَّبَعَنِۦ: its long i is said only when going on
-        if warsh:
-            t = re.sub("(?<=[ب-ن]\u0650)\u06e6" + stop, "", t)            # اِتَّبَعَنِۦ: its long i is said only when going on
     t = t.replace("\u06e5", "\u0648").replace("\u06e8", "\u0646" + SK)
     t = re.sub("[\u06e6\u06e7]", "\u064a", t)
     # --- the dagger alif, and the ى or و it stands on
     t = re.sub("(\u0644[\u064e\u0650]?\u0644\u0651)\u064e?\u0670(?=\u0647)", "\\1\u064e", t)
+    t = re.sub("(?<!\u064e)\u0649\u0670(?![%s%s])" % (L, V), "\u0649", t)            # علىٰ، موسىٰ, with no other mark
+    t = re.sub("(?<!\u064e)(?:\u0649\u0670(?=[%s])|\u0648\u0670(?=\u0629))" % L, "\u064e\u0627", t)
     t = re.sub("\u064e?\u0670[\u064a\u0649](?![%s%s\u0670])" % (L, V), "\u064e\u0649", t)
     t = re.sub("\u064e?\u0670[\u064a\u0649](?=[%s])" % L, "\u064e\u0627", t)
     t = re.sub("\u0623\u064e\u0627(?=\u0630\u0652)", "\u0623\u064e", t)                  # لَأَا۟ذْبَحَنَّهُ
-    if full and signs:
+    if full and quranic:
         t = re.sub("(?<=\u064e)\u064a(?![%s%s\u0670])" % (L, V), "\u0649", t)
     t = re.sub("(?<=\u064e)[\u0649\u064a]\u0670", "\u0649", t)
     t = re.sub("(?<=\u064e)\u0648\u0670\u0627?", "\u0627", t)
@@ -325,24 +348,32 @@ def to_plain(text, waqf=True, assimilate=True):
     t = re.sub(small, lambda m: "", re.sub("\u0646\u06e2", "\u0646\u0652", t))
     # --- assimilation, marked by a shadda on the next word's first letter
     if assimilate:
-        t = re.sub("([\u064b-\u064d])[\u0627\u0649]?(\\s+)([\u0644\u0631\u0645\u0646])\u0651",
+        t = re.sub("([\u064b-\u064d])[\u0627\u0649]?(%s)([\u0644\u0631\u0645\u0646])\u0651" % _GAP,
                    lambda m: _TAN[m.group(1)] + m.group(3) + SK + m.group(2) + m.group(3), t)
-        t = re.sub("(?<=[\u064e-\u0650])([\u0628-\u063a\u0641-\u0647])\u0652?(\\s+)([\u0628-\u0647])\u0651",
+        t = re.sub("(?<=[\u064e-\u0650])([\u0628-\u063a\u0641-\u0647])\u0652?(%s)([\u0628-\u0647])\u0651" % _GAP,
                    lambda m: m.group(3) + SK + m.group(2) + m.group(3), t)
         t = re.sub("(?<=[%s])[\u062a\u062f\u0630]\u0652?(?=\u062a\u0651)|(?<=[%s])\u0647\u0652?(?=\u0647\u0651)|(?<=[%s])\u0642\u0652?(?=\u0643\u0651)|(?<=[%s])\u0643\u0652?(?=\u0643\u0651)" % (V, V, V, V), "", t)     # عَاهَدتُّمْ
         t = re.sub("(\u0637\u0652?\u062a)\u0651", "\\1", t)                                    # بَسَطْتَّ
     t = re.sub("(?<![%s%s])([%s])\u0651" % (L, V, L), "\\1", t)
     # --- a consonant left without a mark has a sukun (أَنفُسَكُم): nothing is left for a diacritizer to guess
     t = re.sub("[\u06d6-\u06ed]", "", t)
-    if signs:
+    if quranic:
         t = fill_sukun(t)
     else:
         # in ordinary spelling only the n and m that such texts leave bare: مِن كُلِّ، إِن كُنتُمْ، تَأْتِيَهُم بَغْتَةً
-        t = re.sub("(?<=[\u064e-\u0650])\u0646(?=[\u062a-\u0643])", "\u0646" + SK, t)
+        def bare_n(m):
+            w = re.sub("(?<=[\u064e-\u0650])\u0646(?=[\u062a-\u0643])", "\u0646" + SK, m.group(0))
+            return w if complete(w) else m.group(0)                  # not لِنفسِهِ, where more is missing than the sukun
+        t = _WORD.sub(bare_n, t)
         t = re.sub("(?<![%s%s])((?:[\u0648\u0641\u0623\u0644\u0628][\u064e\u0650])?(?:[\u0645\u0639\u0623\u0644]\u064e|[\u0645\u0625]\u0650|\u0644\u064e[\u0670\u0627]?\u0643\u0650)\u0646)(?=\\s+[\u0621-\u0626\u0628-\u064a])" % (L, V), "\\1" + SK, t)
+        # وَأَذِّن، أَمَّن: a last n without its sukun, in a text whose every other letter is marked
+        filled = re.sub("(?<=[\u064e-\u0650])\u0646(?=\\s+[\u0621-\u0626\u0628-\u064a])", "\u0646" + SK, t)
+        if filled != t and filled.count(" ") >= 3 and all(done for _, done in _written(filled)):
+            t = filled
         t = re.sub("((?:\u0647[\u064f\u0650]|\u0643\u064f|\u062a\u064f)\u0645)(?=\\s+[\u0621-\u0626\u0628-\u064a])", "\\1" + SK, t)
     # --- hamzat al-wasl after a tanween (عَدْنٍ ٱلَّتِي: ʿadnini-llatī), and after لَ (لَٱنفَضُّوا۟ in the ordinary spelling)
-    t = re.sub("([\u064b-\u064d])[\u0627\u0649]?(?=\\s+(?:\u0671|\u0627(?![%s])))" % V, lambda m: _TAN[m.group(1)] + "\u0646\u0650", t)
+    if assimilate:
+        t = re.sub("([\u064b-\u064d])[\u0627\u0649]?(?=%s(?:\u0671|\u0627(?![%s])))" % (_GAP, V), lambda m: _TAN[m.group(1)] + "\u0646\u0650", t)
     t = re.sub("(?<![%s%s])((?:[\u0648\u0641]\u064e)?\u0644\u064e)\u0627(?=[\u0621-\u0647]\u0652[%s]|\u062a\u0651)" % (L, V, L), "\\1\u0671", t)
     if waqf:
         if signs:
@@ -389,6 +420,8 @@ def complete(w, last=False):
     w = re.sub("[^%s%s\u0670]" % (L, V), "", w)
     if not re.search("[%s]" % V, w):
         return False
+    if not last and re.fullmatch("(?:[\u0648\u0641]\u064e?)?(?:\u0647[\u064f\u0650]|(?:\u0644\u064e\u0642|\u0628\u064e\u0642|\u0631\u064e\u0636|\u0646\u064e\u0633|\u062e\u064e\u0641|\u062e\u064e\u0634|\u062d\u064e\u0638|\u0641\u064e\u0646)\u0650)[\u0648\u064a]", w):
+        return False                                                # هُو، لَقِي: the fatha of هُوَ، لَقِيَ is missing
     n = len(w)
     for i, c in enumerate(w):
         if c == "\u0651" and not (w[i + 1:i + 2] in _HARAKA or w[i - 1] in _HARAKA) and not (last and i == n - 1):
@@ -413,6 +446,10 @@ def complete(w, last=False):
 _WORD = re.compile("[%s][%s%s\u0670]*" % (L, L, V))
 
 
+# common words that some writers vowel without their shadda (ثُمَ، مُحَمَدٌ): the diacritizer gives it back
+_SHADDA = set("ثم حتى كل محمد إلا الذي التي الذين والذي والتي والذين وكل وحتى مدرس المدرس".split())
+
+
 def _written(text):
     """(the word, whether it is written in full), for every word"""
     text += "\n"
@@ -429,7 +466,7 @@ def keep_written(before, after):
     for m in _WORD.finditer(after):
         for j in range(k, min(k + 4, len(old))):
             if bare(old[j][0]) == bare(m.group(0)):
-                if old[j][1]:
+                if old[j][1] and not (bare(old[j][0]) in _SHADDA and "\u0651" not in old[j][0]):
                     out += [after[pos:m.start()], old[j][0]]
                     pos = m.end()
                 k = j + 1

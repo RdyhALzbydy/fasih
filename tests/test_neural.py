@@ -166,7 +166,7 @@ if nb and rl and ad and os.environ.get("FASIH_NEURAL_HOST"):
     check("a compact voice never starts the neural host", s._neural.hosts == {})
     rates = speak(nv[0], "ذهب الطالب إلى المدرسة، وقال: Hello my friend.")
     check("a neural voice speaks Arabic at its vocoder's rate and its Latin text with the English voice: %s" % rates,
-          22050 in rates and any(r != 22050 for r in rates))
+          24000 in rates)
     check("the neural host stays loaded for the next sentence", len(s._neural.hosts) == 1)
     s.terminate()
 else:

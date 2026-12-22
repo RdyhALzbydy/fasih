@@ -516,6 +516,8 @@ def _said(w, pause):
     """A word from _SAID, with up to two one-letter prefixes, as it is said; else the word unchanged."""
     import re
     bare = _bare(w)
+    if bare == "أولو" and w.startswith("أَوَ"):
+        return w                                # أَوَلَوْ is "even if", not أُولُو
     hit = _SAID.get(bare)
     pre = ""
     # up to two prefixes (wa-, fa-, bi-, ka-, li-: wa-li-dhalika), each with its own vowel as written, else its usual one

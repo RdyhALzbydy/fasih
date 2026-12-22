@@ -2405,7 +2405,8 @@ class SynthDriver(SynthDriver):
             stuck = self.__tts_thread.is_alive()
             # 2.23: the neural and Cadence Pulse helpers are processes of their own: they are closed even when the speech
             # thread is stuck (which may free it), so none is left running for the next load to duplicate
-            for helper in (getattr(self, "_neural", None), getattr(self, "_cadence", None)):
+            # 3.1: and the Phonon helpers, each with its model in memory (each new load of Fasih left one more behind)
+            for helper in (getattr(self, "_neural", None), getattr(self, "_cadence", None), getattr(self, "_phonon", None)):
                 if helper is not None:
                     try:
                         helper.close()
@@ -2441,6 +2442,8 @@ class SynthDriver(SynthDriver):
         before such a word would otherwise be named). Recomputed when the language, NVDA's symbol data
         (NVDA builds a new processor then) or the symbol level changes; any failure leaves the previous
         names in place."""
+        if getattr(self, "_standalone", False):
+            return                      # Convert text to audio and the host for other programs: no NVDA to ask
         try:
             import characterProcessing
             import speech

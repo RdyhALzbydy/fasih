@@ -16,6 +16,7 @@ import unicodedata
 import threading
 
 _AR = re.compile(r"[؀-ۿ]")
+_DRAWN = re.compile("[\uFB50-\uFBB1\uFBD3-\uFD3D\uFD50-\uFDF1\uFDF2\uFE80-\uFEFC]")
 _lock = threading.Lock()
 _boot_lock = threading.Lock()
 _ready = None
@@ -300,6 +301,10 @@ def process(text, diacritize=True, is_cancelled=None):
     if not text.strip():
         return text
     text = _fold_digits(text)
+    # 3.1: letters stored in their drawn forms (ﻣﺮﺣﺒﺎ، as some PDF files have them) are the ordinary letters, from the start:
+    # a text of nothing else was not taken for Arabic, and was silent
+    if _DRAWN.search(text):
+        text = unicodedata.normalize("NFC", _DRAWN.sub(lambda m: unicodedata.normalize("NFKC", m.group(0)).replace("\u0640", "").strip(), text))
     # 2.2: a Latin letter followed by separate accents (e + ◌́, as some programs send é) is composed first, so the word is
     # not cut in two (l’école read "l'e" then "cole"); Arabic is left exactly as written
     text = re.sub("[A-Za-z][\u0300-\u036F]+", lambda m: unicodedata.normalize("NFC", m.group(0)), text)
@@ -319,11 +324,14 @@ def process(text, diacritize=True, is_cancelled=None):
         out = dm.apply_user_dictionary(text, frozen)
         if not char_request and len(out.strip()) > 1:
             out = _step(_uthmani, out)            # 3.1: before the default rules, which know ordinary spelling only
+        users = len(frozen)
         ruled = dm.apply_default_rules(out, frozen)
         if ruled != out:
             from .arabic import quran_prep
             # 3.1: a word its writer vowelled in full stays so (ثُمَّ and ثَمَّ are not made ثُمّ)
-            out = quran_prep.keep_written(out, dm.thaw(ruled, frozen))
+            # the user's own entries stay placeholders meanwhile: no word of the text is put in their place
+            held = [chr(0xF000 + i) for i in range(users)] + frozen[users:]
+            out = dm.thaw(quran_prep.keep_written(out, dm.thaw(ruled, held)), frozen)
         else:
             out = dm.thaw(out, frozen)
     except Exception:

@@ -124,6 +124,17 @@ cp "$T/tashkeel_engine/bin/tashkeel_engine.dll" "$T/tashkeel_engine/bin/tashkeel
 cp "$T/rawi/rawi_fasih.rawn" "$T/rawi/vocab.json" "$D/arabic/lib/vowelizers/"   # Rawi's weights for the native engine
 
 cp "$REPO/README.md" "$B/"
+# the native files carry no folder names of the computer they were built on
+python3 - "$REPO" "$B" <<'PY'
+import os, sys
+repo, root = sys.argv[1].encode(), sys.argv[2]
+for d, _, fs in os.walk(root):
+    for f in fs:
+        if f.lower().endswith((".dll", ".exe")):
+            p = os.path.join(d, f); b = open(p, "rb").read()
+            if repo in b:
+                open(p, "wb").write(b.replace(repo, b"/fasih".ljust(len(repo), b"_")[:len(repo)]))
+PY
 python3 "$REPO/tools/release_manifest.py" "$B"     # 2.2: the identity of every native file in this add-on
 find "$B" -name "__pycache__" -prune -exec rm -rf {} +
 VOICES=$(for v in "$D"/data/voices/*/; do if grep -q '^language=Arabic' "$v/voice.info"; then basename "$v"; fi; done | paste -sd, - | sed 's/,/, /g')

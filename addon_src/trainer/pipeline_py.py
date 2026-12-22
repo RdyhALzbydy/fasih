@@ -174,6 +174,8 @@ def _unreadable(c, R, e):
     T = os.path.join(R, "work", "labtest")
     c.stage("finding the sentences the language cannot read")
 
+    from ascii_path import short
+
     def fails(lo, hi):
         shutil.rmtree(T, ignore_errors=True)
         os.makedirs(os.path.join(T, "out"))

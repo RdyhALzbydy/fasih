@@ -13,7 +13,7 @@ try:
     import pysptk
 except ImportError:      # no pysptk build for Windows: the same function in numpy
     import sptk_lite as pysptk
-from ar_prep import mark_wasl
+from ar_prep import script_wasl as mark_wasl          # 3.1: as the labels are made (#31)
 if os.environ.get("RHV_LANG") == "French":
     from fr_prep import prepare as mark_wasl
 root, voice, hold = sys.argv[1:4]

@@ -701,7 +701,8 @@ def _load(name):
     """Load a backend lazily. Returns a callable, or False if unusable.
     Never called from the GUI thread."""
     try:
-        if name != "rawi":        # rawi runs out of process: no numpy/onnxruntime here
+        # 3.1: Rawi and Barq need neither numpy nor onnxruntime; looking for them here could take another add-on's copy
+        if name not in ("rawi", "shams", "rawi_barq"):
             from . import _libboot
             _libboot.boot()
     except Exception:
