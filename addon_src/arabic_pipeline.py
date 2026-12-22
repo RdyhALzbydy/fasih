@@ -109,7 +109,7 @@ def _clean_invisible(text):
     if _TATWEEL in text:
         # 2.2: a tatweel that carries a hamza (سُـِٔلَ, ٱلۡـَٔاخِرَة, in Qur'anic script) is kept for _uthmani, which reads
         # it as a hamza; it used to be deleted first, and سُـِٔلَ came out سِءَل
-        rest = re.sub("\u0640(?![\u064B-\u0652\u0670]*[\u0654\u0655])", "", text)
+        rest = re.sub("\u0640(?![\u064B-\u0653\u0656\u0657\u065E\u0670\u06E2\u06ED\u08F0-\u08F2]*[\u0654\u0655])", "", text)
         # inside or next to words the tatweel is only stretching: dropped (Rawi never sees it);
         # tatweels on their own are named
         text = rest if rest.strip() else _INV_NAMES[_TATWEEL]
