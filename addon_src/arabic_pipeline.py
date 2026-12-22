@@ -109,7 +109,7 @@ def _clean_invisible(text):
     if _TATWEEL in text:
         # 2.2: a tatweel that carries a hamza (سُـِٔلَ, ٱلۡـَٔاخِرَة, in Qur'anic script) is kept for _uthmani, which reads
         # it as a hamza; it used to be deleted first, and سُـِٔلَ came out سِءَل
-        rest = re.sub("\u0640(?![\u064B-\u0652]*\u0654)", "", text)
+        rest = re.sub("\u0640(?![\u064B-\u0652\u0670]*[\u0654\u0655])", "", text)
         # inside or next to words the tatweel is only stretching: dropped (Rawi never sees it);
         # tatweels on their own are named
         text = rest if rest.strip() else _INV_NAMES[_TATWEEL]
@@ -317,7 +317,15 @@ def process(text, diacritize=True, is_cancelled=None):
     _provenance.rec["user"] = frozen          # what the user's entries produced (filled by the call below)
     try:
         out = dm.apply_user_dictionary(text, frozen)
-        out = dm.thaw(dm.apply_default_rules(out, frozen), frozen)
+        if not char_request and len(out.strip()) > 1:
+            out = _step(_uthmani, out)            # 3.1: before the default rules, which know ordinary spelling only
+        ruled = dm.apply_default_rules(out, frozen)
+        if ruled != out:
+            from .arabic import quran_prep
+            # 3.1: a word its writer vowelled in full stays so (ثُمَّ and ثَمَّ are not made ثُمّ)
+            out = quran_prep.keep_written(out, dm.thaw(ruled, frozen))
+        else:
+            out = dm.thaw(out, frozen)
     except Exception:
         out = text
     # single characters (cursor movement, spelling): name them
@@ -728,43 +736,18 @@ def _phrase_breaks_rules(text):
 # the dagger alif is a long a (ذَٰلِكَ, مَٰلِكِ: maaliki, not maliki), the small waw and ya after a pronoun are long
 # vowels (إِنَّهُۥ, بِهِۦ), the Mushaf's sukun, tanween and madda forms become the usual marks, a letter marked as never
 # pronounced is left out (أُو۟لَٰٓئِكَ), and the pause signs are pauses where stopping is required or preferred.
-_UTH_CHARS = re.compile("[\u0653\u0654\u0670\u06D6-\u06ED\u08F0-\u08F2\u0656\u0657\u065E]")
-_UTH_MAP = str.maketrans({"\u06E1": "\u0652", "\u0657": "\u064B", "\u065E": "\u064C", "\u0656": "\u064D",
-                          "\u08F0": "\u064B", "\u08F1": "\u064C", "\u08F2": "\u064D", "\u06E2": "", "\u06ED": "",
-                          "\u06E3": "", "\u06E8": "", "\u06EA": "", "\u06EB": "", "\u06EC": "", "\u06DC": "",
-                          "\u06D9": "", "\u06D6": "", "\u06DB": "", "\u06E0": "", "\u06E4": ""})
-
-
+# 3.1: the reading itself is in quran_prep.
 def _uthmani(text):
-    if not _UTH_CHARS.search(text):
-        return text
-    if options.get("proofing"):
+    from .arabic import quran_prep
+    proofing = options.get("proofing", False)
+    if proofing and quran_prep.SIGNS.search(text):
         # 2.2, proofreading: every pause sign of the mushaf (صلى قلى ج م لا ∴) is a pause, and an end-of-verse sign
         # with its number is read as the number, set apart
         text = re.sub("\u06DD\\s*([0-9\u0660-\u0669\u06F0-\u06F9]+)", lambda m: "\u060c " + m.group(1) + "\u060c", text)
         text = re.sub("[\u06D6\u06D9\u06DB\u06DC]", "\u060c", text)
-    t = re.sub("[\u06D7\u06DA\u06D8]", "\u060c", text)                  # قلى، ج، م: a pause
-    t = re.sub("([\u064E\u064F\u0650])\u06E2", lambda m: {"\u064E": "\u064B", "\u064F": "\u064C", "\u0650": "\u064D"}[m.group(1)], t)  # تَوَّابَۢا: tanween
-    t = re.sub("[\u0621-\u064A]\u06DF", "", t)                           # a letter never pronounced
-    t = t.replace("\u06DF", "")
-    t = re.sub("\u0648\u0670", "\u0627", t)                               # ٱلصَّلَوٰة -> ٱلصَّلَاة
-    t = re.sub("\u0649\u0670", "\u0649", t)                               # عَلَىٰ: already long
-    t = re.sub("\u064E?\u0670", "\u064E\u0627", t)                        # ذَٰلِكَ -> ذَالِكَ
-    t = re.sub("(?<=\u064F)\u06E5|\u06E5", "\u0648", t)                   # إِنَّهُۥ -> إِنَّهُو
-    t = re.sub("\u06E6|\u06E7", "\u064A", t)                              # بِهِۦ -> بِهِي
-    t = t.translate(_UTH_MAP)
-    # hamza written above a seat (ٱلۡـَٔاخِرَة, سُـِٔلَ): on a tatweel it is a bare hamza, on a letter the usual form
-    t = re.sub("\u0640([\u064B-\u0652]*)\u0654", "\u0621\\1", t)
-    t = re.sub("([\u0627\u0648\u064A\u0649])([\u064B-\u0652]*)\u0654", lambda m: {"\u0627": "\u0623", "\u0648": "\u0624",
-               "\u064A": "\u0626", "\u0649": "\u0626"}[m.group(1)] + m.group(2), t)
-    # 3.0: a madda on an alif that is already a long vowel (after a fatha: ٱلسَّمَآءِ، ٱلضَّآلِّينَ، أُو۟لَٰٓئِكَ) only says to
-    # hold it longer: the alif stays a plain long a. It was made آ (a hamza and a long a): s s a m a Q aa Q, a glottal
-    # stop inside ٱلضَّآلِّينَ, a syllable more in أُو۟لَٰٓئِكَ. Elsewhere (a word's start) the alif with madda is آ.
-    t = re.sub("(?<=\u064E)\u0627\u0653|(?<=\u064E\u0651)\u0627\u0653", "\u0627", t)
-    t = re.sub("\u0627([\u064B-\u0652]*)\u0653", "\u0622\\1", t)
-    t = t.replace("\u0653", "").replace("\u0654", "\u0621")
-    t = re.sub("\u060c\\s*\u060c", "\u060c", t)
-    return t
+    return quran_prep.to_plain(
+        text, waqf=options.get("pausal_ending", True) and not options.get("full_case", False) and not proofing,
+        assimilate=not proofing and not options.get("standard_spelling"))
 
 
 def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None, typed=None):
@@ -790,7 +773,8 @@ def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None, typed=None):
     # 3.0: judged on the text as the writer sent it. A dictionary phrase is fully vowelled (السلام عليكم ورحمة الله
     # وبركاته, بسم الله الرحمن الرحيم): judged after it, a sentence holding a greeting counted as vowelled, and lost the
     # fixed words, the phrase breaks and the light case endings (يا خالد left unfixed, السلامُ kept its -u)
-    typed = out if typed is None else typed
+    # 3.1: counted in ordinary spelling: the King Fahd Complex's text has its own sukun and tanween characters
+    typed = out if typed is None else _uthmani(typed)
     letters = len(re.findall("[\u0621-\u064A]", typed))
     vowelled = letters > 3 and len(_MARKS_RE.findall(typed)) >= 0.6 * letters
     # 2.23: a Phonon voice that reads with its own diacritics: no diacritizer, and none of the words it would vowel
@@ -798,11 +782,14 @@ def _arabic_core(out, diacritize, pt, ar_prep, is_cancelled=None, typed=None):
     if diacritize and not own and _boot():
         try:
             from .arabic import ar_tashkeel
+            from .arabic import quran_prep
+            # 3.1: a word its writer vowelled in full is read as written: the diacritizer is only for the others (it made
+            # ٱلَّذِينَ into ٱلَّذِّينَ, مُبِينٌ into مُبِيَّنٌ)
             bare, had = _strip_lone_tanween(out)
             with _lock:
                 d = ar_tashkeel.diacritize_strict(bare, backend=ar_tashkeel.get_backend(), is_cancelled=is_cancelled)
             if d and d.strip():
-                out = _restore_tanween(d, had)
+                out = quran_prep.keep_written(out, _restore_tanween(d, had))
         except Exception:
             pass
         out = _step(pt.dedupe_tanween, out)

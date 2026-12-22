@@ -139,7 +139,9 @@ define SunLam
   [{q(LAM)} -> 0 || [.#. "Q" "a" | .#. "Q" ShortV | .#. | .#. PrefixC ShortV | .#. PrefixC ShortV PrefixC ShortV | .#. {q(LAM)} {K} | .#. {q(LAM)} {SH} {K} | .#. PrefixC ShortV {q(LAM)} {K} | .#. "ي" {F} "ا"] _ Cons {SH} ] ;
 
 # 3. the name of God: (al)lah / lillah -> l l aa h
-define Allah [{F} -> "aa" || {q(LAM)} {SH} _ {q(HEH)} Mark* .#. ] ;
+# 3.1: only after its two written lams (اللَّه، لِلَّه), before the article's lam is taken out: any word ending in ـلَّهُ had the
+# long vowel of the Name (كُلَّهُ, لَعَلَّهُ were read kullaahu, laʿallaahu)
+define Allah [{F} -> "aa" || {q(LAM)} ({K}|{S0}|{F}) {q(LAM)} {SH} _ {q(HEH)} Mark* .#. ] ;
 
 # 4. long vowels and silent letters
 define LongV
@@ -173,7 +175,8 @@ define LongV
   # 2.23 (B7): a sukun written on a madd letter (يَقُوْلُ، فِيْهِ) is a spelling convention, not a consonant:
   # the letter is still the long vowel. The guard now accepts an optional sukun before the non-mark.
   [[{D} {q(WAW)}] -> "uu" || _ [{S0} [\\[Mark] | .#.] | \\[Mark] | .#.] ] .o.
-  [[{K} {q(YEH)}] -> "ii" || _ [{S0} [\\[Mark] | .#.] | \\[Mark] | .#.] ] .o.
+  # 3.1: a yeh whose own damma has just become a long u with the waw after it (بِيُوت، لِيُوسُف، سِينَارِيُو) is a consonant
+  [[{K} {q(YEH)}] -> "ii" || _ [{S0} [\\[Mark] | .#.] | \\[Mark | "uu"] | .#.] ] .o.
   [[{F} {q(ALEF)}] -> "aa" ] .o.
   [[{F} {q(ALEF_MAQSURA)}] -> "aa" ] .o.
   [{q(ALEF_MADDA)} -> ["Q" "aa"] ] .o.
@@ -191,7 +194,7 @@ define Vowels
   [{q(FATHATAN)} -> ["a" "n"]] .o. [{q(DAMMATAN)} -> ["u" "n"]] .o. [{q(KASRATAN)} -> ["i" "n"]] .o.
   [[{S0} | {SH}] -> 0] ;
 
-define G2P Tidy .o. DedupShadda .o. Lex .o. Wasl .o. SunLam .o. Allah .o. LongV .o. TaaMarbuta
+define G2P Tidy .o. DedupShadda .o. Lex .o. Allah .o. Wasl .o. SunLam .o. LongV .o. TaaMarbuta
   .o. Consonants .o. Singles .o. Vowels ;
 regex G2P ;
 """

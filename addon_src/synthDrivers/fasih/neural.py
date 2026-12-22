@@ -549,6 +549,8 @@ def _wasl_said(w):
     if w[:1] in ("ٱ", "ا") and len(w) > 2:
         if w[1] == "ل":
             return "أَ" + w[1:]            # ٱلْ at the start of speech: أَلْ
+        if w[1] == "ُ":
+            return "أ" + w[1:]             # اُنْظُرْ (3.1: marked by ar_prep): أُنْظُرْ
         if w[2] in ("ْ", "ّ"):
             return "إِ" + w[1:]            # ٱذْهَبُوا، ٱتَّصَلْتُ at the start of speech: إِذْهَبُوا، إِتَّصَلْتُ
     return w

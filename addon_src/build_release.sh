@@ -112,7 +112,7 @@ printf 'clarity=50\nbreathiness=b0\nsharpening=0\nrepair=0\nms=1\n' > "$D/data/q
 
 # Arabic text pipeline: ClaritySynth modules (Riad Assoum) with Fasih's patches, PBT components
 cp "$T"/claritysynth/*.py "$D/arabic/"; cp -r "$T/claritysynth/lib_pure" "$D/arabic/"
-cp "$REPO/scripts/ar_prep.py" "$D/arabic/"; touch "$D/arabic/__init__.py"
+cp "$REPO/scripts/ar_prep.py" "$REPO/scripts/quran_prep.py" "$D/arabic/"; touch "$D/arabic/__init__.py"
 cp "$HERE"/arabic/*.py "$HERE"/arabic/ar_fixed.tsv "$HERE"/arabic/ar_pauses.json "$D/arabic/"      # Fasih's versions of ClaritySynth's diacritizer and letter-to-sound modules
 cp -r "$HERE/pbt" "$D/pbt"; touch "$D/pbt/__init__.py"
 

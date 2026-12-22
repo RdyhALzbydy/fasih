@@ -31,6 +31,9 @@ def normalize(text: str) -> str:
     # a maqsura with a mark of its own for the ya of the Uthmani script (هِىَ), so it was read "ma'nyan"; at a word's end
     # that is never a ya, which would be written with an alif after it (رَأْيًا)
     text = re.sub("\u064E?\u0649\u064E?\u064B(?![\u0621-\u064A\u0671\u064B-\u0652\u0670])", "\u064B\u0649", text)
+    # 3.1: the silent alif of مِائَة, and the silent alif after a waw with a damma of its own (آتَوُا ٱلزَّكَاةَ، يَبْدَؤُا)
+    text = re.sub("(?<=\u0645\u0650)\u0627(?=\u0626)", "", text)
+    text = re.sub("(?<=[\u064E\u0651]\u0648\u064F)\u0627(?![\u0621-\u064A\u064B-\u0652])|(?<=\u0624\u064F)\u0627(?![\u0621-\u064A\u064B-\u0652])", "", text)
     # sukun written on the lam of the article before a sun letter (الْسَّلَام, لِلْتَّفَاعُل): the
     # lam is not pronounced, so drop the sukun and make sure the sun letter has its shadda.
     def _sun(m):
@@ -38,8 +41,13 @@ def normalize(text: str) -> str:
         if "\u0651" not in marks:
             marks = "\u0651" + marks
         return m.group(1) + m.group(2) + marks
+    # 3.1: in اِلْتَقَى، اِلْتِزَام، اِلْتَفَتَ the lam is the word's own, not the article
+    text = re.sub("(?<![\u0621-\u064A])((?:[\u0648\u0641\u0628][\u064E\u0650])?[\u0627\u0671]\u0644)\u0652(?=\u062A(?:"
+                  "\u064E(?:\u0642\u064E(?:\u0649|\u0627|\u0637|\u064A\u0652|\u0648\u0652|\u062A|\u0645\u064E)|\u0641\u064E?(?:\u0651|\u062A)|\u0632\u064E|\u0645[\u064E\u0650]?\u0633|\u0647\u064E?\u0645|\u062D\u064E?[\u0642\u0645]|\u0628\u064E?\u0633|\u0635\u064E?\u0642|\u062C\u064E?\u0623|\u0642\u0650)"
+                  "|\u0650(?:\u0642\u064E\u0627|\u0632\u064E\u0627|\u0641\u064E\u0627|\u0645\u064E\u0627\u0633|\u0647\u064E\u0627|\u062D\u064E\u0627|\u0628\u064E\u0627|\u0635\u064E\u0627|\u062C\u064E\u0627\u0621)))", "\\1\u0001", text)
     text = re.sub("(?<![\u0621-\u064A\u067E\u0686\u0698\u06A4\u06A8\u06AF\u06A9\u06CC])((?:[\u0648\u0641\u0628\u0643][\u064E\u0650]?)?(?:[\u0627\u0671][\u064E]?\u0644|\u0644\u0650?\u0644))\u0652"
                   "([\u062A\u062B\u062F\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0644\u0646])([\u064B-\u0652]*)", _sun, text)
+    text = text.replace("\u0001", "\u0652")
     text = re.sub("(^|(?<=[^\u0621-\u064A\u067E\u0686\u0698\u06A4\u06A8\u06AF\u06A9\u06CC\u0671\u064B-\u0652\u0670]))[\u064B-\u0652\u0670]+", "", text)  # marks with no letter
     # a word-final ي after a consonant with no mark is the long vowel ī (في، الذي، التي, left bare in
     # partly vowelled text): without the kasra it was read as the consonant y (في ٱلدّانمارك -> f-y-dd...).
@@ -174,6 +182,36 @@ def _hamza_alif(w: str):
     return None
 
 
+# 3.1: hamzat al-wasl after a joined و، ف or ب (وَاسْتَمَعَ، فَاكْتُبْ، بِاسْمِ): the alif is silent; written plainly it was read
+# as a long vowel (waastama'a). Known by what follows it: a letter with a sukun, or the doubled ت د ط ض ز of اِفْتَعَلَ. A
+# foreign name can have a long vowel there (واتساب, فاكس), an Arabic word cannot.
+_PREFIX_WASL = re.compile("^((?:(?:\u0648\u064e)?\u062a\u064e(?=\u0627\u0644\u0644)|(?:[\u0623\u0644]\u064e)?(?:[\u0648\u0641]\u064e(?:\u0628\u0650)?|\u0628\u0650)))\u0627"
+                          "(?=[\u0621-\u0643\u0645-\u0647]\u0652[\u0621-\u064a]|\u062a(?:\u0651[\u064e-\u0650]|[\u064e-\u0650]\u0651)[\u0621-\u064a]|[\u062f\u0637\u0636\u0632](?:\u0651[\u064e-\u0650]|[\u064e-\u0650]\u0651)[\u0621-\u064a][\u064b-\u0652]*[\u0621-\u064a]|(?<=\u062a\u064e\u0627)\u0644\u0644|\u0644\u0652\u062a[\u064e\u0650][\u0641-\u0642\u0632\u0645\u0647\u062d\u0628\u0635\u062c]\u064e?[\u0649\u0637\u062a\u0645\u0633\u0642\u0635\u0627])")
+_FOREIGN = set("فاكس واتس واتساب واتسآب وارسو وارنر وانغ والت والتر فانكوفر فالنتاين فارما فاست واتر فانتازيا فانتوم فاندام فانز فانتا "
+               "واشنطن وارن والمارت فالكون فالكونز فاستر فانسي والدورف وارويك فارجاس فابيوس فاندوم".split())
+
+
+def _wasl_after_prefix(w: str) -> str:
+    if re.sub("[" + MARKS + "]", "", w) in _FOREIGN:
+        return w
+    w = re.sub("^((?:\u0623\u064e(?:\u0641\u064e)?|\u0644\u064e)\u0628\u0650)\u0627(?=\u0644)", "\\1" + WASLA, w)      # أَفَبِالْبَاطِلِ، لَبِالْمِرْصَادِ
+    return _PREFIX_WASL.sub("\\1" + WASLA, w)
+
+
+# 3.1: where speech starts on hamzat al-wasl, a verb whose third letter has a damma starts with u (اُنْظُرْ، اُكْتُبْ، اُسْتُخْدِمَ),
+# not i; the damma of اِمْشُوا belongs to its ending, and the nouns (اِسْمُهُ، اِبْنُ) keep their i.
+_START_U = re.compile("^\u0627(?=[\u0621-\u064a](?:(?:\u0652[\u0621-\u064a]\u0651?|\u0651)\u064f|\u064f\u0651))")
+_U_DEFECTIVE = {"ادعوا", "اغزوا", "اتلوا", "ارجوا", "ابلوا", "اعفوا", "امحوا", "اشكوا", "ادنوا", "اخلوا", "اغدوا", "اسموا"}
+
+
+def _start_damma(w: str) -> str:
+    bare = re.sub("[" + MARKS + "]", "", w)
+    if bare.startswith("\u0627\u0644") or (len(bare) == 5 and bare.endswith("\u0648\u0627") and bare not in _U_DEFECTIVE and "\u0651" not in w) \
+            or re.match("\u0627(?:\u0628\u0646|\u0633\u0645|\u0645\u0631\u0624)(?:\u0647|\u0643|\u0646\u0627|$)", bare):
+        return w
+    return _START_U.sub("\u0627\u064f", w)
+
+
 _WRITTEN_ALIF_VOWEL = re.compile("(?:(?<=^)|(?<=[\\s\"'(«]))((?:[وفبكل][\u064e\u0650]?)?)\u0627[\u064e\u064f\u0650]")
 
 
@@ -213,6 +251,11 @@ def mark_wasl(text: str, shorten: bool = True) -> str:
                 out[last] = _helping_vowel(out[last])
                 if shorten:
                     out[last] = _short_before_wasl(out[last])
+        elif w.startswith(ALEF):
+            w = _start_damma(w)
+        elif w.startswith(WASLA) and _start_damma(ALEF + w[1:]) != ALEF + w[1:]:
+            w = _start_damma(ALEF + w[1:])
+        w = _wasl_after_prefix(w)
         out.append(gap)
         out.append(w)
         last = len(out) - 1

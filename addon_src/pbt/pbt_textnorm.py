@@ -286,7 +286,8 @@ def dedupe_tanween(text):
         for i in range(n - 1):
             cur = pairs[i]
             nxt = pairs[i + 1]
-            if nxt.base == '\u0627' and i + 1 < n - 1:
+            # 3.1: an alif the word ends on, punctuation after it or not, is not the vowel of آمَنُوا، (it became آمَنُوَا،)
+            if nxt.base == '\u0627' and any('\u0621' <= x.base <= '\u064a' for x in pairs[i + 2:]):
                 if not cur.diac or cur.diac == '\u0652':
                     cur.diac = '\u064E'
                 elif '\u0651' in cur.diac and not any(v in cur.diac for v in ('\u064E', '\u064F', '\u0650')):
